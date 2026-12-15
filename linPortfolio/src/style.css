@@ -94,3 +94,28 @@ button:focus-visible {
     background-color: #f9f9f9;
   }
 }
+
+.cards {
+  list-style: none;
+  padding: 0;
+  margin: 1.5em auto 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 1.5em;
+  max-width: 1280px;
+}
+
+.project {
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 8px;
+  text-align: left;
+}
+
+.project .h3 {
+  margin-top: 0;
+}
+
+.project .tags {
+  font-size: 0.9em;
+  opacity: 0.8;
+}
