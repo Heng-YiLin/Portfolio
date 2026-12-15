@@ -4,7 +4,7 @@ Personal portfolio site. Current tasks and open questions: see `TODO.md` (read i
 
 ## Stack
 - Vanilla Vite + three.js. No framework: moved back from Next.js in Feb 2026 on purpose. Don't reintroduce React/Next/Tailwind.
-- Fonts: Bricolage Grotesque (sans) + JetBrains Mono, via @fontsource-variable.
+- Fonts: IBM Plex Sans + JetBrains Mono, via @fontsource-variable.
 - Commands: `npm run dev`, `npm run build`, `npm run preview`.
 
 ## Layout
@@ -18,6 +18,12 @@ Personal portfolio site. Current tasks and open questions: see `TODO.md` (read i
 - No cream/terracotta palette, no all-caps labels, no 01/02/03 numbering, no fade-up on every section.
 - One signature motion moment (the 3D desk); everything else stays quiet.
 - Lazy-load 3D; honour `prefers-reduced-motion` in CSS and JS; animate only transform/opacity.
+
+## Theme: technical drawing (since PR #4)
+- Paper `--bg #eef1f4` + faint grid, ink `#16202b` hairlines, one accent `#1f4fd1`. Scene colours in desk.js (PAPER/INK/ACCENT) must match style.css tokens.
+- 3D: `mat()` maps any colour to a cool-grey clay tone; edges drawn by EdgesGeometry; hover = blue polygon wireframe. Square corners, no drop shadows.
+- Motion tokens in style.css: --fast 120ms feedback, --in 300ms ease-out, --out 200ms ease-in. Keep text contrast >= 4.5:1, targets >= 24px (aim 40).
+- Panels: focus in on open, Esc closes, focus back to opener; announce scene changes via #status.
 
 ## Conventions
 - Copy that describes Henry personally must be in his own voice: draft, then flag it in TODO.md for him to check.

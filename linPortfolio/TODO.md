@@ -2,9 +2,6 @@
 
 Prune finished items; history lives in git. Items marked (Henry) need his input.
 
-## Phase 0: protect the work
-- [ ] Commit desk-scene work on `feature/desk-scene` and push the branch
-
 ## Phase 1: content
 - [ ] (Henry) Project cards for the honours thesis (CLD GUI, QSEM, React Flow, HD), Fortus and Buddy: screenshot, role, stack, one outcome, links
 - [ ] (Henry) Rewrite desk-item text in `src/content.js` in his own voice (Claude drafted it); check homelab and digicam details are true
@@ -13,14 +10,13 @@ Prune finished items; history lives in git. Items marked (Henry) need his input.
 - [ ] Tighten About so it doesn't repeat the intro and desk text
 
 ## Phase 2: quality and performance
-- [ ] Shrink the 3D chunk: `desk.js` builds to 560 KB (142 KB gzip) because of `import * as THREE`; use named imports
-- [ ] Browser test: desktop, phone width, reduced motion, WebGL off (fallback), keyboard (Esc, Tab)
-- [ ] A11y: focus moves into/out of item panel, visible focus on close button, contrast on `--bg #e9ece8`
-- [ ] Head metadata: favicon, Open Graph/Twitter tags + og:image, canonical URL
+- [ ] 3D chunk is 564 KB (143 KB gzip). Named imports did NOT shrink it (WebGLRenderer pulls in most of three). It is lazy-loaded; only revisit if mobile load is slow after deploy.
+- [ ] Test on a real phone and with OS reduced-motion on (only checked in 390 px iframes; reduced motion checked by reading code, not emulated)
+- [ ] (Henry) og:image (a 1200x630 screenshot) and canonical URL, once the domain is known
 
 ## Phase 3: ship
 - [ ] (Henry) Choose host (Vercel / Netlify / GitHub Pages); set root dir to `linPortfolio`
-- [ ] PR `feature/desk-scene` into `main`, then add the live URL to LinkedIn and GitHub
+- [ ] After deploy, add the live URL to LinkedIn and GitHub
 
 ## Later / optional
 - Swap primitive desk objects for Blender GLB models

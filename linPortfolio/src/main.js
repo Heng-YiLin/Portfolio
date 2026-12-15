@@ -1,4 +1,4 @@
-import '@fontsource-variable/bricolage-grotesque'
+import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
 import { books, deskItems, experience, experienceGroups } from './content.js'
@@ -69,9 +69,23 @@ for (const b of books) {
 
 let studio = null
 let focusedId = null
+let opener = null // element that opened the item panel, to hand focus back on close
+const statusEl = document.getElementById('status')
 
-function setMode(mode) {
+// one persistent polite live region; clear first so repeated messages are re-read
+function announce(text) {
+  statusEl.textContent = ''
+  requestAnimationFrame(() => (statusEl.textContent = text))
+}
+
+function setMode(mode, { fromKeyboard = false } = {}) {
   studioEl.dataset.mode = mode
+  announce(mode === 'work' ? 'Showing work and experience' : 'Showing the desk')
+  if (fromKeyboard) {
+    // keep keyboard users oriented: land on the new scene's heading or its first chip
+    const target = mode === 'work' ? document.getElementById('work-heading') : chipsEl.querySelector('.chip')
+    setTimeout(() => target?.focus({ preventScroll: true }), 50)
+  }
   if (!studio) return
   if (mode === 'work') studio.showWork()
   else studio.showDesk()
@@ -90,16 +104,23 @@ function openItem(id) {
     linkRow.firstElementChild.href = item.link.href
     linkRow.firstElementChild.textContent = item.link.label
   }
+  const wasOpen = !panel.hidden
   panel.hidden = false
+  if (!wasOpen) opener = document.activeElement?.closest?.('.chip') ? document.activeElement : null
+  // move focus into the panel so screen readers read it and Tab continues from there
+  panel.querySelector('#item-title').focus({ preventScroll: true })
   studioEl.dataset.focus = 'true'
   chipsEl.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.id === id)))
   studio?.focus(id)
 }
 
-function closeItem() {
-  if (!focusedId) return
+function closeItem({ restoreFocus = true } = {}) {
+  if (!focusedId || panel.hidden) return
   focusedId = null
+  const hadFocus = panel.contains(document.activeElement)
   panel.hidden = true
+  if (restoreFocus && hadFocus) (opener ?? chipsEl.querySelector('.chip'))?.focus({ preventScroll: true })
+  opener = null
   delete studioEl.dataset.focus
   chipsEl.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', 'false'))
   studio?.unfocus()
@@ -139,17 +160,18 @@ workGroups.addEventListener('click', (e) => {
   if (head) selectJob(head.dataset.id)
 })
 
-panel.querySelector('.panel-close').addEventListener('click', closeItem)
+panel.querySelector('.panel-close').addEventListener('click', () => closeItem())
 // following the panel's link scrolls down the page, so zoom back out first
-panel.querySelector('[data-field="link"] a').addEventListener('click', closeItem)
+panel.querySelector('[data-field="link"] a').addEventListener('click', () => closeItem({ restoreFocus: false }))
 
 document.addEventListener('click', (e) => {
   const go = e.target.closest('[data-go]')
   if (!go) return
-  closeItem()
+  closeItem({ restoreFocus: false })
   highlightJob(null)
   focusedId = null
-  setMode(go.dataset.go)
+  // e.detail is 0 for keyboard-activated clicks
+  setMode(go.dataset.go, { fromKeyboard: e.detail === 0 })
 })
 
 document.addEventListener('keydown', (e) => {
@@ -158,6 +180,30 @@ document.addEventListener('keydown', (e) => {
     else closeItem()
   }
 })
+
+/* ---- nav: mark the section in view ---- */
+
+const navLinks = [...document.querySelectorAll('.site-nav nav a')]
+const sectionFor = (a) =>
+  a.dataset.go === 'work' ? 'studio-work' : a.getAttribute('href').slice(1)
+const inView = new Map()
+function markCurrent() {
+  let current = [...inView.entries()].filter(([, r]) => r > 0).sort((a, b) => b[1] - a[1])[0]?.[0]
+  if (current === 'studio') current = studioEl.dataset.mode === 'work' ? 'studio-work' : null
+  navLinks.forEach((a) => a.setAttribute('aria-current', String(sectionFor(a) === current)))
+}
+const navObserver = new IntersectionObserver(
+  (entries) => {
+    for (const e of entries) inView.set(e.target.id, e.intersectionRatio)
+    markCurrent()
+  },
+  { threshold: [0, 0.25, 0.5, 0.75, 1], rootMargin: '-52px 0px 0px 0px' },
+)
+for (const id of ['studio', 'about', 'education', 'skills', 'projects', 'books', 'contact']) {
+  const el = document.getElementById(id)
+  if (el) navObserver.observe(el)
+}
+new MutationObserver(markCurrent).observe(studioEl, { attributes: true, attributeFilter: ['data-mode'] })
 
 /* ---- 3D (three.js is loaded lazily, after the page itself is usable) ---- */
 
@@ -173,7 +219,7 @@ function webglAvailable() {
 async function startStudio() {
   // canvas textures draw text, so the web fonts must be ready first
   await Promise.all([
-    document.fonts.load('600 44px "Bricolage Grotesque Variable"'),
+    document.fonts.load('600 44px "IBM Plex Sans Variable"'),
     document.fonts.load('500 24px "JetBrains Mono Variable"'),
   ]).catch(() => {})
   const { createStudio } = await import('./scene/desk.js')
