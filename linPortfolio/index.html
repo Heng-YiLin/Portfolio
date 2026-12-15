@@ -3,32 +3,64 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Henry Lin, software engineer in Brisbane. Explore my desk, my work and my projects." />
     <title>Henry Lin — Portfolio</title>
   </head>
   <body>
-    <!-- HERO -->
-    <section id="hero" class="section border-b min-h-screen">
-      <div class="container">
-        <p class="kicker">Graduate Software Engineer · Brisbane</p>
+    <header class="site-nav">
+      <a href="#studio" class="brand">Henry Lin</a>
+      <nav aria-label="Sections">
+        <a href="#about">About</a>
+        <a href="#studio" data-go="work">Experience</a>
+        <a href="#projects">Projects</a>
+        <a href="#books">Books</a>
+        <a href="#contact">Contact</a>
+      </nav>
+    </header>
 
-        <h1 class="h1">
-          I’m Henry, a software engineer based in Brisbane who enjoys turning ideas into real projects.
-        </h1>
+    <!-- STUDIO: interactive 3D desk + work scene -->
+    <section id="studio" class="studio" data-mode="desk" aria-label="Interactive desk">
+      <canvas id="scene" aria-hidden="true"></canvas>
 
-        <p class="muted maxw">
-          Final-year Software Engineering (Hons) student at UQ. I’ve built a causal loop diagram GUI,
-          fitness tracking apps, and real-world social tools.
+      <div class="studio-intro" data-for="desk">
+        <p class="kicker">software engineer · brisbane</p>
+        <h1 class="h1">Hi, I’m Henry. Pull up a chair.</h1>
+        <p class="lede">
+          Software Engineering (Hons) graduate from UQ, building mobile and web apps. This is my desk:
+          click anything on it to learn a bit more about me.
         </p>
-
-        <div class="row">
-          <a href="#projects" class="btn primary">View projects</a>
-          <a href="#contact" class="btn">Contact me</a>
-        </div>
       </div>
+
+      <nav class="chips" data-for="desk" aria-label="Things on my desk">
+        <!-- filled by main.js -->
+      </nav>
+
+      <aside id="item-panel" class="panel item-panel" hidden aria-live="polite">
+        <button class="panel-close" type="button" aria-label="Close">×</button>
+        <p class="kicker" data-field="tag"></p>
+        <h2 class="h2" data-field="title"></h2>
+        <p class="text" data-field="body"></p>
+        <p class="text panel-link" data-field="link" hidden><a href="#"></a></p>
+      </aside>
+
+      <button class="switch switch-work" type="button" data-go="work" data-for="desk">
+        <span>Work &amp; experience</span><span aria-hidden="true">→</span>
+      </button>
+      <button class="switch switch-desk" type="button" data-go="desk" data-for="work">
+        <span aria-hidden="true">←</span><span>Back to the desk</span>
+      </button>
+
+      <section id="work-panel" class="panel work-panel" data-for="work" aria-labelledby="work-heading">
+        <p class="kicker">experience</p>
+        <h2 class="h2" id="work-heading">Where I’ve worked</h2>
+        <div class="work-groups"><!-- filled by main.js --></div>
+      </section>
+
+      <a href="#about" class="scroll-cue" data-for="desk">scroll for more ↓</a>
     </section>
 
     <!-- ABOUT -->
-    <section id="about" class="section border-b">
+    <section id="about" class="section">
       <div class="container">
         <h2 class="h2">About</h2>
 
@@ -46,8 +78,8 @@
       </div>
     </section>
 
-    <!-- EXPERIENCE -->
-    <section id="experience" class="section border-b min-h-screen">
+    <!-- EDUCATION -->
+    <section id="education" class="section">
       <div class="container">
         <h2 class="h2">Education</h2>
 
@@ -62,11 +94,11 @@
     </section>
 
     <!-- SKILLS -->
-    <section id="skills" class="section border-b min-h-screen">
+    <section id="skills" class="section">
       <div class="container">
         <h2 class="h2">Skills</h2>
 
-        <div class="grid2">
+        <div class="grid3">
           <div>
             <h3 class="h3">Languages</h3>
             <p class="text">TypeScript, JavaScript, Python</p>
@@ -86,16 +118,10 @@
     </section>
 
     <!-- PROJECTS -->
-    <section id="projects" class="section border-b min-h-screen">
+    <section id="projects" class="section">
       <div class="container">
         <h2 class="h2">Projects</h2>
-        <p class="muted">Drag the strip left/right — it loops infinitely.</p>
-      </div>
 
-      <!-- proxy (for draggable x) -->
-      <div id="drag-proxy" class="invisible"></div>
-
-      <div class="gallery">
         <ul id="cards" class="cards" aria-label="Project cards">
           <li class="card project">
             <h3 class="h3">Blockchain Buster</h3>
@@ -110,9 +136,18 @@
       </div>
     </section>
 
+    <!-- BOOKS -->
+    <section id="books" class="section">
+      <div class="container">
+        <h2 class="h2">Books</h2>
+        <p class="text muted">Books I have read.</p>
+        <ul class="books" aria-label="Books I have read"><!-- filled by main.js --></ul>
+      </div>
+    </section>
+
     <!-- CONTACT -->
     <section id="contact" class="section">
-      <div class="container min-half">
+      <div class="container">
         <h2 class="h2">Contact</h2>
 
         <ul class="list">
