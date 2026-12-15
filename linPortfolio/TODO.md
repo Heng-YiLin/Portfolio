@@ -7,7 +7,7 @@ Prune finished items; history lives in git. Items marked (Henry) need his input.
 - [ ] (Henry) Rewrite desk-item text in `src/content.js` in his own voice (Claude drafted it); check homelab and digicam details are true
 - [ ] (Henry) Contact: email or contact button, résumé PDF link, "open to roles" line in the intro
 - [ ] (Henry) Books: add more entries plus a `note` each, or hide the section
-- [ ] Tighten About so it doesn't repeat the intro and desk text
+- [ ] (Henry) Check the About section draft in `index.html` (Claude rewrote it to stop repeating the intro and desk hobbies): is the voice yours, and is "leading a small crew… leave things easy for the next person" how you'd describe yourself? Buddy was dropped from About until it has a project card.
 
 ## Phase 2: quality and performance
 - [ ] 3D chunk is 564 KB (143 KB gzip). Named imports did NOT shrink it (WebGLRenderer pulls in most of three). It is lazy-loaded; only revisit if mobile load is slow after deploy.
