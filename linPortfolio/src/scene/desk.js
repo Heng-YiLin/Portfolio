@@ -1,6 +1,40 @@
-import * as THREE from 'three'
+import {
+  Box3,
+  BoxGeometry,
+  CanvasTexture,
+  Color,
+  ConeGeometry,
+  CylinderGeometry,
+  DirectionalLight,
+  DoubleSide,
+  EdgesGeometry,
+  Fog,
+  FrontSide,
+  Group,
+  HemisphereLight,
+  InstancedMesh,
+  LineBasicMaterial,
+  LineSegments,
+  MathUtils,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  MeshStandardMaterial,
+  PCFShadowMap,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Raycaster,
+  SRGBColorSpace,
+  Scene,
+  SphereGeometry,
+  Timer,
+  TorusGeometry,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // The studio is two scenes in one world: the desk at x = 0 and the work wall
@@ -10,6 +44,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const WORK_X = 8
 
+// Technical-drawing palette: every solid is drawn as pale "clay" with ink edges.
+// Source colours below only set how light or dark a part's clay tone is.
 const COLORS = {
   wall: 0xdde2de,
   floor: 0xb9bfb8,
@@ -17,13 +53,19 @@ const COLORS = {
   woodDark: 0x7d6248,
   ink: 0x1c2630,
   cream: 0xf3f2ee,
-  accent: 0x2f6b52, // journal green
+  accent: 0x1f4fd1,
   slate: 0x3c5a73,
 }
+const PAPER = 0xeef1f4 // matches --bg in style.css
+const INK = 0x16202b
+const ACCENT = 0x1f4fd1 // matches --accent in style.css
+const CSS = { paper: '#eef1f4', surface: '#f8f9fb', ink: '#16202b', muted: '#5b6673', accent: '#1f4fd1', grid: 'rgba(22,32,43,' }
 
 const VIEWS = {
   desk: { pos: [0.1, 1.85, 3.25], target: [0.1, 0.32, -0.1] },
   work: { pos: [WORK_X + 0.55, 1.25, 3.3], target: [WORK_X + 0.55, 0.95, -0.4] },
+  // phones: desk pushed into the lower half, below the intro text
+  deskNarrow: { pos: [0.1, 2.3, 3.25], target: [0.1, 0.95, -0.1] },
   // phones: board centred and pushed to the top half, above the bottom-sheet panel
   workNarrow: { pos: [WORK_X, 1.15, 3.3], target: [WORK_X, 0.45, -0.4] },
 }
@@ -33,7 +75,20 @@ function mat(color, opts = {}) {
   const key = `${color}|${JSON.stringify(opts)}`
   let m = matCache.get(key)
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0, ...opts })
+    // map the source colour's lightness onto a narrow cool-grey ramp, so dark parts
+    // read as mid-grey clay and the ink edge lines stay visible on everything
+    const hsl = {}
+    new Color(color).getHSL(hsl)
+    const tone = new Color().setHSL(0.59, 0.1, 0.7 + hsl.l * 0.28)
+    m = new MeshLambertMaterial({
+      color: tone,
+      emissive: opts.emissive ?? 0x000000,
+      side: opts.side ?? FrontSide,
+      // push faces back a little so edge lines drawn on them never z-fight
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    })
     matCache.set(key, m)
   }
   return m
@@ -50,7 +105,7 @@ function mergeByMaterial(root) {
   const visit = (o) => {
     if (o !== root && o.userData.interactive) return
     if (o.isMesh && !o.isInstancedMesh && !o.userData.keep) {
-      let g = o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, o.matrixWorld))
+      let g = o.geometry.clone().applyMatrix4(new Matrix4().multiplyMatrices(toRoot, o.matrixWorld))
       if (g.index) g = g.toNonIndexed()
       for (const name of Object.keys(g.attributes)) {
         if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name)
@@ -66,7 +121,7 @@ function mergeByMaterial(root) {
   visit(root)
   merged.forEach((o) => o.removeFromParent())
   for (const { material, cast, geos } of buckets.values()) {
-    const m = new THREE.Mesh(mergeGeometries(geos), material)
+    const m = new Mesh(mergeGeometries(geos), material)
     m.castShadow = cast
     m.receiveShadow = true
     root.add(m)
@@ -74,7 +129,7 @@ function mergeByMaterial(root) {
 }
 
 function mesh(geometry, material, { pos = [0, 0, 0], rot = [0, 0, 0], shadow = true } = {}) {
-  const m = new THREE.Mesh(geometry, material)
+  const m = new Mesh(geometry, material)
   m.position.set(...pos)
   m.rotation.set(...rot)
   m.castShadow = shadow
@@ -82,12 +137,12 @@ function mesh(geometry, material, { pos = [0, 0, 0], rot = [0, 0, 0], shadow = t
   return m
 }
 
-const box = (w, h, d, material, opts) => mesh(new THREE.BoxGeometry(w, h, d), material, opts)
+const box = (w, h, d, material, opts) => mesh(new BoxGeometry(w, h, d), material, opts)
 const rbox = (w, h, d, r, material, opts) =>
   mesh(new RoundedBoxGeometry(w, h, d, 3, r), material, opts)
 const cyl = (rt, rb, h, material, opts, seg = 24) =>
-  mesh(new THREE.CylinderGeometry(rt, rb, h, seg), material, opts)
-const sphere = (r, material, opts) => mesh(new THREE.SphereGeometry(r, 24, 16), material, opts)
+  mesh(new CylinderGeometry(rt, rb, h, seg), material, opts)
+const sphere = (r, material, opts) => mesh(new SphereGeometry(r, 24, 16), material, opts)
 
 // Draw text onto a canvas and use it as a texture (monitor, pinboard cards).
 function textTexture(width, height, draw) {
@@ -96,27 +151,28 @@ function textTexture(width, height, draw) {
   canvas.height = height
   const ctx = canvas.getContext('2d')
   draw(ctx, width, height)
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.colorSpace = THREE.SRGBColorSpace
+  const tex = new CanvasTexture(canvas)
+  tex.colorSpace = SRGBColorSpace
   tex.anisotropy = 4
   return tex
 }
 
-const FONT = '"Bricolage Grotesque Variable", system-ui, sans-serif'
+const FONT = '"IBM Plex Sans Variable", system-ui, sans-serif'
 const MONO = '"JetBrains Mono Variable", ui-monospace, Consolas, monospace'
 
 // Soft pools of light on the wall behind each desk, baked into a texture (no extra lights).
-function wallTexture() {
-  return textTexture(2048, 768, (ctx, w, h) => {
-    ctx.fillStyle = '#c9d0cb'
+// Grid paper: minor lines every 0.25 world units, major every 1.25. 128 px = 1 unit.
+function gridTexture(w, h) {
+  return textTexture(w, h, (ctx) => {
+    ctx.fillStyle = CSS.paper
     ctx.fillRect(0, 0, w, h)
-    for (const u of [0.25, 0.75]) {
-      const g = ctx.createRadialGradient(u * w, h * 0.5, 0, u * w, h * 0.5, w * 0.24)
-      g.addColorStop(0, '#f1f3ef')
-      g.addColorStop(0.55, '#e2e7e2')
-      g.addColorStop(1, 'rgba(201,208,203,0)')
-      ctx.fillStyle = g
-      ctx.fillRect(0, 0, w, h)
+    for (let x = 0; x <= w; x += 32) {
+      ctx.fillStyle = CSS.grid + (x % 160 === 0 ? '0.12)' : '0.05)')
+      ctx.fillRect(x, 0, 1, h)
+    }
+    for (let y = 0; y <= h; y += 32) {
+      ctx.fillStyle = CSS.grid + (y % 160 === 0 ? '0.12)' : '0.05)')
+      ctx.fillRect(0, y, w, 1)
     }
   })
 }
@@ -124,20 +180,24 @@ function wallTexture() {
 /* ------------------------------------------------------------------ room */
 
 function buildRoom(scene) {
-  const wallMat = new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.95 })
+  // unlit, so the wall is exactly the page's paper colour and the canvas edge disappears
+  const wallMat = new MeshBasicMaterial({ map: gridTexture(2048, 768), toneMapped: false })
   const wall = box(16, 6, 0.1, wallMat, {
     pos: [WORK_X / 2, 1.5, -1.0],
     shadow: false,
   })
-  const floor = mesh(new THREE.PlaneGeometry(16, 8), mat(COLORS.floor, { roughness: 0.9 }), {
+  const floorMat = new MeshBasicMaterial({ map: gridTexture(2048, 1024), toneMapped: false })
+  const floor = mesh(new PlaneGeometry(16, 8), floorMat, {
     pos: [WORK_X / 2, -1.5, 2],
     rot: [-Math.PI / 2, 0, 0],
     shadow: false,
   })
+  wall.userData.noEdges = floor.userData.noEdges = true
+  wall.userData.keep = floor.userData.keep = true
   scene.add(wall, floor)
 
   // A doorway-like arch on the wall between the two scenes hints there is more to see.
-  const arch = new THREE.Group()
+  const arch = new Group()
   const frame = mat(COLORS.woodDark)
   arch.add(box(0.08, 2.4, 0.06, frame, { pos: [-0.5, 0, 0] }))
   arch.add(box(0.08, 2.4, 0.06, frame, { pos: [0.5, 0, 0] }))
@@ -147,7 +207,7 @@ function buildRoom(scene) {
 }
 
 function buildDeskFurniture(x, width) {
-  const g = new THREE.Group()
+  const g = new Group()
   const wood = mat(COLORS.wood, { roughness: 0.55 })
   const legMat = mat(COLORS.ink, { roughness: 0.4, metalness: 0.6 })
   g.add(rbox(width, 0.08, 1.5, 0.02, wood, { pos: [0, -0.04, 0] }))
@@ -163,7 +223,7 @@ function buildDeskFurniture(x, width) {
 /* ----------------------------------------------------------- desk items */
 
 function journal() {
-  const g = new THREE.Group()
+  const g = new Group()
   const cover = mat(0x2f4a3a, { roughness: 0.8 })
   g.add(rbox(0.42, 0.05, 0.56, 0.012, cover, { pos: [0, 0.025, 0] }))
   g.add(box(0.4, 0.035, 0.54, mat(COLORS.cream, { roughness: 1 }), { pos: [0.012, 0.025, 0] }))
@@ -178,7 +238,7 @@ function journal() {
 }
 
 function digicam() {
-  const g = new THREE.Group()
+  const g = new Group()
   const body = mat(0xc9ccd1, { metalness: 0.6, roughness: 0.35 })
   const black = mat(0x1a1a1c, { roughness: 0.4 })
   g.add(rbox(0.34, 0.2, 0.09, 0.025, body, { pos: [0, 0.1, 0] }))
@@ -197,7 +257,7 @@ function digicam() {
 }
 
 function homelab(leds) {
-  const g = new THREE.Group()
+  const g = new Group()
   const frame = mat(0x2a2c30, { metalness: 0.7, roughness: 0.35 })
   const W = 0.46
   const H = 0.66
@@ -212,7 +272,7 @@ function homelab(leds) {
   g.add(box(W, 0.025, D, frame, { pos: [0, 0.012, 0] }))
 
   const unitColors = [0x3a3d44, 0x50545c, 0x3a3d44, 0x23252a]
-  const ledColors = [0x34d399, 0x60a5fa, 0xfbbf24]
+  const ledColors = [ACCENT, 0x6f8fe6, INK]
   const ledSpots = []
   unitColors.forEach((c, i) => {
     const y = 0.08 + i * 0.145
@@ -223,17 +283,17 @@ function homelab(leds) {
       ledSpots.push({
         x: -W / 2 + 0.07 + p * (i === 3 ? 0.04 : 0.035),
         y,
-        color: new THREE.Color(i === 3 ? 0x34d399 : ledColors[p % ledColors.length]),
+        color: new Color(i === 3 ? ACCENT : ledColors[p % ledColors.length]),
       })
     }
   })
   // all LEDs are one instanced, unlit mesh: one draw call, blinking via per-instance colour
-  const ledMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.014, 0.014, 0.006),
-    new THREE.MeshBasicMaterial({ toneMapped: false }),
+  const ledMesh = new InstancedMesh(
+    new BoxGeometry(0.014, 0.014, 0.006),
+    new MeshBasicMaterial({ toneMapped: false }),
     ledSpots.length,
   )
-  const m4 = new THREE.Matrix4()
+  const m4 = new Matrix4()
   ledSpots.forEach((spot, k) => {
     ledMesh.setMatrixAt(k, m4.makeTranslation(spot.x, spot.y, D / 2 - 0.018))
     ledMesh.setColorAt(k, spot.color)
@@ -247,12 +307,12 @@ function homelab(leds) {
 }
 
 function plushies() {
-  const g = new THREE.Group()
+  const g = new Group()
   // bear
   const fur = mat(0xb07a4f, { roughness: 1 })
   const furLight = mat(0xe6c7a2, { roughness: 1 })
   const eye = mat(0x111111, { roughness: 0.2 })
-  const bear = new THREE.Group()
+  const bear = new Group()
   bear.add(sphere(0.14, fur, { pos: [0, 0.13, 0] }))
   bear.add(sphere(0.1, furLight, { pos: [0, 0.12, 0.06] }))
   bear.add(sphere(0.115, fur, { pos: [0, 0.33, 0.01] }))
@@ -269,7 +329,7 @@ function plushies() {
   g.add(bear)
 
   // a round blob friend
-  const blob = new THREE.Group()
+  const blob = new Group()
   const blobMat = mat(0xf2d0d6, { roughness: 1 })
   const b = sphere(0.11, blobMat, { pos: [0, 0.09, 0] })
   b.scale.set(1.15, 0.85, 1)
@@ -277,7 +337,7 @@ function plushies() {
   for (const s of [-1, 1]) {
     blob.add(sphere(0.012, eye, { pos: [s * 0.04, 0.11, 0.1] }))
     blob.add(sphere(0.018, mat(0xee9aa8, { roughness: 1 }), { pos: [s * 0.07, 0.085, 0.088] }))
-    const ear = mesh(new THREE.ConeGeometry(0.035, 0.06, 12), blobMat, { pos: [s * 0.065, 0.18, 0] })
+    const ear = mesh(new ConeGeometry(0.035, 0.06, 12), blobMat, { pos: [s * 0.065, 0.18, 0] })
     blob.add(ear)
   }
   blob.position.set(-0.2, 0, 0.28)
@@ -287,12 +347,12 @@ function plushies() {
 }
 
 function dumbbell() {
-  const g = new THREE.Group()
+  const g = new Group()
   const iron = mat(0x2b2b2e, { metalness: 0.6, roughness: 0.4 })
   const chrome = mat(0xc8c8cc, { metalness: 1, roughness: 0.2 })
   g.add(cyl(0.022, 0.022, 0.42, chrome, { pos: [0, 0.075, 0], rot: [0, 0, Math.PI / 2] }))
   for (const s of [-1, 1]) {
-    const hex = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.1, 6), iron, {
+    const hex = mesh(new CylinderGeometry(0.075, 0.075, 0.1, 6), iron, {
       pos: [s * 0.16, 0.075, 0],
       rot: [0, 0, Math.PI / 2],
     })
@@ -303,7 +363,7 @@ function dumbbell() {
 }
 
 function controller() {
-  const g = new THREE.Group()
+  const g = new Group()
   const shell = mat(0xe9e6e1, { roughness: 0.5 })
   const dark = mat(0x26262a, { roughness: 0.5 })
   g.add(rbox(0.24, 0.045, 0.12, 0.022, shell, { pos: [0, 0.035, 0] }))
@@ -325,7 +385,7 @@ function controller() {
 }
 
 function bookStack() {
-  const g = new THREE.Group()
+  const g = new Group()
   const pages = mat(0xf3f2ee, { roughness: 1 })
   const covers = [
     { color: 0x6b4f8a, w: 0.3, d: 0.21, t: 0.045, rot: 0.08 },
@@ -333,7 +393,7 @@ function bookStack() {
   ]
   let y = 0
   for (const c of covers) {
-    const book = new THREE.Group()
+    const book = new Group()
     book.add(rbox(c.w, c.t, c.d, 0.006, mat(c.color, { roughness: 0.6 }), { pos: [0, c.t / 2, 0] }))
     book.add(box(c.w - 0.02, c.t - 0.012, c.d - 0.012, pages, { pos: [0.012, c.t / 2, 0] }))
     book.position.y = y
@@ -345,7 +405,7 @@ function bookStack() {
 }
 
 function car() {
-  const g = new THREE.Group()
+  const g = new Group()
   const paint = mat(0xb8342b, { metalness: 0.5, roughness: 0.25 })
   const glass = mat(0x1d2733, { metalness: 0.3, roughness: 0.1 })
   const tyre = mat(0x161616, { roughness: 0.9 })
@@ -366,27 +426,29 @@ function car() {
 /* --------------------------------------------------------- desk decor */
 
 function monitor() {
-  const g = new THREE.Group()
+  const g = new Group()
   const dark = mat(0x1c1c1f, { roughness: 0.35, metalness: 0.4 })
   g.add(rbox(1.12, 0.64, 0.04, 0.015, dark, { pos: [0, 0.62, 0] }))
   const screenTex = textTexture(1024, 576, (ctx, w, h) => {
-    const grad = ctx.createLinearGradient(0, 0, w, h)
-    grad.addColorStop(0, '#1c2630')
-    grad.addColorStop(1, '#22383a')
-    ctx.fillStyle = grad
+    ctx.fillStyle = CSS.surface
     ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = 'rgba(255,255,255,0.08)'
+    for (let x = 0; x <= w; x += 32) {
+      ctx.fillStyle = CSS.grid + '0.05)'
+      ctx.fillRect(x, 0, 1, h)
+    }
+    for (let y = 0; y <= h; y += 32) {
+      ctx.fillStyle = CSS.grid + '0.05)'
+      ctx.fillRect(0, y, w, 1)
+    }
+    ctx.fillStyle = CSS.ink
     ctx.fillRect(0, 0, w, 34)
-    ;['#f87171', '#fbbf24', '#34d399'].forEach((c, i) => {
-      ctx.fillStyle = c
-      ctx.beginPath()
-      ctx.arc(26 + i * 26, 17, 7, 0, Math.PI * 2)
-      ctx.fill()
-    })
+    ctx.fillStyle = CSS.surface
+    ctx.font = `500 18px ${MONO}`
+    ctx.fillText('henry.ts', 20, 23)
     ctx.font = `500 26px ${MONO}`
     const lines = [
-      ['#93c5fd', 'const'],
-      ['#e5e7eb', ' henry = {'],
+      [CSS.accent, 'const'],
+      [CSS.ink, ' henry = {'],
     ]
     let x = 50
     lines.forEach(([c, t]) => {
@@ -395,28 +457,27 @@ function monitor() {
       x += ctx.measureText(t).width
     })
     const body = [
-      ["  role: ", "'software engineer',"],
+      ['  role: ', "'software engineer',"],
       ['  based: ', "'Brisbane',"],
       ['  likes: ', "['lifting', 'games', 'cars'],"],
     ]
     body.forEach(([k, v], i) => {
-      ctx.fillStyle = '#e5e7eb'
+      ctx.fillStyle = CSS.ink
       ctx.fillText(k, 50, 146 + i * 44)
-      ctx.fillStyle = '#fca5a5'
+      ctx.fillStyle = CSS.accent
       ctx.fillText(v, 50 + ctx.measureText(k).width, 146 + i * 44)
     })
-    ctx.fillStyle = '#e5e7eb'
+    ctx.fillStyle = CSS.ink
     ctx.fillText('}', 50, 146 + 3 * 44)
-    ctx.fillStyle = '#e5e7eb'
-    ctx.font = `700 64px ${FONT}`
+    ctx.font = `600 64px ${FONT}`
     ctx.fillText('Henry Lin', 50, h - 90)
     ctx.font = `400 26px ${MONO}`
-    ctx.fillStyle = 'rgba(229,231,235,0.7)'
-    ctx.fillText('click around the desk', 52, h - 46)
+    ctx.fillStyle = CSS.muted
+    ctx.fillText('> click around the desk_', 52, h - 46)
   })
-  const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.06, 0.58),
-    new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false }),
+  const screen = new Mesh(
+    new PlaneGeometry(1.06, 0.58),
+    new MeshBasicMaterial({ map: screenTex, toneMapped: false }),
   )
   screen.position.set(0, 0.62, 0.021)
   g.add(screen)
@@ -426,22 +487,16 @@ function monitor() {
 }
 
 function keyboardAndMouse() {
-  const g = new THREE.Group()
+  const g = new Group()
   const base = mat(0xe8e4dd, { roughness: 0.6 })
   const keyMat = mat(0xf7f5f1, { roughness: 0.6 })
   g.add(rbox(0.9, 0.03, 0.28, 0.01, base, { pos: [0, 0.015, 0.1] }))
-  const keyGeo = new RoundedBoxGeometry(0.05, 0.02, 0.05, 1, 0.006)
-  const keys = new THREE.InstancedMesh(keyGeo, keyMat, 15 * 4)
-  keys.castShadow = true
-  const m4 = new THREE.Matrix4()
-  let i = 0
+  const keyGeo = new BoxGeometry(0.046, 0.02, 0.046)
   for (let r = 0; r < 4; r++) {
     for (let c = 0; c < 15; c++) {
-      m4.makeTranslation(-0.385 + c * 0.055, 0.035, 0.0 + r * 0.06)
-      keys.setMatrixAt(i++, m4)
+      g.add(mesh(keyGeo, keyMat, { pos: [-0.385 + c * 0.055, 0.035, r * 0.06] }))
     }
   }
-  g.add(keys)
   g.add(box(0.36, 0.022, 0.05, keyMat, { pos: [0, 0.035, 0.235] })) // space bar
   const mouse = sphere(0.05, base, { pos: [0.6, 0.015, 0.16] })
   mouse.scale.set(0.75, 0.45, 1.1)
@@ -451,19 +506,19 @@ function keyboardAndMouse() {
 }
 
 function lamp() {
-  const g = new THREE.Group()
+  const g = new Group()
   const m = mat(0x2b2b2e, { metalness: 0.5, roughness: 0.4 })
   g.add(cyl(0.09, 0.1, 0.03, m, { pos: [0, 0.015, 0] }))
   g.add(cyl(0.012, 0.012, 0.55, m, { pos: [0.05, 0.29, 0], rot: [0, 0, -0.18] }))
   g.add(cyl(0.012, 0.012, 0.4, m, { pos: [0.25, 0.62, 0.0], rot: [0, 0, -1.2] }))
-  const shade = mesh(new THREE.ConeGeometry(0.1, 0.14, 24, 1, true), m, {
+  const shade = mesh(new ConeGeometry(0.1, 0.14, 24, 1, true), m, {
     pos: [0.44, 0.65, 0],
     rot: [0, 0, 0.5],
   })
   shade.material = m.clone()
-  shade.material.side = THREE.DoubleSide
+  shade.material.side = DoubleSide
   g.add(shade)
-  const bulb = sphere(0.035, new THREE.MeshStandardMaterial({ emissive: 0xffe2b0, emissiveIntensity: 3, color: 0xffffff }), {
+  const bulb = sphere(0.035, new MeshStandardMaterial({ emissive: 0xffe2b0, emissiveIntensity: 3, color: 0xffffff }), {
     pos: [0.46, 0.6, 0],
     shadow: false,
   })
@@ -472,19 +527,19 @@ function lamp() {
 }
 
 function mugAndPlant() {
-  const g = new THREE.Group()
-  const mug = new THREE.Group()
+  const g = new Group()
+  const mug = new Group()
   const ceramic = mat(COLORS.cream, { roughness: 0.4 })
   mug.add(cyl(0.05, 0.045, 0.11, ceramic, { pos: [0, 0.055, 0] }))
   mug.add(cyl(0.044, 0.044, 0.005, mat(0x3a2418, { roughness: 0.2 }), { pos: [0, 0.1, 0] }))
-  const handle = mesh(new THREE.TorusGeometry(0.03, 0.009, 8, 16, Math.PI), ceramic, {
+  const handle = mesh(new TorusGeometry(0.03, 0.009, 8, 16, Math.PI), ceramic, {
     pos: [0.05, 0.055, 0],
     rot: [0, 0, -Math.PI / 2],
   })
   mug.add(handle)
   g.add(mug)
 
-  const plant = new THREE.Group()
+  const plant = new Group()
   plant.add(cyl(0.07, 0.055, 0.12, mat(0xd8cbb8, { roughness: 0.9 }), { pos: [0, 0.06, 0] }))
   const leaf = mat(0x5b8a5a, { roughness: 0.8 })
   for (let i = 0; i < 7; i++) {
@@ -502,26 +557,29 @@ function mugAndPlant() {
 
 function experienceCard(entry, w, h) {
   const tex = textTexture(640, Math.round(640 * (h / w)), (ctx, cw, ch) => {
-    ctx.fillStyle = '#fbfbf9'
+    ctx.fillStyle = CSS.surface
     ctx.fillRect(0, 0, cw, ch)
-    ctx.fillStyle = entry.kind === 'work' ? '#3c5a73' : '#2f6b52'
-    ctx.fillRect(0, 0, cw, 14)
-    ctx.fillStyle = '#5d6872'
+    ctx.strokeStyle = CSS.ink
+    ctx.lineWidth = 3
+    ctx.strokeRect(1.5, 1.5, cw - 3, ch - 3)
+    ctx.fillStyle = entry.kind === 'work' ? CSS.accent : CSS.ink
+    ctx.fillRect(0, 0, cw, 12)
+    ctx.fillStyle = CSS.muted
     ctx.font = `500 24px ${MONO}`
     ctx.fillText(entry.kind === 'work' ? 'job' : 'uni & volunteering', 34, 62)
-    ctx.fillStyle = '#1c2630'
+    ctx.fillStyle = CSS.ink
     let size = 44
     do ctx.font = `700 ${size}px ${FONT}`
     while (ctx.measureText(entry.org).width > cw - 68 && --size > 28)
     wrap(ctx, entry.org, 34, 118, cw - 68, size + 6)
     ctx.font = `500 30px ${FONT}`
-    ctx.fillStyle = '#2e3a45'
+    ctx.fillStyle = CSS.ink
     ctx.fillText(entry.role, 34, ch - 74)
-    ctx.fillStyle = '#5d6872'
+    ctx.fillStyle = CSS.muted
     ctx.font = `400 24px ${MONO}`
     ctx.fillText(entry.dates, 34, ch - 34)
   })
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 })
+  return new MeshBasicMaterial({ map: tex, toneMapped: false })
 }
 
 function wrap(ctx, text, x, y, maxW, lh) {
@@ -539,29 +597,34 @@ function wrap(ctx, text, x, y, maxW, lh) {
 }
 
 function buildWork(scene, experience, interactive) {
-  const group = new THREE.Group()
+  const group = new Group()
   group.position.x = WORK_X
   scene.add(group)
   group.add(buildDeskFurniture(0, 2.6))
 
   // pinboard
-  const board = new THREE.Group()
+  const board = new Group()
   board.add(box(2.9, 1.5, 0.05, mat(COLORS.woodDark), { pos: [0, 0, 0] }))
-  board.add(box(2.78, 1.38, 0.03, mat(0xb89a74, { roughness: 1 }), { pos: [0, 0, 0.03] }))
+  const boardFace = mesh(new PlaneGeometry(2.78, 1.38), new MeshLambertMaterial({ map: gridTexture(712, 354) }), {
+    pos: [0, 0, 0.03],
+    shadow: false,
+  })
+  boardFace.userData.keep = boardFace.userData.noEdges = true
+  board.add(boardFace)
   board.position.set(0, 1.25, -0.9)
   group.add(board)
 
   const header = textTexture(512, 96, (ctx, w, h) => {
-    ctx.fillStyle = '#1c2630'
+    ctx.fillStyle = CSS.ink
     ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = '#f3f2ee'
-    ctx.font = `600 44px ${FONT}`
+    ctx.fillStyle = CSS.surface
+    ctx.font = `500 40px ${MONO}`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText('experience', w / 2, h / 2 + 2)
   })
   board.add(
-    mesh(new THREE.PlaneGeometry(0.75, 0.14), new THREE.MeshStandardMaterial({ map: header }), {
+    mesh(new PlaneGeometry(0.75, 0.14), new MeshBasicMaterial({ map: header, toneMapped: false }), {
       pos: [0, 0.56, 0.05],
       shadow: false,
     }),
@@ -573,9 +636,9 @@ function buildWork(scene, experience, interactive) {
   experience.forEach((entry, i) => {
     const col = i % 2
     const row = Math.floor(i / 2)
-    const card = new THREE.Group()
+    const card = new Group()
     card.add(
-      mesh(new THREE.PlaneGeometry(cw, ch), experienceCard(entry, cw, ch), {
+      mesh(new PlaneGeometry(cw, ch), experienceCard(entry, cw, ch), {
         pos: [0, 0, 0],
         shadow: false,
       }),
@@ -589,20 +652,20 @@ function buildWork(scene, experience, interactive) {
   })
 
   // laptop on the work desk
-  const laptop = new THREE.Group()
+  const laptop = new Group()
   const alu = mat(0xb9bcc2, { metalness: 0.7, roughness: 0.35 })
   laptop.add(rbox(0.62, 0.02, 0.42, 0.01, alu, { pos: [0, 0.01, 0] }))
-  const lid = new THREE.Group()
+  const lid = new Group()
   lid.add(rbox(0.62, 0.4, 0.015, 0.01, alu, { pos: [0, 0.2, 0] }))
   const lidTex = textTexture(512, 320, (ctx, w, h) => {
-    ctx.fillStyle = '#f3f2ee'
+    ctx.fillStyle = CSS.surface
     ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = '#3c5a73'
+    ctx.fillStyle = CSS.accent
     ctx.fillRect(0, 0, w, 26)
-    ctx.fillStyle = '#1c2630'
+    ctx.fillStyle = CSS.ink
     ctx.font = `600 40px ${FONT}`
     ctx.fillText('Experience', 30, 90)
-    ctx.fillStyle = '#5d6872'
+    ctx.fillStyle = CSS.muted
     ctx.font = `400 21px ${MONO}`
     ;['Fortus', 'Just Keep It Fresh', 'UQ · Student Staff Partner', 'UQBAA · Design'].forEach((t, i) => {
       ctx.fillRect(30, 128 + i * 42, 10, 10)
@@ -610,7 +673,7 @@ function buildWork(scene, experience, interactive) {
     })
   })
   lid.add(
-    mesh(new THREE.PlaneGeometry(0.58, 0.36), new THREE.MeshBasicMaterial({ map: lidTex, toneMapped: false }), {
+    mesh(new PlaneGeometry(0.58, 0.36), new MeshBasicMaterial({ map: lidTex, toneMapped: false }), {
       pos: [0, 0.2, 0.009],
       shadow: false,
     }),
@@ -623,10 +686,10 @@ function buildWork(scene, experience, interactive) {
   group.add(laptop)
 
   // lanyard / ID badge
-  const badge = new THREE.Group()
+  const badge = new Group()
   badge.add(rbox(0.12, 0.006, 0.17, 0.008, mat(0xf7f5f1), { pos: [0, 0.003, 0] }))
   badge.add(box(0.08, 0.002, 0.06, mat(COLORS.accent), { pos: [0, 0.007, -0.03] }))
-  const strap = mesh(new THREE.TorusGeometry(0.16, 0.008, 6, 40, Math.PI * 1.3), mat(0x3c5a73), {
+  const strap = mesh(new TorusGeometry(0.16, 0.008, 6, 40, Math.PI * 1.3), mat(0x3c5a73), {
     pos: [0, 0.005, -0.23],
     rot: [Math.PI / 2, 0, 0.6],
   })
@@ -684,24 +747,22 @@ function buildDesk(scene, interactive, leds) {
 /* -------------------------------------------------------- public api */
 
 export function createStudio(canvas, { experience, onSelect, onHover }) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false })
+  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
-  renderer.toneMapping = THREE.NeutralToneMapping
-  renderer.toneMappingExposure = 1.0
+  renderer.shadowMap.type = PCFShadowMap
 
-  const scene = new THREE.Scene()
-  scene.background = new THREE.Color(0xc9d0cb)
-  const pmrem = new THREE.PMREMGenerator(renderer)
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-  scene.environmentIntensity = 0.55
+  const scene = new Scene()
+  scene.background = new Color(PAPER)
+  // fade distant geometry into the paper colour, like a drawing that thins out
+  scene.fog = new Fog(PAPER, 7, 16)
 
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 50)
+  const camera = new PerspectiveCamera(38, 1, 0.1, 50)
 
-  // lighting: warm key light from the window side + soft fill
-  scene.add(new THREE.HemisphereLight(0xf4f6f8, 0xa89f92, 0.75))
-  const sun = new THREE.DirectionalLight(0xfff4e6, 2.0)
+  // lighting: flat, even "studio" light so the clay reads as a drawing, plus one
+  // soft key light for grounding shadows
+  scene.add(new HemisphereLight(0xffffff, 0xaab4bf, 2.1))
+  const sun = new DirectionalLight(0xffffff, 1.1)
   sun.position.set(-3, 5, 4)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
@@ -711,12 +772,9 @@ export function createStudio(canvas, { experience, onSelect, onHover }) {
   sun.shadow.camera.bottom = -3
   sun.shadow.bias = -0.0004
   sun.shadow.normalBias = 0.02
-  sun.shadow.radius = 4
+  sun.shadow.radius = 6
   sun.target.position.set(WORK_X / 2, 0, 0)
   scene.add(sun, sun.target)
-  const lampLight = new THREE.PointLight(0xffd59a, 1.2, 2.5, 2)
-  lampLight.position.set(-1.12, 0.55, -0.55)
-  scene.add(lampLight)
 
   const interactive = []
   const leds = []
@@ -726,36 +784,54 @@ export function createStudio(canvas, { experience, onSelect, onHover }) {
   for (const item of interactive) mergeByMaterial(item.object)
   mergeByMaterial(scene)
 
-  // remember each item's materials and rest position for hover feedback
+  // Ink outlines on every solid: creases sharper than 30 degrees become lines.
+  const inkLines = new LineBasicMaterial({ color: INK, transparent: true, opacity: 0.72, fog: true })
+  const noRaycast = () => {}
+  const outline = (m, threshold, material) => {
+    const lines = new LineSegments(new EdgesGeometry(m.geometry, threshold), material)
+    lines.raycast = noRaycast
+    m.add(lines)
+    return lines
+  }
+  scene.traverse((o) => {
+    if (o.isMesh && !o.isInstancedMesh && !o.userData.noEdges && o.material.polygonOffset) outline(o, 30, inkLines)
+  })
+
+  // Hover/focus feedback: the item's full polygon wireframe fades in, in the accent blue.
   for (const item of interactive) {
     item.rest = item.object.position.clone()
     item.lift = 0
     item.glow = 0
-    item.mats = []
+    item.wire = new LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0, depthTest: true })
     item.object.traverse((o) => {
-      if (o.isMesh) {
-        o.userData.itemId = item.id
-        if (!o.material.emissive) return
-        o.material = o.material.clone()
-        item.mats.push({ m: o.material, base: o.material.emissive.clone(), baseI: o.material.emissiveIntensity })
-      }
+      if (o.isMesh) o.userData.itemId = item.id
+    })
+    const meshes = []
+    item.object.traverse((o) => o.isMesh && !o.isInstancedMesh && o.material.polygonOffset && meshes.push(o))
+    item.wires = meshes.map((m) => {
+      const w = outline(m, 1, item.wire)
+      w.visible = false
+      return w
     })
   }
   const byId = Object.fromEntries(interactive.map((i) => [i.id, i]))
 
   /* camera rig */
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const camPos = new THREE.Vector3()
-  const camTarget = new THREE.Vector3()
+  // read live: users can switch the OS setting without reloading
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  let reduceMotion = motionQuery.matches
+  motionQuery.addEventListener('change', (e) => (reduceMotion = e.matches))
+  const camPos = new Vector3()
+  const camTarget = new Vector3()
   let tween = null
-  let current = { pos: new THREE.Vector3(), target: new THREE.Vector3() }
+  let current = { pos: new Vector3(), target: new Vector3() }
   let mode = 'desk'
   let focused = null
 
   // On tall/narrow screens pull the camera back so the whole desk stays in frame.
   function fit(view) {
-    const pos = new THREE.Vector3(...view.pos)
-    const target = new THREE.Vector3(...view.target)
+    const pos = new Vector3(...view.pos)
+    const target = new Vector3(...view.target)
     const k = Math.max(1, 1.5 / camera.aspect)
     if (k > 1) pos.sub(target).multiplyScalar(Math.min(k, 3.1)).add(target)
     return { pos, target }
@@ -763,26 +839,27 @@ export function createStudio(canvas, { experience, onSelect, onHover }) {
 
   function viewFor(name) {
     if (name === 'work' && camera.aspect < 1) return fit(VIEWS.workNarrow)
+    if (name === 'desk' && camera.aspect < 1) return fit(VIEWS.deskNarrow)
     if (name === 'desk' || name === 'work') return fit(VIEWS[name])
     const item = byId[name]
-    const centre = new THREE.Vector3()
-    const size = new THREE.Vector3()
-    const bounds = new THREE.Box3().setFromObject(item.object)
+    const centre = new Vector3()
+    const size = new Vector3()
+    const bounds = new Box3().setFromObject(item.object)
     bounds.getCenter(centre)
     bounds.getSize(size)
     if (item.scene === 'work') {
       // stand back far enough to read the card, shifted so the side panel does not cover it
       const narrow = camera.aspect < 1
-      const shift = narrow ? new THREE.Vector3(0, -0.2, 0) : new THREE.Vector3(0.45, 0, 0)
+      const shift = narrow ? new Vector3(0, -0.2, 0) : new Vector3(0.45, 0, 0)
       const target = centre.clone().add(shift)
-      return { pos: target.clone().add(new THREE.Vector3(0, 0.05, narrow ? 3.2 : 1.9)), target }
+      return { pos: target.clone().add(new Vector3(0, 0.05, narrow ? 3.2 : 1.9)), target }
     }
     // offset sideways so the info panel (right on desktop, bottom on mobile) does not cover the item
     const narrow = camera.aspect < 1
-    const offset = narrow ? new THREE.Vector3(0, 1.2, 1.35) : new THREE.Vector3(0.32, 0.8, 1.3)
-    const scale = THREE.MathUtils.clamp(Math.max(size.x, size.y, size.z) / 0.45, 0.85, 1.7)
+    const offset = narrow ? new Vector3(0, 1.2, 1.35) : new Vector3(0.32, 0.8, 1.3)
+    const scale = MathUtils.clamp(Math.max(size.x, size.y, size.z) / 0.45, 0.85, 1.7)
     offset.multiplyScalar(scale)
-    const target = centre.clone().add(narrow ? new THREE.Vector3(0, -0.15, 0) : new THREE.Vector3(0.28 * scale, 0, 0))
+    const target = centre.clone().add(narrow ? new Vector3(0, -0.15, 0) : new Vector3(0.28 * scale, 0, 0))
     return { pos: centre.clone().add(offset), target }
   }
 
@@ -804,9 +881,9 @@ export function createStudio(canvas, { experience, onSelect, onHover }) {
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
   /* picking */
-  const raycaster = new THREE.Raycaster()
-  const pointer = new THREE.Vector2()
-  const parallax = new THREE.Vector2()
+  const raycaster = new Raycaster()
+  const pointer = new Vector2()
+  const parallax = new Vector2()
   let hovered = null
 
   function pick(event) {
@@ -869,9 +946,9 @@ export function createStudio(canvas, { experience, onSelect, onHover }) {
     visible = entry.isIntersecting
   }).observe(canvas)
 
-  const timer = new THREE.Timer()
-  const hoverColor = new THREE.Color(0xfff3e6)
-  const ledColor = new THREE.Color()
+  const timer = new Timer()
+  const ledColor = new Color()
+  const paperColor = new Color(PAPER)
   let elapsed = 0
 
   function frame() {
@@ -901,19 +978,18 @@ export function createStudio(canvas, { experience, onSelect, onHover }) {
       const on = item === hovered || (focused && item.id === focused.id)
       const k = Math.min(1, dt * 10)
       item.lift += ((on ? 1 : 0) - item.lift) * k
-      item.glow += ((item === hovered && !focused ? 1 : 0) - item.glow) * k
+      item.glow += ((on ? 1 : 0) - item.glow) * k
       if (item.scene === 'desk') item.object.position.y = item.rest.y + item.lift * 0.035
       else item.object.position.z = item.rest.z + item.lift * 0.03
-      for (const { m, base, baseI } of item.mats) {
-        m.emissive.copy(base).lerp(hoverColor, item.glow * 0.14)
-        m.emissiveIntensity = baseI
-      }
+      item.wire.opacity = item.glow * 0.9
+      const show = item.glow > 0.01
+      if (item.wires[0] && item.wires[0].visible !== show) item.wires.forEach((w) => (w.visible = show))
     }
 
     if (leds.length) {
       for (const led of leds) {
         const on = Math.sin(elapsed * led.rate + led.phase) > -0.3
-        led.mesh.setColorAt(led.index, ledColor.copy(led.color).multiplyScalar(on ? 1.25 : 0.18))
+        led.mesh.setColorAt(led.index, ledColor.copy(led.color).lerp(paperColor, on ? 0 : 0.8))
       }
       leds[0].mesh.instanceColor.needsUpdate = true
     }

@@ -4,11 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Henry Lin, software engineer in Brisbane. Explore my desk, my work and my projects." />
+    <meta name="theme-color" content="#eef1f4" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Henry Lin — Software Engineer" />
+    <meta property="og:description" content="Software engineer in Brisbane building mobile and web apps. Explore my desk, my work and my projects." />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Henry Lin — Portfolio</title>
   </head>
   <body>
+    <a class="skip-link" href="#about">Skip to content</a>
+    <p id="status" class="sr-only" role="status" aria-live="polite"></p>
     <header class="site-nav">
-      <a href="#studio" class="brand">Henry Lin</a>
+      <a href="#studio" class="brand" aria-label="Henry Lin, back to top">
+        <img class="brand-mark" src="/favicon.svg" alt="" width="18" height="18" />
+        <span class="brand-name">Henry Lin</span>
+      </a>
       <nav aria-label="Sections">
         <a href="#about">About</a>
         <a href="#studio" data-go="work">Experience</a>
@@ -18,6 +29,7 @@
       </nav>
     </header>
 
+    <main>
     <!-- STUDIO: interactive 3D desk + work scene -->
     <section id="studio" class="studio" data-mode="desk" aria-label="Interactive desk">
       <canvas id="scene" aria-hidden="true"></canvas>
@@ -29,16 +41,25 @@
           Software Engineering (Hons) graduate from UQ, building mobile and web apps. This is my desk:
           click anything on it to learn a bit more about me.
         </p>
+        <div class="cta-row">
+          <a href="#projects" class="btn primary">View projects <span class="arrow" aria-hidden="true">→</span></a>
+          <a href="#contact" class="btn">Get in touch</a>
+        </div>
+      </div>
+
+      <div class="loader" aria-hidden="true">
+        <div class="loader-bar"></div>
+        <span>loading desk…</span>
       </div>
 
       <nav class="chips" data-for="desk" aria-label="Things on my desk">
         <!-- filled by main.js -->
       </nav>
 
-      <aside id="item-panel" class="panel item-panel" hidden aria-live="polite">
+      <aside id="item-panel" class="panel item-panel" hidden aria-labelledby="item-title">
         <button class="panel-close" type="button" aria-label="Close">×</button>
         <p class="kicker" data-field="tag"></p>
-        <h2 class="h2" data-field="title"></h2>
+        <h2 class="h2" id="item-title" data-field="title" tabindex="-1"></h2>
         <p class="text" data-field="body"></p>
         <p class="text panel-link" data-field="link" hidden><a href="#"></a></p>
       </aside>
@@ -52,7 +73,7 @@
 
       <section id="work-panel" class="panel work-panel" data-for="work" aria-labelledby="work-heading">
         <p class="kicker">experience</p>
-        <h2 class="h2" id="work-heading">Where I’ve worked</h2>
+        <h2 class="h2" id="work-heading" tabindex="-1">Where I’ve worked</h2>
         <div class="work-groups"><!-- filled by main.js --></div>
       </section>
 
@@ -83,7 +104,7 @@
       <div class="container">
         <h2 class="h2">Education</h2>
 
-        <div class="text">
+        <div class="text edu">
           <h3 class="h3">Bachelor of Engineering (Software) (Hons) · UQ</h3>
           <p class="muted">2018 – 2025</p>
           <p>Thesis: Interactive Causal Loop Diagram GUI using the QSEM framework — High Distinction</p>
@@ -167,6 +188,13 @@
         </ul>
       </div>
     </section>
+
+    </main>
+
+    <footer class="site-footer">
+      <span>Designed and built by Henry Lin · Brisbane</span>
+      <a href="#studio">Back to top ↑</a>
+    </footer>
 
     <script type="module" src="/src/main.js"></script>
   </body>
