@@ -155,8 +155,13 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   // grow them ring by ring at a handful of draw calls a ring
   const rings = new Map()
   const framed = new Box3() // what the overview fits: every factory part but the road out
+  const obstacles = [] // dev: what the truck must clear, before the parts are merged
   for (const part of factory.parts) {
     if (!part.userData.noFrame) framed.union(new Box3().setFromObject(part))
+    if (import.meta.env.DEV && !part.userData.live && !part.userData.noFrame && !part.userData.dock) {
+      const b = new Box3().setFromObject(part)
+      if (b.max.y > 0.06) obstacles.push(b)
+    }
     if (part.userData.live) {
       mergeStatic(part, decorInk) // the truck, gate and turntables move whole: merge inside them
       scene.add(part)
@@ -199,6 +204,35 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     })
   }
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
+  // dev: sweep the truck's footprint along its whole route against every object,
+  // belt and plinth, and the barrier posts (separating axes, in plan)
+  if (import.meta.env.DEV) {
+    const boxes = [...obstacles, ...entries.map((e) => e.bounds)].map((b) => [b.min.x, b.min.z, b.max.x, b.max.z])
+    for (const [x, z] of factory.gatePosts) boxes.push([x - 0.06, z - 0.06, x + 0.06, z + 0.06])
+    const hits = new Set()
+    for (const [x, z, hx, hz] of factory.truckSweep()) {
+      const ex = 0.8
+      const ez = 0.43
+      for (let i = 0; i < boxes.length; i++) {
+        const [x0, z0, x1, z1] = boxes[i]
+        const cx = (x0 + x1) / 2 - x
+        const cz = (z0 + z1) / 2 - z
+        const bx = (x1 - x0) / 2
+        const bz = (z1 - z0) / 2
+        // world axes
+        const rx = ex * Math.abs(hx) + ez * Math.abs(hz)
+        const rz = ex * Math.abs(hz) + ez * Math.abs(hx)
+        if (Math.abs(cx) > rx + bx || Math.abs(cz) > rz + bz) continue
+        // truck axes
+        const along = Math.abs(cx * hx + cz * hz)
+        const across = Math.abs(-cx * hz + cz * hx)
+        if (along > ex + bx * Math.abs(hx) + bz * Math.abs(hz)) continue
+        if (across > ez + bx * Math.abs(hz) + bz * Math.abs(hx)) continue
+        hits.add(`${i} at ${x.toFixed(2)},${z.toFixed(2)} box ${boxes[i].map((v) => v.toFixed(2))}`)
+      }
+    }
+    console.info(hits.size ? `[truck sweep] ${hits.size} contacts:\n${[...hits].slice(0, 12).join('\n')}` : '[truck sweep] clear')
+  }
   // the overview fits the content (objects, belts, the truck at the dock), not the
   // whole floor
   const worldBox = new Box3()
@@ -553,6 +587,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     // dev checks: draw calls, clock
     // dev: jump the clock, e.g. to look at a moment of the truck's cycle
     seek: (to) => void (t = to),
+    truck: () => factory.truckNow(),
     // dev: put the camera anywhere, past the zoom limits, e.g. to inspect a figure
     look: (x, z, half) => {
       tween = null
