@@ -386,6 +386,32 @@ const parcelGeo = (tapeColour) =>
     coloured(new BoxGeometry(0.06, 0.006, BOX.d + 0.004).translate(0, BOX.h + 0.002, 0), tapeColour),
   ])
 const flapGeo = new BoxGeometry(BOX.w, 0.008, BOX.d / 2).translate(0, 0, BOX.d / 4) // hinged on its z = 0 edge
+// An opened box: the same walls with no top, lined with a darker inside so it reads
+// as open. Drawn in place of the sealed parcel as soon as its flaps start to lift.
+function openBoxGeo() {
+  const noTop = (g) => {
+    // BoxGeometry's faces come in groups +x, -x, +y, -y, +z, -z: drop the +y one
+    const top = g.groups[2]
+    const idx = [...g.index.array]
+    idx.splice(top.start, top.count)
+    g.setIndex(idx)
+    g.clearGroups()
+    return g
+  }
+  const outer = noTop(new BoxGeometry(BOX.w, BOX.h, BOX.d).translate(0, BOX.h / 2, 0))
+  const t = 0.012 // wall thickness
+  const inner = noTop(new BoxGeometry(BOX.w - 2 * t, BOX.h - t, BOX.d - 2 * t).translate(0, (BOX.h + t) / 2, 0))
+  // turn the liner inside out, so its faces are seen from within the box
+  const ii = inner.index.array
+  for (let i = 0; i < ii.length; i += 3) [ii[i + 1], ii[i + 2]] = [ii[i + 2], ii[i + 1]]
+  const nn = inner.attributes.normal
+  for (let i = 0; i < nn.count; i++) nn.setXYZ(i, -nn.getX(i), -nn.getY(i), -nn.getZ(i))
+  // and a rim across the wall tops
+  const rim = []
+  for (const [w, d, x, z] of [[BOX.w, t, 0, (BOX.d - t) / 2], [BOX.w, t, 0, -(BOX.d - t) / 2], [t, BOX.d, (BOX.w - t) / 2, 0], [t, BOX.d, -(BOX.w - t) / 2, 0]])
+    rim.push(coloured(new BoxGeometry(w, 0.002, d).translate(x, BOX.h, z), parcelMat))
+  return mergeGeometries([coloured(outer, parcelMat), coloured(inner, paint(0x7d6a50)), ...rim])
+}
 const flatGeo = new BoxGeometry(BOX.w * 1.4, 0.02, BOX.d * 1.1).translate(0, 0.01, 0)
 
 // what each station is sent; sizes are the part's x, y, z
@@ -669,11 +695,12 @@ export function createFactory({ ink }) {
   const boxes = batch(parcelGeo(clay(0x6f6250)), vcMat, N * 3, ink)
   const hot = batch(parcelGeo(paint(ACCENT)), vcMat, N * 3, ink) // bound for the open panel's item
   const flaps = batch(flapGeo, parcelMat, N * 2, ink)
+  const opened = batch(openBoxGeo(), vcMat, N, ink) // one box being unpacked per station
   const flats = batch(flatGeo, clay(0xb9a48a), N * 5, ink)
   const blocks = batch(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), clay(0xe3e7ec), N + 1, ink)
   const rounds = batch(new CylinderGeometry(1, 1, 1, 14).translate(0, 0.5, 0), clay(0x7f8a98), N, ink)
   const paddles = batch(paddleGeo, vcMat, N, ink)
-  const batches = [boxes, hot, flaps, flats, blocks, rounds, paddles]
+  const batches = [boxes, hot, opened, flaps, flats, blocks, rounds, paddles]
   batches.forEach((b) => add(b.group))
 
   let focus = null
@@ -768,7 +795,9 @@ export function createFactory({ ink }) {
       const z = lerp(st.e[1], st.drop[1], kLift)
       const y = lerp(BELT.h, 0, kLift) + Math.sin(kLift * Math.PI) * 0.18
       const sy = 1 - kFlat * 0.9
-      target.put(slot, place(x, y, z, by, 1 + kFlat * 0.3, sy, 1))
+      // sealed until the flaps lift; from then on the open box, its lid gone
+      if (kOpen > 0) opened.put(st.i, place(x, y, z, by, 1 + kFlat * 0.3, sy, 1))
+      else target.put(slot, place(x, y, z, by, 1 + kFlat * 0.3, sy, 1))
       if (kOpen > 0 && kFlat < 0.5) {
         // the two flaps swing up and out on the box's top edges
         const top = y + BOX.h * sy
