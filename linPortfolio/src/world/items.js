@@ -84,7 +84,7 @@ function henry() {
     group: g,
     size: [1.6, 1.4],
     scale: S,
-    workers: [{ role: 'type', henry: true, pos: [0, 0.015, 0.18], rot: Math.PI }],
+    workers: [{ role: 'type', pos: [0, 0.015, 0.18], rot: Math.PI }],
   }
 }
 

@@ -1,55 +1,43 @@
-// The little workers. One figure (body, head, hard hat, two arms, two legs) whose
-// limbs pivot at the shoulders and hips; each role is a small procedural loop.
-// Geometry and materials are shared, so 30 workers cost very little.
-import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, SphereGeometry, Vector3 } from 'three'
-import { ACCENT, mesh, paint } from './kit.js'
+// The little workers: clean pictogram people. Every figure is identical, one flat
+// unlit ink colour with smooth rounded parts and no outlines or details, so they read
+// as signs standing in the clay world. Limbs pivot at the shoulders and hips; each
+// role is a small procedural loop. Geometry and materials are shared.
+import { BoxGeometry, CapsuleGeometry, Group, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three'
+import { INK, mesh, paint } from './kit.js'
 
-const H = 1 // figure is built 1 unit tall at scale 1, then scaled by SIZE
+const H = 1 // figure is built 1 unit tall, then scaled by SIZE
 export const SIZE = 0.36 // worker height in world units
+const TORSO_Y = 0.56
 
 const geo = {
-  body: new CapsuleGeometry(0.15, 0.2, 3, 8),
-  head: new SphereGeometry(0.12, 12, 8),
-  hat: new SphereGeometry(0.135, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2),
-  brim: new CylinderGeometry(0.17, 0.17, 0.018, 14),
-  limb: new CapsuleGeometry(0.055, 0.2, 2, 6),
+  head: new SphereGeometry(0.1, 24, 16),
+  torso: new CapsuleGeometry(0.11, 0.22, 8, 20),
+  arm: new CapsuleGeometry(0.045, 0.26, 6, 12),
+  leg: new CapsuleGeometry(0.05, 0.26, 6, 12),
   crate: new BoxGeometry(0.34, 0.24, 0.26),
   tool: new BoxGeometry(0.05, 0.22, 0.05),
 }
-const mats = {
-  body: paint(0x55606d), // muted slate: readable on the pale floor, not a black silhouette
-  skin: paint(0xd9dee4),
-  hat: paint(ACCENT),
-  henry: paint(ACCENT),
-  hair: paint(0x26303b),
-  crate: paint(0xc9b48f),
-  tool: paint(0x3a4450),
-}
+const ink = new MeshBasicMaterial({ color: INK })
+const mats = { crate: paint(0xc9b48f) }
 
-function figure({ henry = false } = {}) {
+function figure() {
   const root = new Group()
-  const body = mesh(geo.body, henry ? mats.henry : mats.body, { pos: [0, 0.5, 0] })
+  const body = mesh(geo.torso, ink, { pos: [0, TORSO_Y, 0] })
+  // the head floats just clear of the body, as on a sign
   const head = new Group()
-  head.position.set(0, 0.86, 0)
-  head.add(mesh(geo.head, mats.skin))
-  if (henry) {
-    // Henry: no hard hat, dark hair, blue jumper
-    head.add(mesh(geo.hat, mats.hair, { pos: [0, 0.01, -0.01], scale: [0.95, 0.75, 0.95] }))
-  } else {
-    head.add(mesh(geo.hat, mats.hat, { pos: [0, 0.03, 0] }))
-    head.add(mesh(geo.brim, mats.hat, { pos: [0, 0.03, 0.02] }))
-  }
-  const limb = (x, y, m) => {
+  head.position.set(0, 0.92, 0)
+  head.add(mesh(geo.head, ink))
+  const limb = (g, x, y, drop) => {
     const pivot = new Group()
     pivot.position.set(x, y, 0)
-    pivot.add(mesh(geo.limb, m, { pos: [0, -0.15, 0] }))
+    pivot.add(mesh(g, ink, { pos: [0, -drop, 0] }))
     root.add(pivot)
     return pivot
   }
-  const armL = limb(-0.2, 0.68, henry ? mats.henry : mats.body)
-  const armR = limb(0.2, 0.68, henry ? mats.henry : mats.body)
-  const legL = limb(-0.08, 0.3, mats.body)
-  const legR = limb(0.08, 0.3, mats.body)
+  const armL = limb(geo.arm, -0.175, 0.72, 0.17)
+  const armR = limb(geo.arm, 0.175, 0.72, 0.17)
+  const legL = limb(geo.leg, -0.06, 0.36, 0.18)
+  const legR = limb(geo.leg, 0.06, 0.36, 0.18)
   root.add(body, head)
   root.traverse((o) => {
     if (o.isMesh) o.userData.noEdges = true
@@ -65,8 +53,8 @@ const tmp = new Vector3()
  * path: [[x, z], [x, z]] for walk/carry/push (walks there and back);
  * climb: { from, to } heights for climb.
  */
-export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, henry = false, phase = Math.random() * 10, speed = 1 }) {
-  const f = figure({ henry })
+export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, phase = Math.random() * 10, speed = 1 }) {
+  const f = figure()
   const g = new Group()
   g.add(f.root)
   g.scale.setScalar(SIZE / H)
@@ -82,14 +70,14 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     f.root.add(crate)
   }
   if (role === 'hammer') {
-    const tool = mesh(geo.tool, mats.tool, { pos: [0, -0.32, 0.06], rot: [Math.PI / 2, 0, 0] })
+    const tool = mesh(geo.tool, ink, { pos: [0, -0.32, 0.06], rot: [Math.PI / 2, 0, 0] })
     tool.userData.noEdges = true
     f.armR.add(tool)
   }
   if (role === 'sit' || role === 'type') {
     // seated: thighs forward, body a little lower
     f.legL.rotation.x = f.legR.rotation.x = -1.45
-    f.root.position.y = -0.12
+    f.root.position.y = -0.18 // keeps the hips at seat height
   }
 
   const legs = (s, amp) => {
@@ -113,7 +101,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         const k = c < 0.2 ? c / 0.2 : 1 - (c - 0.2) / 0.8
         f.armR.rotation.x = -2.7 + k * 1.6
         f.armL.rotation.x = -0.5
-        f.body.position.y = 0.5 - k * 0.02
+        f.body.position.y = TORSO_Y - k * 0.02
         break
       }
       case 'walk':
@@ -160,7 +148,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       case 'lift': {
         const k = (Math.sin(p * 1.8) + 1) / 2
         f.armL.rotation.x = f.armR.rotation.x = -0.3 - k * 2.2
-        f.body.position.y = 0.5 + k * 0.01
+        f.body.position.y = TORSO_Y + k * 0.01
         break
       }
       default: {

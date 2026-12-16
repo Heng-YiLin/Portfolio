@@ -258,7 +258,9 @@ async function start() {
     document.fonts.load('500 34px "JetBrains Mono Variable"'),
   ]).catch(() => {})
   const { createWorld } = await import('./world/world.js')
-  world = createWorld(document.getElementById('world'), {
+  const canvas = document.getElementById('world')
+  if (!canvas) return
+  world = createWorld(canvas, {
     items,
     viewArea,
     onSelect: (id) => go(id),

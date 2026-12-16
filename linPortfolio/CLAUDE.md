@@ -19,7 +19,7 @@ Personal portfolio site. Current tasks and open questions: see `TODO.md` (read i
 - Parked: the earlier 3D desk is on branch `feature/desk-models`, and a causal-loop hero draft is on `feature/loop-hero`.
 
 ## Originality
-- The world takes its concept from Henry's references (`Portfolio/references/`: Valve's Portal 2 PTI trailer and screenshots of two games). Never copy their look: no Aperture branding, no pictogram silhouette people, no test chambers, no game UI. Workers are slate clay figures with blue hard hats. The console stays generic grey with no logos.
+- The world takes its concept from Henry's references (`Portfolio/references/`: Valve's Portal 2 PTI trailer and screenshots of two games). Never copy their look: no Aperture branding, no test chambers, no game UI. Workers are clean pictogram people (Henry's choice): every figure identical, flat unlit ink `#16202b`, smooth rounded parts, the head floating just above the body, no outlines or details. Henry at the desk is the same figure, only larger. The console stays generic grey with no logos.
 
 ## Design rules (from C:\Users\Lin\reports)
 - No cream/terracotta palette, no all-caps labels, no 01/02/03 numbering, no fade-up on every section.
