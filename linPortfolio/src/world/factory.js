@@ -4,7 +4,7 @@
 //      drives off again when it is empty. It comes back every CYCLE seconds.
 //   2. Two workers carry its boxes onto the head of the main line. A check-in arch
 //      scans each one (the one accent moment).
-//   3. The main line runs round Henry's office, clear of it, with turntables at
+//   3. The main line runs round Henry's office, clear of it, with square belt bends at
 //      the corners. Every station has a short spur off it, and a pusher at the
 //      branch kicks that station's box onto its spur.
 //   4. At the end of each spur a worker lifts the box off, opens it, loads the
@@ -19,11 +19,12 @@ import {
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
-  CircleGeometry,
   CylinderGeometry,
   DoubleSide,
   DynamicDrawUsage,
   EdgesGeometry,
+  ExtrudeGeometry,
+  Float32BufferAttribute,
   Euler,
   Group,
   InstancedMesh,
@@ -33,6 +34,8 @@ import {
   PlaneGeometry,
   Quaternion,
   RepeatWrapping,
+  Shape,
+  Vector2,
   Vector3,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -159,26 +162,6 @@ function treadTexture() {
   return tex
 }
 
-function hubTexture() {
-  return textTexture(128, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#a3abb4'
-    ctx.fillRect(0, 0, w, h)
-    ctx.strokeStyle = '#838c96'
-    ctx.lineWidth = 2
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2
-      ctx.beginPath()
-      ctx.moveTo(w / 2 + Math.cos(a) * 14, h / 2 + Math.sin(a) * 14)
-      ctx.lineTo(w / 2 + Math.cos(a) * 64, h / 2 + Math.sin(a) * 64)
-      ctx.stroke()
-    }
-    ctx.fillStyle = '#7f8892'
-    ctx.beginPath()
-    ctx.arc(w / 2, h / 2, 14, 0, Math.PI * 2)
-    ctx.fill()
-  })
-}
-
 const rail = clay(0x9aa2ab)
 const under = clay(0x8c949e)
 const leg = clay(0x6f7780)
@@ -190,8 +173,6 @@ const darkMat = clay(0x3b4148)
 // every belt shares one tread texture; the frame loop scrolls it
 const tread = treadTexture()
 const treadMat = textured(tread)
-const hubTex = hubTexture()
-const hubMat = textured(hubTex)
 
 // One straight belt along local +x, centred on the origin, standing on the floor.
 function belt(len, { endA = true, endB = true } = {}) {
@@ -231,19 +212,88 @@ function beltBetween(a, b, opts) {
   return along(belt(len, opts), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (b[0] - a[0]) / len, (b[1] - a[1]) / len)
 }
 
-function turntable(r) {
-  const g = new Group()
-  const Rr = r + BELT.w / 2 + 0.02
-  g.add(cyl(Rr + 0.03, Rr + 0.03, BELT.h - 0.06, leg, { pos: [0, (BELT.h - 0.06) / 2, 0] }, 40))
-  const disc = new Group()
-  disc.userData.live = true
-  disc.position.y = BELT.h - 0.06
-  const top = mesh(new CircleGeometry(Rr, 24), hubMat, { pos: [0, 0.061, 0], rot: [-Math.PI / 2, 0, 0], shadow: false })
+// A 90 deg belt bend round centre C (local origin), the same width, tread, rails and
+// legs as a straight run, in a square housing. `a0`/`a1` are the angles from C to
+// the bend's ends A and B, `P` the corner of the square (the path's corner point).
+// All static, so it merges with the straights; the tread scrolls with theirs.
+const SEG = 12 // 7.5 deg facets: below the 35 deg edge threshold, so arcs draw clean
+function arcPts(r, a0, a1) {
+  const out = []
+  for (let i = 0; i <= SEG; i++) {
+    const a = a0 + ((a1 - a0) * i) / SEG
+    out.push([Math.cos(a) * r, Math.sin(a) * r])
+  }
+  return out
+}
+// a flat outline in (x, z), extruded up from y0 by h
+function slab(outline, y0, h, mat) {
+  const shape = new Shape(outline.map(([x, z]) => new Vector2(x, -z)))
+  const geo = new ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 1 })
+  geo.rotateX(-Math.PI / 2).translate(0, y0, 0)
+  return mesh(geo, mat)
+}
+const sector = (r1, r2, a0, a1, y0, h, mat) => slab([...arcPts(r2, a0, a1), ...arcPts(r1, a1, a0)], y0, h, mat)
+function bendTread(r, a0, a1, y) {
+  const { w } = BELT
+  const pos = []
+  const uv = []
+  for (let i = 0; i <= SEG; i++) {
+    const a = a0 + ((a1 - a0) * i) / SEG
+    const u = (Math.abs(a - a0) * r) / TILE // slats along the centre line, as on a straight
+    for (const [k, rr] of [[0, r - w / 2], [1, r + w / 2]]) {
+      pos.push(Math.cos(a) * rr, y, Math.sin(a) * rr)
+      uv.push(u, k)
+    }
+  }
+  const idx = []
+  for (let i = 0; i < SEG; i++) {
+    const p = i * 2
+    idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2)
+  }
+  const geo = new BufferGeometry()
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+  geo.setIndex(idx)
+  geo.computeVertexNormals()
+  if (geo.attributes.normal.getY(0) < 0) {
+    for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]
+    geo.setIndex(idx)
+    geo.computeVertexNormals()
+  }
+  const top = mesh(geo, treadMat, { shadow: false })
   top.userData.noEdges = true
-  disc.add(top)
-  disc.add(cyl(Rr, Rr, 0.06, under, { pos: [0, 0.03, 0] }, 40))
-  g.add(disc)
-  return { group: g, disc }
+  return top
+}
+function bend(r, a0, a1, P) {
+  const g = new Group()
+  const { w, h } = BELT
+  const ri = r - w / 2
+  const ro = r + w / 2
+  const rw = 0.035
+  g.add(bendTread(r, a0, a1, h))
+  g.add(sector(ri, ro, a0, a1, h - 0.075, 0.06, under))
+  // inner rail on its arc; the outer rail is a housing that squares the corner off
+  g.add(sector(ri - rw, ri, a0, a1, h - 0.065, 0.09, rail))
+  g.add(sector(ri - rw - 0.001, ri + 0.001, a0, a1, h + 0.025, 0.012, trim))
+  const ua = [Math.cos(a0), Math.sin(a0)] // C to A, A to the outside
+  const ub = [Math.cos(a1), Math.sin(a1)]
+  const Ao = [ua[0] * (ro + rw), ua[1] * (ro + rw)]
+  const Bo = [ub[0] * (ro + rw), ub[1] * (ro + rw)]
+  const Q = [P[0] + (ua[0] + ub[0]) * (w / 2 + rw), P[1] + (ua[1] + ub[1]) * (w / 2 + rw)] // the square's outer corner
+  const housing = [Ao, Q, Bo, ...arcPts(ro, a1, a0)]
+  g.add(slab(housing, h - 0.065, 0.09, rail))
+  g.add(slab(housing, h + 0.025, 0.012, trim))
+  // legs at the outer corners and a crossbar along each outer edge, as on a straight
+  const lh = h - 0.07
+  for (const [x, z] of [Ao, Q, Bo]) g.add(box(0.035, lh, 0.035, leg, { pos: [x * 0.97, lh / 2, z * 0.97] }))
+  g.add(box(0.035, lh, 0.035, leg, { pos: [Math.cos((a0 + a1) / 2) * ri * 0.9, lh / 2, Math.sin((a0 + a1) / 2) * ri * 0.9] }))
+  for (const E of [Ao, Bo]) {
+    const len = Math.hypot(Q[0] - E[0], Q[1] - E[1])
+    const bar = box(len, 0.03, 0.035, leg, { pos: [(Q[0] + E[0]) / 2 * 0.97, 0.07, (Q[1] + E[1]) / 2 * 0.97] })
+    bar.rotation.y = Math.atan2(-(Q[1] - E[1]), Q[0] - E[0])
+    g.add(bar)
+  }
+  return g
 }
 
 /* ------------------------------------------------------------ batches */
@@ -486,20 +536,18 @@ export function createFactory({ ink }) {
     return o
   }
 
-  /* the main line: straights, a turntable at each corner, a bumper at the end */
+  /* the main line: straights, a belt bend at each corner, a bumper at the end */
   const main = polyPath(MAIN, R)
-  const hubs = []
   main.segs.forEach((sg, i) => {
     if (sg.kind === 'line') {
       if (sg.len > 0.01) add(beltBetween(sg.a, sg.b, { endA: i === 0, endB: i === main.segs.length - 1 }))
       return
     }
-    const t = turntable(R)
-    add(t.group, sg.C[0], sg.C[1])
     const a0 = Math.atan2(sg.A[1] - sg.C[1], sg.A[0] - sg.C[0])
-    const a1 = Math.atan2(sg.B[1] - sg.C[1], sg.B[0] - sg.C[0])
-    const turn = mod(a1 - a0 + Math.PI, Math.PI * 2) - Math.PI // about +-pi/2
-    hubs.push({ disc: t.disc, sign: -Math.sign(turn) })
+    const turn = mod(Math.atan2(sg.B[1] - sg.C[1], sg.B[0] - sg.C[0]) - a0 + Math.PI, Math.PI * 2) - Math.PI // about +-pi/2
+    // the path's corner point: from A, straight on by R
+    const P = [sg.A[0] + (sg.B[0] - sg.C[0]), sg.A[1] + (sg.B[1] - sg.C[1])]
+    add(bend(R, a0, a0 + turn, [P[0] - sg.C[0], P[1] - sg.C[1]]), sg.C[0], sg.C[1])
   })
   const last = MAIN[MAIN.length - 1]
   add(along(bumper(), last[0] + 0.03, last[1], 1, 0))
@@ -708,7 +756,6 @@ export function createFactory({ ink }) {
   function live(t) {
     const run = t * SPEED
     tread.offset.x = -mod(run / TILE, 1)
-    for (const h of hubs) h.disc.rotation.y = (h.sign * run) / R
     batches.forEach((b) => b.begin())
     const cyc = Math.floor(t / CYCLE)
     const c = t - cyc * CYCLE
