@@ -783,6 +783,7 @@ export function createFactory({ ink }) {
   const opened = batch(openBoxGeo(), vcMat, N, ink) // one box being unpacked per station
   const wheels = batch(wheelGeo(), vcMat, AXLES.length * 2, ink)
   wheels.im.castShadow = false // under the truck's own shadow
+  wheels.group.userData.introWith = T.group // appears with the truck in the intro
   const truckM = new Matrix4()
   const wheelM = new Matrix4()
   const flats = batch(flatGeo, clay(0xb9a48a), N * 5, ink)
@@ -1139,13 +1140,18 @@ export function createFactory({ ink }) {
     batches.forEach((b) => b.end())
   }
 
-  // reduced motion: freeze on a frame where most spurs have a box being unpacked
-  const STILL_T = CYCLE * 4 + T_OPEN + 2 // the truck parked, its door open
+  // Every frame is the steady state: boxes from this cycle and the two before are
+  // drawn, so the line is never empty. The page opens at OPEN_C into a cycle, when
+  // the most boxes are out (6-9 riding, 2-3 being unpacked) and the truck is still
+  // at the bay; it leaves a few seconds in and the next one arrives ~12 s later.
+  const OPEN_C = 20
+  // reduced motion: freeze on the busiest frame, the truck parked with its door open
+  const STILL_T = CYCLE * 4 + 23.5
   live(STILL_T)
   return {
     parts,
     workers,
-    live: (t, still) => live(still ? STILL_T : t + CYCLE * 3), // start mid-flow, with boxes already out
+    live: (t, still) => live(still ? STILL_T : t + CYCLE * 3 + OPEN_C), // open mid-shift
     // seconds since the latest part went into an item's machine, and a count of
     // parts so far, for the machines to answer each delivery
     loads(id) {

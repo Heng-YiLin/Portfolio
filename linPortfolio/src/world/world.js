@@ -165,8 +165,12 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     if (part.userData.live) {
       mergeStatic(part, decorInk) // the truck, gate and turntables move whole: merge inside them
       scene.add(part)
-      const far = part.position.lengthSq() < 0.01 // batches live at the origin: show them last
-      floorParts.push({ o: part, pop: true, at: far ? 7 : undefined })
+      // the batches (boxes, parts, flaps) live at the origin: they rise out of the
+      // floor in place with the belts' ring, not scale in from the middle
+      const batch = part.position.lengthSq() < 0.01
+      const w = part.userData.introWith?.position
+      const at = w ? Math.hypot(w.x, w.z) + 0.3 / 0.14 + 0.15 : 4 // the wheels: just as their truck pops in
+      floorParts.push(batch ? { o: part, pop: false, at } : { o: part, pop: true })
       continue
     }
     const band = Math.min(6, Math.floor(Math.hypot(part.position.x, part.position.z) / 1.6))
