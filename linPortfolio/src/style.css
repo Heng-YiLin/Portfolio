@@ -964,3 +964,27 @@ button {
     stroke-dashoffset: 0;
   }
 }
+
+/* ---------- phones: bottom-sheet grip (panel.js) ---------- */
+
+.sheet-grip {
+  display: none;
+}
+@media (max-width: 759px) {
+  [data-mode='world'] .panel-bar {
+    touch-action: none;
+    cursor: grab;
+    padding-top: 0.9rem;
+  }
+  [data-mode='world'] .sheet-grip {
+    position: absolute;
+    top: 0.45rem;
+    left: 50%;
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    border-radius: 2px;
+    background: var(--line-strong);
+  }
+}

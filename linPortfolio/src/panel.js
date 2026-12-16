@@ -81,3 +81,54 @@ document.addEventListener('keydown', (e) => {
   const id = order[(i + (e.key === ']' ? 1 : -1) + order.length) % order.length]
   location.replace(`#/${id}`)
 })
+
+/* ---- phones: drag the bottom sheet down by its bar to close it ---- */
+
+const sheet = document.getElementById('entries')
+const bar = sheet?.querySelector('.panel-bar')
+const closeBtn = sheet?.querySelector('.panel-close')
+const phone = matchMedia('(max-width: 759px)')
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+
+if (bar) {
+  const grip = document.createElement('span')
+  grip.className = 'sheet-grip'
+  grip.setAttribute('aria-hidden', 'true')
+  bar.prepend(grip)
+}
+
+let drag = null
+bar?.addEventListener('pointerdown', (e) => {
+  if (!phone.matches || body.dataset.mode !== 'world' || !body.dataset.open) return
+  if (e.target.closest('button, a')) return // the Back button is still a plain tap
+  drag = { y: e.clientY, t: performance.now(), dy: 0, v: 0 }
+  bar.setPointerCapture(e.pointerId)
+  sheet.style.transition = 'none'
+})
+bar?.addEventListener('pointermove', (e) => {
+  if (!drag) return
+  const now = performance.now()
+  const raw = e.clientY - drag.y
+  // 1:1 downwards, heavy resistance upwards
+  const dy = raw >= 0 ? raw : raw / 6
+  drag.v = (dy - drag.dy) / Math.max(1, now - drag.t)
+  drag.dy = dy
+  drag.t = now
+  sheet.style.transform = `translateY(${dy}px)`
+})
+function release() {
+  if (!drag) return
+  const { dy, v } = drag
+  drag = null
+  sheet.style.transition = ''
+  if (dy > sheet.offsetHeight * 0.25 || (v > 0.6 && dy > 20)) {
+    // let the sheet carry on down while it fades, then hand back to the stylesheet
+    sheet.style.transform = `translateY(${reduce.matches ? 0 : dy + 40}px)`
+    closeBtn?.click()
+    setTimeout(() => (sheet.style.transform = ''), 260)
+  } else {
+    sheet.style.transform = ''
+  }
+}
+bar?.addEventListener('pointerup', release)
+bar?.addEventListener('pointercancel', release)
