@@ -988,3 +988,20 @@ button {
     background: var(--line-strong);
   }
 }
+
+/* ---- world labels (owned by the world side; see TODO.md) ---- */
+/* labels fade in once the world has built itself on load */
+.tags[data-pending] {
+  opacity: 0;
+}
+.tags {
+  transition: opacity var(--in) var(--ease-out);
+}
+
+.noscript {
+  position: relative;
+  z-index: 30;
+  max-width: 36rem;
+  margin: 6rem auto 0;
+  padding: 0 1.25rem;
+}
