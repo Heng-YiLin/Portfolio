@@ -1,0 +1,413 @@
+// The world: a floating isometric build plate with one big object per item and
+// little workers busy around them. Orthographic camera; drag to pan, wheel or
+// pinch to zoom, click an object to fly to it. Built from primitives only.
+import {
+  Box3,
+  Color,
+  DirectionalLight,
+  EdgesGeometry,
+  Group,
+  HemisphereLight,
+  LineBasicMaterial,
+  LineSegments,
+  MeshBasicMaterial,
+  OrthographicCamera,
+  PCFShadowMap,
+  PlaneGeometry,
+  Raycaster,
+  RepeatWrapping,
+  Scene,
+  ShadowMaterial,
+  Timer,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from 'three'
+import { ACCENT, CSS, INK, PAPER, clay, mergeByMaterial, mesh, rbox, textTexture } from './kit.js'
+import { builders, layout } from './items.js'
+import { createWorker } from './workers.js'
+
+const PLATE = { w: 14, d: 12.4 }
+const YAW = Math.PI / 4
+const PITCH = (33 * Math.PI) / 180
+const DIR = new Vector3(Math.cos(PITCH) * Math.sin(YAW), Math.sin(PITCH), Math.cos(PITCH) * Math.cos(YAW))
+
+// a few workers crossing the plate between objects, on open lanes
+const TRAFFIC = [
+  { role: 'carry', path: [[-2.6, -1.5], [2.4, -1.5]] },
+  { role: 'walk', path: [[-2.2, 2.0], [-2.2, -0.9]], speed: 0.9 },
+  { role: 'carry', path: [[1.7, 2.3], [-1.5, 2.3]], speed: 1.1 },
+  { role: 'walk', path: [[2.1, -1.0], [2.1, -2.2]] },
+]
+
+function floorTexture() {
+  // one tile of the build plate: 0.5-unit squares with a heavier line every 2 units
+  const tex = textTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = CSS.surface
+    ctx.fillRect(0, 0, w, h)
+    for (let i = 0; i <= 4; i++) {
+      ctx.fillStyle = CSS.line + (i % 4 === 0 ? '0.16)' : '0.07)')
+      ctx.fillRect(i * 64, 0, 2, h)
+      ctx.fillRect(0, i * 64, w, 2)
+    }
+  })
+  tex.wrapS = tex.wrapT = RepeatWrapping
+  tex.repeat.set(PLATE.w / 2, PLATE.d / 2)
+  return tex
+}
+
+export function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, viewArea }) {
+  const renderer = new WebGLRenderer({ canvas, antialias: true })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = PCFShadowMap
+
+  const scene = new Scene()
+  scene.background = new Color(PAPER)
+  scene.add(new HemisphereLight(0xffffff, 0xa9b3be, 2.2))
+  const sun = new DirectionalLight(0xffffff, 1.15)
+  sun.position.set(-6, 12, 7)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 })
+  sun.shadow.bias = -0.0005
+  sun.shadow.normalBias = 0.03
+  scene.add(sun, sun.target)
+
+  /* ---- the plate ---- */
+  const plate = new Group()
+  plate.add(rbox(PLATE.w, 0.5, PLATE.d, 0.08, clay(0xd5dbe1), { pos: [0, -0.25, 0], shadow: false }))
+  const top = mesh(new PlaneGeometry(PLATE.w - 0.1, PLATE.d - 0.1), new MeshBasicMaterial({ map: floorTexture() }), {
+    pos: [0, 0.002, 0],
+    rot: [-Math.PI / 2, 0, 0],
+    shadow: false,
+  })
+  top.userData.noEdges = true
+  plate.add(top)
+  scene.add(plate)
+  // the grid is unlit, so shadows land on a shadow-only layer just above it
+  const catcher = mesh(new PlaneGeometry(PLATE.w, PLATE.d), new ShadowMaterial({ opacity: 0.16 }), {
+    pos: [0, 0.004, 0],
+    rot: [-Math.PI / 2, 0, 0],
+    shadow: false,
+  })
+  catcher.userData.noEdges = true
+  scene.add(catcher)
+
+  /* ---- objects ---- */
+  const inkFor = () => new LineBasicMaterial({ color: INK, transparent: true, opacity: 0.7 })
+  const lines = (m, material) => {
+    const l = new LineSegments(new EdgesGeometry(m.geometry, 35), material)
+    l.raycast = () => {}
+    m.add(l)
+  }
+  const workers = []
+  const lives = []
+  const entries = []
+  for (const item of items) {
+    const build = builders[item.id]
+    if (!build) continue
+    const built = build()
+    const root = new Group()
+    const [x, z] = layout[item.id]
+    root.position.set(x, 0, z)
+    const [w, d] = built.size
+    root.add(rbox(w, 0.1, d, 0.05, clay(0xe3e7ec), { pos: [0, 0.05, 0] }))
+    built.group.position.y = 0.1
+    root.add(built.group)
+    const scale = built.scale ?? 1
+    for (const cfg of built.workers ?? []) {
+      const wk = createWorker({ ...cfg, pos: [cfg.pos[0] * scale, cfg.pos[1] * scale + 0.1, cfg.pos[2] * scale] })
+      if (scale !== 1) wk.group.scale.multiplyScalar(scale)
+      root.add(wk.group)
+      workers.push(wk)
+    }
+    if (built.live) lives.push(built.live)
+    mergeByMaterial(root)
+    const ink = inkFor()
+    root.traverse((o) => {
+      if (o.isMesh && !o.isInstancedMesh && !o.userData.noEdges && o.material.polygonOffset) lines(o, ink)
+      if (o.isMesh) o.userData.itemId = item.id
+    })
+    scene.add(root)
+    const bounds = new Box3().setFromObject(root)
+    entries.push({ id: item.id, root, ink, bounds, anchor: new Vector3(x, bounds.max.y + 0.25, z), hover: 0, rest: 0 })
+  }
+  for (const t of TRAFFIC) {
+    const wk = createWorker({ ...t, pos: [t.path[0][0], 0, t.path[0][1]] })
+    scene.add(wk.group)
+    workers.push(wk)
+  }
+  const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
+  const worldBox = new Box3()
+  entries.forEach((e) => worldBox.union(e.bounds))
+  worldBox.expandByPoint(new Vector3(-PLATE.w / 2, -0.5, -PLATE.d / 2)).expandByPoint(new Vector3(PLATE.w / 2, 0, PLATE.d / 2))
+
+  /* ---- camera ---- */
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100)
+  const right = new Vector3()
+  const up = new Vector3()
+  {
+    camera.position.copy(DIR).multiplyScalar(40)
+    camera.lookAt(0, 0, 0)
+    camera.updateMatrixWorld()
+    right.setFromMatrixColumn(camera.matrixWorld, 0)
+    up.setFromMatrixColumn(camera.matrixWorld, 1)
+  }
+  const size = { w: 1, h: 1 }
+  const view = { target: new Vector3(), half: 8 } // half = half the frustum height, world units
+  let overview = { target: new Vector3(), half: 8 } // the resting view
+  let full = overview // the whole plate in view: pan and zoom limits are relative to it
+
+  function apply() {
+    const a = size.w / size.h
+    camera.top = view.half
+    camera.bottom = -view.half
+    camera.left = -view.half * a
+    camera.right = view.half * a
+    camera.position.copy(view.target).addScaledVector(DIR, 40)
+    camera.lookAt(view.target)
+    camera.updateProjectionMatrix()
+  }
+
+  // the view that fits a box inside a screen rectangle (CSS px)
+  const corner = new Vector3()
+  function fit(box3, area, pad = 1.08) {
+    let r0 = Infinity, r1 = -Infinity, u0 = Infinity, u1 = -Infinity
+    for (let i = 0; i < 8; i++) {
+      corner.set(i & 1 ? box3.max.x : box3.min.x, i & 2 ? box3.max.y : box3.min.y, i & 4 ? box3.max.z : box3.min.z)
+      const r = corner.dot(right)
+      const u = corner.dot(up)
+      r0 = Math.min(r0, r); r1 = Math.max(r1, r)
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u)
+    }
+    const s = Math.max((r1 - r0) / area.w, (u1 - u0) / area.h) * pad // world units per px
+    const cr = (r0 + r1) / 2
+    const cu = (u0 + u1) / 2
+    // put the box centre on the area's centre
+    const dx = area.x + area.w / 2 - size.w / 2
+    const dy = area.y + area.h / 2 - size.h / 2
+    const target = new Vector3()
+      .addScaledVector(right, cr - dx * s)
+      .addScaledVector(up, cu + dy * s)
+    return { target, half: (s * size.h) / 2 }
+  }
+
+  /* ---- motion ---- */
+  const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  let tween = null
+  let focused = null
+  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+  const easeOut = (t) => 1 - (1 - t) ** 3
+  function goTo(to, duration = 0.9, ease = easeInOut) {
+    if (motion.matches || !duration) {
+      view.target.copy(to.target)
+      view.half = to.half
+      tween = null
+      apply()
+      return
+    }
+    tween = { from: { target: view.target.clone(), half: view.half }, to, t: 0, duration, ease }
+  }
+
+  /* ---- pan and zoom ---- */
+  const pointers = new Map()
+  let drag = null
+  const clampView = () => {
+    const off = view.target.clone().sub(full.target)
+    const a = size.w / size.h
+    // the further in you are, the further you may pan, so every edge stays reachable
+    const slack = Math.max(0.15, 1 - view.half / full.half)
+    const limR = full.half * a * (0.25 + slack * 0.6)
+    const limU = full.half * (0.25 + slack * 0.6)
+    const r = Math.max(-limR, Math.min(limR, off.dot(right)))
+    const u = Math.max(-limU, Math.min(limU, off.dot(up)))
+    view.target.copy(full.target).addScaledVector(right, r).addScaledVector(up, u)
+    view.half = Math.max(full.half * 0.22, Math.min(full.half * 1.15, view.half))
+  }
+  function zoomAt(px, py, factor) {
+    // keep the point under the cursor fixed while zooming
+    const s0 = (view.half * 2) / size.h
+    const half = Math.max(full.half * 0.22, Math.min(full.half * 1.15, view.half * factor))
+    const s1 = (half * 2) / size.h
+    const dx = px - size.w / 2
+    const dy = py - size.h / 2
+    view.target.addScaledVector(right, dx * (s0 - s1)).addScaledVector(up, -dy * (s0 - s1))
+    view.half = half
+    clampView()
+    apply()
+  }
+  const local = (e) => {
+    const r = canvas.getBoundingClientRect()
+    return [e.clientX - r.left, e.clientY - r.top]
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId)
+    pointers.set(e.pointerId, local(e))
+    tween = null
+    if (pointers.size === 1) drag = { start: local(e), last: local(e), moved: false }
+    else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()]
+      drag = { pinch: Math.hypot(a[0] - b[0], a[1] - b[1]), moved: true }
+    }
+  })
+  canvas.addEventListener('pointermove', (e) => {
+    const p = local(e)
+    if (!pointers.has(e.pointerId)) {
+      if (e.pointerType === 'mouse') setHovered(pick(p))
+      return
+    }
+    pointers.set(e.pointerId, p)
+    if (!drag || focused) return
+    if (pointers.size === 2 && drag.pinch) {
+      const [a, b] = [...pointers.values()]
+      const dist = Math.hypot(a[0] - b[0], a[1] - b[1])
+      zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, drag.pinch / dist)
+      drag.pinch = dist
+      return
+    }
+    if (!drag.moved && Math.hypot(p[0] - drag.start[0], p[1] - drag.start[1]) > 5) {
+      drag.moved = true
+      canvas.style.cursor = 'grabbing'
+    }
+    if (drag.moved) {
+      // 1:1: the plate stays under the pointer
+      const s = (view.half * 2) / size.h
+      view.target.addScaledVector(right, -(p[0] - drag.last[0]) * s).addScaledVector(up, (p[1] - drag.last[1]) * s)
+      clampView()
+      apply()
+    }
+    drag.last = p
+  })
+  const release = (e) => {
+    pointers.delete(e.pointerId)
+    if (pointers.size) return
+    const wasDrag = drag?.moved
+    drag = null
+    canvas.style.cursor = hovered ? 'pointer' : ''
+    if (wasDrag || e.type === 'pointercancel') return
+    const hit = pick(local(e))
+    if (hit) onSelect?.(hit)
+    else onBackground?.()
+  }
+  canvas.addEventListener('pointerup', release)
+  canvas.addEventListener('pointercancel', release)
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (focused) return
+      e.preventDefault()
+      tween = null
+      const [x, y] = local(e)
+      zoomAt(x, y, Math.exp(e.deltaY * 0.0012))
+    },
+    { passive: false },
+  )
+
+  /* ---- picking and hover ---- */
+  const raycaster = new Raycaster()
+  const ndc = new Vector2()
+  const roots = entries.map((e) => e.root)
+  let hovered = null
+  function pick([x, y]) {
+    ndc.set((x / size.w) * 2 - 1, -(y / size.h) * 2 + 1)
+    raycaster.setFromCamera(ndc, camera)
+    const hit = raycaster.intersectObjects(roots, true)[0]
+    return hit?.object.userData.itemId ?? null
+  }
+  function setHovered(id) {
+    if (hovered === id) return
+    hovered = id
+    canvas.style.cursor = id ? 'pointer' : ''
+    onHover?.(id)
+  }
+  canvas.addEventListener('pointerleave', () => setHovered(null))
+
+  /* ---- size ---- */
+  function resize() {
+    const w = canvas.clientWidth
+    const h = canvas.clientHeight
+    if (!w || !h) return
+    size.w = w
+    size.h = h
+    renderer.setSize(w, h, false)
+    full = fit(worldBox, viewArea('overview'), 1.02)
+    // portrait phones: the plate is wide, so start zoomed in on the middle and let people pan
+    const narrow = w / h < 0.8
+    overview = narrow ? { target: full.target.clone(), half: full.half * 0.5 } : full
+    const to = focused ? fit(byId[focused].bounds, viewArea('focus'), 1.65) : overview
+    if (tween) tween.to = to
+    else {
+      view.target.copy(to.target)
+      view.half = to.half
+      apply()
+    }
+  }
+  new ResizeObserver(resize).observe(canvas)
+
+  /* ---- frame loop ---- */
+  const timer = new Timer()
+  const inkColor = new Color(INK)
+  const accentColor = new Color(ACCENT)
+  const proj = new Vector3()
+  let t = 0
+  const labels = entries.map((e) => ({ id: e.id, x: 0, y: 0 }))
+  function frame() {
+    requestAnimationFrame(frame)
+    timer.update()
+    const dt = Math.min(timer.getDelta(), 0.05)
+    if (document.hidden) return
+    const still = motion.matches
+    if (!still) t += dt
+    if (tween) {
+      tween.t = Math.min(1, tween.t + dt / tween.duration)
+      const k = tween.ease(tween.t)
+      view.target.lerpVectors(tween.from.target, tween.to.target, k)
+      view.half = tween.from.half + (tween.to.half - tween.from.half) * k
+      if (tween.t >= 1) tween = null
+      apply()
+    }
+    for (const wk of workers) wk.update(still ? 0 : t)
+    for (const live of lives) live(still ? 0 : t)
+    for (const e of entries) {
+      const on = e.id === hovered || e.id === focused ? 1 : 0
+      e.hover += (on - e.hover) * Math.min(1, dt * 12)
+      e.ink.color.copy(inkColor).lerp(accentColor, e.hover)
+      e.ink.opacity = 0.7 + e.hover * 0.3
+    }
+    labels.forEach((l, i) => {
+      proj.copy(entries[i].anchor).project(camera)
+      l.x = (proj.x * 0.5 + 0.5) * size.w
+      l.y = (-proj.y * 0.5 + 0.5) * size.h
+    })
+    onFrame?.(labels)
+    renderer.render(scene, camera)
+  }
+
+  resize()
+  // the one signature motion: the world settles into view on load
+  if (!motion.matches) {
+    view.half = overview.half * 1.35
+    view.target.copy(overview.target).addScaledVector(up, -overview.half * 0.12)
+    apply()
+    goTo(overview, 1.8, easeOut)
+  }
+  frame()
+
+  return {
+    focus(id) {
+      if (!byId[id]) return
+      focused = id
+      goTo(fit(byId[id].bounds, viewArea('focus'), 1.65))
+    },
+    overview() {
+      focused = null
+      goTo(overview)
+    },
+    setHovered,
+    get focused() {
+      return focused
+    },
+  }
+}

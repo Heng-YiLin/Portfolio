@@ -1,4 +1,134 @@
-// Editable copy for the page: books and experience.
+// All the copy on the site. The world (src/world/items.js) builds one object per
+// entry in `items`; ids must match the builders there. Copy marked DRAFT was
+// written by Claude and needs Henry to check it (see TODO.md).
+
+export const profile = {
+  name: 'Henry Lin',
+  role: 'Software engineer, Brisbane',
+  links: [
+    { label: 'LinkedIn', href: 'https://www.linkedin.com/in/hengyi-lin/', text: 'linkedin.com/in/hengyi-lin' },
+    { label: 'GitHub', href: 'https://github.com/Heng-YiLin', text: 'github.com/Heng-YiLin' },
+  ],
+}
+
+// kind: 'about' (the desk and the noticeboard), 'project' or 'hobby'.
+// Optional: stack (list of tools), list (rows of { brand, name }), links ({ label, href }).
+export const items = [
+  {
+    id: 'henry',
+    kind: 'about',
+    title: 'Henry at his desk',
+    tag: 'About and contact',
+    body: [
+      'I like building tools that make complicated things easier to see and use. For my honours thesis I built an interactive causal loop diagram editor on the QSEM framework, and at Fortus I work on the charts, routines and reports in a fitness app used by 1000+ people.',
+      'Before software I spent three years detailing cars and leading a small crew. I still work the same way: get the details right, and leave things easy for the next person to pick up.',
+    ],
+  },
+  {
+    id: 'work',
+    kind: 'about',
+    title: 'Experience and education',
+    tag: 'The noticeboard',
+    body: ['Where I have worked, studied and volunteered.'],
+  },
+  {
+    id: 'thesis',
+    kind: 'project',
+    title: 'Causal loop diagram editor',
+    tag: 'Honours thesis, High Distinction',
+    body: [
+      'An interactive GUI for building causal loop diagrams on the QSEM framework: draw variables, link them with positive or negative influences, and see the feedback loops they form.',
+      'Below is a small loop of the same kind. Drag a variable to move it.',
+    ],
+    stack: ['TypeScript', 'React', 'React Flow'],
+  },
+  {
+    id: 'fortus',
+    kind: 'project',
+    title: 'Fortus fitness app',
+    tag: 'Full Stack React Developer, Oct 2024 to now',
+    body: ['A fitness app for Android and iOS used by 1000+ people. I work on the charts, routines and reports.'],
+    stack: ['React Native', 'Expo', 'Victory Native', 'TypeScript'],
+    experienceId: 'fortus', // bullet points come from `experience` below
+  },
+  {
+    id: 'blockchain',
+    kind: 'project',
+    title: 'Blockchain Buster',
+    tag: 'UQ course project (COMS4507), High Distinction',
+    body: [
+      'Machine learning models that flag illicit Bitcoin transactions in the Elliptic dataset, tuned for high recall. Compares logistic regression, random forest and XGBoost.',
+    ],
+    stack: ['Python', 'scikit-learn', 'XGBoost', 'pandas', 'Jupyter'],
+  },
+  {
+    id: 'homelab',
+    kind: 'hobby',
+    title: 'Homelab',
+    tag: 'Tinkering',
+    body: [
+      'A small rack of machines where I self-host services, try out new tools and break things safely before doing it for real.',
+    ],
+  },
+  {
+    id: 'printer',
+    kind: 'hobby',
+    title: '3D printer',
+    tag: 'Making',
+    // DRAFT
+    body: ['Where small fixes and desk gadgets get modelled, printed, tested and printed again.'],
+  },
+  {
+    id: 'digicam',
+    kind: 'hobby',
+    title: 'Digicams',
+    tag: 'Photography',
+    body: [
+      'Compact digital cameras I carry around for everyday photos: the slightly imperfect, flash-on look is half the fun. The ones I shoot with right now:',
+    ],
+    list: [
+      { brand: 'Sony Cyber-shot', name: 'DSC-T100' },
+      { brand: 'Sony Cyber-shot', name: 'DSC-P73' },
+    ],
+  },
+  {
+    id: 'lifting',
+    kind: 'hobby',
+    title: 'Lifting',
+    tag: 'Training',
+    body: [
+      'Lifting keeps me consistent: small progress, logged every session. It also inspired the fitness apps I have worked on.',
+    ],
+  },
+  {
+    id: 'console',
+    kind: 'hobby',
+    title: 'Retro gaming',
+    tag: 'Unwinding',
+    // DRAFT: the first sentence is new
+    body: [
+      'An old grey console and a stack of discs. Games are how I unwind, and a big part of why I care about responsive, satisfying interfaces.',
+    ],
+  },
+]
+
+export const education = [
+  {
+    title: 'Bachelor of Engineering (Software) (Hons), University of Queensland',
+    dates: '2018 to 2025',
+    points: [
+      'Thesis: Interactive Causal Loop Diagram GUI using the QSEM framework (High Distinction)',
+      "Dean's Commendation for Academic Excellence, Jun 2025",
+      "Dean's Commendation for Academic Excellence, Nov 2024",
+    ],
+  },
+]
+
+export const skills = [
+  { label: 'Languages', text: 'TypeScript, JavaScript, Python' },
+  { label: 'Frameworks and tools', text: 'React, React Native, Expo, React Flow, Firebase, Postgres, Git' },
+  { label: 'Focus areas', text: 'Interactive UIs, system modelling tools, mobile UX, data visualisation' },
+]
 
 // Books I have read. Add a `note` to any entry to show a line about it.
 export const books = [

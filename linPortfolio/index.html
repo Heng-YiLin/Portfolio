@@ -3,63 +3,56 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Henry Lin, software engineer in Brisbane. My work, projects and experience." />
+    <meta name="description" content="Henry Lin, software engineer in Brisbane. A small workshop of my projects and interests: click anything to see more." />
     <meta name="theme-color" content="#eef1f4" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Henry Lin — Software Engineer" />
-    <meta property="og:description" content="Software engineer in Brisbane building mobile and web apps. My work, projects and experience." />
+    <meta property="og:title" content="Henry Lin, Software Engineer" />
+    <meta property="og:description" content="Software engineer in Brisbane building mobile and web apps. Explore my projects, work and interests." />
     <meta name="twitter:card" content="summary" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Henry Lin — Portfolio</title>
+    <title>Henry Lin, Portfolio</title>
   </head>
-  <body>
-    <a class="skip-link" href="#about">Skip to content</a>
+  <body data-mode="loading">
+    <a class="skip-link" href="#entries">Skip to the list of projects</a>
     <p id="status" class="sr-only" role="status" aria-live="polite"></p>
-    <header class="site-nav">
-      <a href="#top" class="brand" aria-label="Henry Lin, back to top">
-        <img class="brand-mark" src="/favicon.svg" alt="" width="18" height="18" />
-        <span class="brand-name">Henry Lin</span>
+
+    <header class="hud">
+      <a href="#" class="hud-name" data-go="overview">
+        <img src="/favicon.svg" alt="" width="18" height="18" />
+        <span><strong>Henry Lin</strong> <span class="hud-role">Software engineer, Brisbane</span></span>
       </a>
-      <nav aria-label="Sections">
-        <a href="#about" class="nav-optional">About</a>
-        <a href="#experience">Experience</a>
-        <a href="#projects">Projects</a>
-        <a href="#books" class="nav-optional">Books</a>
-        <a href="#contact">Contact</a>
+      <nav class="hud-actions" aria-label="Site">
+        <button type="button" class="hud-btn" id="index-toggle" aria-expanded="false" aria-controls="index-menu">Index</button>
+        <a class="hud-btn" href="#/henry">Contact</a>
+      </nav>
+      <nav id="index-menu" class="index-menu" aria-label="Everything in the workshop" hidden>
+        <ul><!-- filled by main.js --></ul>
       </nav>
     </header>
 
     <main>
-    <!-- HERO: name + a live causal loop diagram (the thing my thesis editor builds) -->
-    <section id="top" class="hero" aria-labelledby="hero-name">
-      <div class="hero-text">
-        <h1 class="h1" id="hero-name">Henry Lin</h1>
-        <!-- Claude draft: Henry to check voice (see TODO.md) -->
-        <p class="lede">
-          Software engineer in Brisbane. I build web and mobile interfaces that make complicated
-          systems easier to see and use, from a causal loop diagram editor for my honours thesis to
-          the fitness app I work on at Fortus.
-        </p>
-        <div class="cta-row">
-          <a href="#projects" class="btn primary">View projects</a>
-          <a href="#contact" class="btn">Get in touch</a>
-        </div>
+      <div class="stage" aria-hidden="true">
+        <canvas id="world"></canvas>
+        <div class="loader"><div class="loader-bar"></div><span>Setting up the workshop</span></div>
       </div>
 
+      <!-- call-out labels, positioned over the objects by main.js -->
+      <div class="tags" aria-label="Objects in the workshop" role="group"></div>
+
+      <p class="hint">Drag to look around. Click anything to zoom in.</p>
+
+      <!-- every entry is in the page; in the world only the open one shows, in the panel -->
+      <section id="entries" class="entries" aria-label="Projects and interests" tabindex="-1">
+        <div class="panel-bar">
+          <button type="button" class="panel-close" data-go="overview"><span aria-hidden="true">←</span> Back to the workshop</button>
+        </div>
+        <!-- filled by main.js -->
+      </section>
+    </main>
+
+    <template id="loop-template">
       <figure class="loop">
-        <div class="sheet">
-        <!-- paper texture drawn by canvas-ui's Canvas (src/vendor/canvas-ui), behind the drawing -->
-        <canvas class="paper" aria-hidden="true"></canvas>
-        <svg
-          id="loop-svg"
-          viewBox="0 0 520 400"
-          role="img"
-          aria-labelledby="loop-desc"
-        >
-          <title id="loop-desc">
-            Causal loop diagram. Bugs fixed increases app quality, which increases active users,
-            which increases feedback and bug reports, which increases bugs fixed: a reinforcing loop.
-          </title>
+        <svg viewBox="0 0 520 400" role="img" aria-label="Causal loop diagram. Bugs fixed increases app quality, which increases active users, which increases bug reports, which increases bugs fixed: a reinforcing loop.">
           <defs>
             <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0 0 L10 5 L0 10 z" />
@@ -69,135 +62,9 @@
           <g class="loop-mark" aria-hidden="true"></g>
           <g class="nodes"></g>
         </svg>
-        </div>
-        <figcaption>
-          A causal loop diagram, the kind my honours thesis editor builds. Drag a variable to move it.
-        </figcaption>
+        <figcaption>Drag a variable to move it.</figcaption>
       </figure>
-    </section>
-
-    <!-- ABOUT -->
-    <section id="about" class="section">
-      <div class="container">
-        <h2 class="h2">About</h2>
-
-        <!-- Claude draft: Henry to check voice (see TODO.md) -->
-        <p class="text">
-          I like building tools that make complicated things easier to see and use. For my honours
-          thesis I built an interactive causal loop diagram editor on the QSEM framework, and at
-          Fortus I work on the charts, routines and reports in a fitness app used by 1000+ people.
-        </p>
-        <p class="text">
-          Before software I spent three years detailing cars and leading a small crew. I still work
-          the same way: get the details right, and leave things easy for the next person to pick up.
-        </p>
-      </div>
-    </section>
-
-    <!-- EXPERIENCE -->
-    <section id="experience" class="section">
-      <div class="container">
-        <h2 class="h2">Experience</h2>
-        <div class="work-groups"><!-- filled by main.js --></div>
-      </div>
-    </section>
-
-    <!-- EDUCATION -->
-    <section id="education" class="section">
-      <div class="container">
-        <h2 class="h2">Education</h2>
-
-        <div class="text edu">
-          <h3 class="h3">Bachelor of Engineering (Software) (Hons), University of Queensland</h3>
-          <p class="muted">2018 – 2025</p>
-          <p>Thesis: Interactive Causal Loop Diagram GUI using the QSEM framework (High Distinction)</p>
-          <p>Dean's Commendation for Academic Excellence, Jun 2025</p>
-          <p>Dean's Commendation for Academic Excellence, Nov 2024</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- SKILLS -->
-    <section id="skills" class="section">
-      <div class="container">
-        <h2 class="h2">Skills</h2>
-
-        <div class="grid3">
-          <div>
-            <h3 class="h3">Languages</h3>
-            <p class="text">TypeScript, JavaScript, Python</p>
-          </div>
-
-          <div>
-            <h3 class="h3">Frameworks & Tools</h3>
-            <p class="text">React, React Native, Expo, React Flow, Firebase, Postgres, Git</p>
-          </div>
-
-          <div>
-            <h3 class="h3">Focus Areas</h3>
-            <p class="text">Interactive UIs, system modelling tools, mobile UX, data visualisation</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- PROJECTS -->
-    <section id="projects" class="section">
-      <div class="container">
-        <h2 class="h2">Projects</h2>
-
-        <ul id="cards" class="cards" aria-label="Project cards">
-          <li class="card project">
-            <h3 class="h3">Blockchain Buster</h3>
-            <p class="text">
-              Machine learning models that flag illicit Bitcoin transactions in the Elliptic dataset,
-              tuned for high recall. Compares logistic regression, random forest and XGBoost.
-            </p>
-            <p class="muted">UQ course project (COMS4507), High Distinction</p>
-            <p class="tags">Python, scikit-learn, XGBoost, pandas, Jupyter</p>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- BOOKS -->
-    <section id="books" class="section">
-      <div class="container">
-        <h2 class="h2">Books</h2>
-        <p class="text muted">Books I have read.</p>
-        <ul class="books" aria-label="Books I have read"><!-- filled by main.js --></ul>
-      </div>
-    </section>
-
-    <!-- CONTACT -->
-    <section id="contact" class="section">
-      <div class="container">
-        <h2 class="h2">Contact</h2>
-
-        <ul class="list">
-          <li>
-            <strong>LinkedIn:</strong>
-            <a href="https://www.linkedin.com/in/hengyi-lin/" target="_blank" rel="noreferrer">
-              linkedin.com/in/hengyi-lin/
-            </a>
-          </li>
-
-          <li>
-            <strong>GitHub:</strong>
-            <a href="https://github.com/Heng-YiLin" target="_blank" rel="noreferrer">
-              github.com/Heng-YiLin
-            </a>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    </main>
-
-    <footer class="site-footer">
-      <span>Designed and built by Henry Lin in Brisbane</span>
-      <a href="#top">Back to top</a>
-    </footer>
+    </template>
 
     <script type="module" src="/src/main.js"></script>
   </body>

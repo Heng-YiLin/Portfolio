@@ -1,101 +1,274 @@
 import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
-import { books, experience, experienceGroups } from './content.js'
+import { books, education, experience, experienceGroups, items, profile, skills } from './content.js'
 import { createLoop } from './loop.js'
 
-/* ---- experience ---- */
+const body = document.body
+const entriesEl = document.getElementById('entries')
+const tagsEl = document.querySelector('.tags')
+const indexBtn = document.getElementById('index-toggle')
+const indexMenu = document.getElementById('index-menu')
+const statusEl = document.getElementById('status')
+const byId = Object.fromEntries(items.map((i) => [i.id, i]))
 
-const workGroups = document.querySelector('.work-groups')
-for (const group of experienceGroups) {
-  const entries = experience.filter((e) => e.kind === group.kind)
-  if (!entries.length) continue
-  const wrap = document.createElement('div')
-  wrap.className = 'work-group'
-  wrap.innerHTML = `<h3 class="group-label">${group.label}</h3>`
-  for (const e of entries) {
-    const art = document.createElement('article')
-    art.className = 'job'
-    art.innerHTML = `
-      <p class="job-dates">${e.dates}</p>
-      <div class="job-body">
-        <h4 class="job-title"><span class="job-role">${e.role}</span>, <span class="job-org">${e.org}</span></h4>
-        <p class="job-place">${e.place}</p>
-        <ul class="job-points">${e.points.map((p) => `<li>${p}</li>`).join('')}</ul>
-      </div>`
-    wrap.append(art)
-  }
-  workGroups.append(wrap)
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const paras = (list) => list.map((p) => `<p class="text">${esc(p)}</p>`).join('')
+
+/* ---- entries: every item's details, in the page ---- */
+
+function jobHTML(e) {
+  return `<article class="job">
+    <p class="job-dates">${esc(e.dates)}</p>
+    <div>
+      <h4 class="job-title">${esc(e.role)}, <span class="job-org">${esc(e.org)}</span></h4>
+      <p class="job-place">${esc(e.place)}</p>
+      <ul class="job-points">${e.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
+    </div>
+  </article>`
 }
 
-/* ---- books ---- */
-
-const bookList = document.querySelector('.books')
-for (const b of books) {
-  const li = document.createElement('li')
-  li.className = 'book'
-  const title = document.createElement('span')
-  title.className = 'book-title'
-  title.textContent = b.title
-  const author = document.createElement('span')
-  author.className = 'book-author'
-  author.textContent = b.author
-  li.append(title, author)
-  if (b.note) {
-    const note = document.createElement('p')
-    note.className = 'book-note'
-    note.textContent = b.note
-    li.append(note)
+function extras(item) {
+  let html = ''
+  if (item.stack) html += `<p class="stack"><span class="label">Built with</span> ${item.stack.map(esc).join(', ')}</p>`
+  if (item.list) {
+    html += `<ul class="rows">${item.list.map((r) => `<li><span>${esc(r.brand)}</span><strong>${esc(r.name)}</strong></li>`).join('')}</ul>`
   }
-  bookList.append(li)
+  if (item.experienceId) {
+    const job = experience.find((e) => e.id === item.experienceId)
+    if (job) html += `<ul class="job-points">${job.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
+  }
+  if (item.id === 'thesis') html += document.getElementById('loop-template').innerHTML
+  if (item.id === 'henry') {
+    html += `<h3 class="h3">Get in touch</h3>
+      <ul class="rows">${profile.links
+        .map((l) => `<li><span>${esc(l.label)}</span><a href="${esc(l.href)}" target="_blank" rel="noreferrer">${esc(l.text)}</a></li>`)
+        .join('')}</ul>
+      <h3 class="h3">Books I have read</h3>
+      <ul class="rows">${books.map((b) => `<li><strong>${esc(b.title)}</strong><span>${esc(b.author)}</span></li>`).join('')}</ul>`
+  }
+  if (item.id === 'work') {
+    for (const group of experienceGroups) {
+      const jobs = experience.filter((e) => e.kind === group.kind)
+      if (jobs.length) html += `<h3 class="h3">${esc(group.label)}</h3>${jobs.map(jobHTML).join('')}`
+    }
+    html += `<h3 class="h3">Education</h3>${education
+      .map(
+        (e) => `<article class="job"><p class="job-dates">${esc(e.dates)}</p><div><h4 class="job-title">${esc(e.title)}</h4>
+        <ul class="job-points">${e.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div></article>`,
+      )
+      .join('')}
+      <h3 class="h3">Skills</h3>
+      <ul class="rows">${skills.map((s) => `<li><span>${esc(s.label)}</span><strong>${esc(s.text)}</strong></li>`).join('')}</ul>`
+  }
+  return html
 }
 
-/* ---- hero diagram ---- */
+for (const item of items) {
+  const art = document.createElement('article')
+  art.className = 'entry'
+  art.id = `entry-${item.id}`
+  art.dataset.id = item.id
+  art.setAttribute('aria-labelledby', `title-${item.id}`)
+  art.innerHTML = `
+    <p class="entry-tag">${esc(item.tag)}</p>
+    <h2 class="h2" id="title-${item.id}" tabindex="-1">${esc(item.title)}</h2>
+    ${paras(item.body)}
+    ${extras(item)}`
+  entriesEl.append(art)
+}
 
-// node labels are measured, so wait for the mono face before laying out
-document.fonts
-  .load('500 15px "JetBrains Mono Variable"')
-  .catch(() => {})
-  .then(() => createLoop(document.getElementById('loop-svg')))
+/* ---- index menu and call-out labels ---- */
 
-// paper texture under the diagram: decorative, so it loads after everything else
-// and the sheet keeps its flat surface colour if WebGL is missing
-const paperCanvas = document.querySelector('.loop .paper')
-const idle = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 200))
-idle(async () => {
-  const { createCanvas } = await import('./vendor/canvas-ui/Canvas/CanvasVanilla.ts')
-  const paper = createCanvas(
-    { output: paperCanvas },
-    {
-      preset: 'paper',
-      color: '#f8f9fb', // --surface
-      shadow: '#8c96a3', // cool grey, so the grain matches the ink rather than going warm
-      roughness: 0.16,
-      fiber: 0.1,
-      wrinkles: 0,
-      folds: 0,
-      stains: 0,
-      burn: 0,
-      interactive: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-      radius: 240,
-      glow: 0.3,
-    },
-  )
-  if (paper) requestAnimationFrame(() => paperCanvas.classList.add('on'))
-  else paperCanvas.remove()
+indexMenu.querySelector('ul').innerHTML = items
+  .map((i) => `<li><a href="#/${i.id}" data-id="${i.id}"><strong>${esc(i.title)}</strong><span>${esc(i.tag)}</span></a></li>`)
+  .join('')
+
+const tags = items.map((item) => {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = `tag tag-${item.kind}`
+  b.dataset.id = item.id
+  b.innerHTML = `<span class="tag-text">${esc(item.kind === 'about' ? item.tag : item.title)}</span><span class="tag-line" aria-hidden="true"></span>`
+  b.setAttribute('aria-label', `${item.title}: ${item.tag}`)
+  tagsEl.append(b)
+  return b
+})
+const tagById = Object.fromEntries(tags.map((t) => [t.dataset.id, t]))
+
+function setIndex(open) {
+  indexMenu.hidden = !open
+  indexBtn.setAttribute('aria-expanded', String(open))
+  if (open) indexMenu.querySelector('a')?.focus()
+}
+indexBtn.addEventListener('click', () => setIndex(indexMenu.hidden))
+indexMenu.addEventListener('click', (e) => {
+  if (e.target.closest('a')) setIndex(false)
 })
 
-/* ---- nav: mark the section in view ---- */
+/* ---- state: which entry is open ---- */
 
-const navLinks = [...document.querySelectorAll('.site-nav nav a')]
-// a section is current while it crosses a line a third of the way down the viewport
-const navObserver = new IntersectionObserver(
-  (entries) => {
-    for (const e of entries) {
-      if (!e.isIntersecting) continue
-      navLinks.forEach((a) => a.setAttribute('aria-current', String(a.getAttribute('href') === `#${e.target.id}`)))
+let world = null
+let current = null
+let opener = null
+let pushedFromOverview = false
+
+function announce(text) {
+  statusEl.textContent = ''
+  requestAnimationFrame(() => (statusEl.textContent = text))
+}
+
+const loops = new Set()
+function open(id) {
+  const item = byId[id]
+  if (!item) return close()
+  const wasOpen = !!current
+  current = id
+  body.dataset.open = id
+  entriesEl.querySelectorAll('.entry').forEach((e) => e.classList.toggle('current', e.dataset.id === id))
+  entriesEl.scrollTop = 0
+  if (!wasOpen) opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+  tags.forEach((t) => t.classList.toggle('on', t.dataset.id === id))
+  world?.focus(id)
+  announce(`Showing ${item.title}`)
+  requestAnimationFrame(() => {
+    document.getElementById(`title-${id}`)?.focus({ preventScroll: true })
+    // the thesis diagram measures its labels, so build it once it is visible
+    const svg = document.querySelector(`#entry-${id} .loop svg`)
+    if (svg && !loops.has(svg)) {
+      loops.add(svg)
+      document.fonts.load('500 15px "JetBrains Mono Variable"').catch(() => {}).then(() => createLoop(svg))
     }
-  },
-  { rootMargin: '-33% 0px -66% 0px' },
-)
-for (const el of document.querySelectorAll('main > section[id]')) navObserver.observe(el)
+  })
+}
+
+function close() {
+  if (!current) return
+  current = null
+  delete body.dataset.open
+  tags.forEach((t) => t.classList.remove('on'))
+  world?.overview()
+  announce('Showing the whole workshop')
+  const back = opener && document.contains(opener) ? opener : null
+  opener = null
+  back?.focus({ preventScroll: true })
+}
+
+function route() {
+  const id = location.hash.startsWith('#/') ? location.hash.slice(2) : ''
+  if (body.dataset.mode === 'list') {
+    // no 3D: the hash just scrolls to the entry
+    document.getElementById(`entry-${id}`)?.scrollIntoView()
+    return
+  }
+  if (id && byId[id]) open(id)
+  else close()
+}
+window.addEventListener('hashchange', route)
+
+function go(id) {
+  if (!id) {
+    // back to the overview: undo our own history entry if we made one
+    if (pushedFromOverview) history.back()
+    else {
+      history.replaceState(null, '', location.pathname + location.search)
+      route()
+    }
+    pushedFromOverview = false
+    return
+  }
+  if (!current) pushedFromOverview = true
+  location.hash = `/${id}`
+}
+
+tagsEl.addEventListener('click', (e) => {
+  const t = e.target.closest('.tag')
+  if (t) go(t.dataset.id)
+})
+document.addEventListener('click', (e) => {
+  const g = e.target.closest('[data-go="overview"]')
+  if (!g) return
+  e.preventDefault()
+  go(null)
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return
+  if (!indexMenu.hidden) {
+    setIndex(false)
+    indexBtn.focus()
+  } else if (current) go(null)
+})
+
+// hovering a label lights its object, and the other way round
+const hoverTag = (id) => tags.forEach((t) => t.classList.toggle('hover', t.dataset.id === id))
+tagsEl.addEventListener('pointerover', (e) => world?.setHovered(e.target.closest('.tag')?.dataset.id ?? null))
+tagsEl.addEventListener('pointerout', () => world?.setHovered(null))
+tagsEl.addEventListener('focusin', (e) => world?.setHovered(e.target.closest('.tag')?.dataset.id ?? null))
+tagsEl.addEventListener('focusout', () => world?.setHovered(null))
+
+if (matchMedia('(pointer: coarse)').matches) {
+  document.querySelector('.hint').textContent = 'Drag to look around. Tap anything to zoom in.'
+}
+
+/* ---- the world (three.js is loaded after the page itself is usable) ---- */
+
+const HUD = 60
+function viewArea(kind) {
+  const W = innerWidth
+  const H = innerHeight
+  if (kind === 'overview') return { x: 16, y: HUD, w: W - 32, h: H - HUD - 44 }
+  if (W < 760) {
+    const sheet = entriesEl.offsetHeight || H * 0.56
+    return { x: 0, y: HUD, w: W, h: Math.max(120, H - sheet - HUD) }
+  }
+  const panel = entriesEl.offsetWidth + 32
+  return { x: 0, y: HUD, w: W - panel, h: H - HUD }
+}
+
+function placeTags(labels) {
+  for (const l of labels) {
+    const t = tagById[l.id]
+    if (t) t.style.transform = `translate3d(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px, 0)`
+  }
+}
+
+function webgl() {
+  try {
+    const c = document.createElement('canvas')
+    return !!(window.WebGL2RenderingContext && c.getContext('webgl2'))
+  } catch {
+    return false
+  }
+}
+
+function listMode(err) {
+  if (err) console.error('3D workshop failed to start, showing the list instead.', err)
+  body.dataset.mode = 'list'
+  document.getElementById('world')?.remove()
+  for (const svg of document.querySelectorAll('.entry .loop svg')) {
+    loops.add(svg)
+    document.fonts.load('500 15px "JetBrains Mono Variable"').catch(() => {}).then(() => createLoop(svg))
+  }
+  route()
+}
+
+async function start() {
+  await Promise.all([
+    document.fonts.load('600 26px "IBM Plex Sans Variable"'),
+    document.fonts.load('500 34px "JetBrains Mono Variable"'),
+  ]).catch(() => {})
+  const { createWorld } = await import('./world/world.js')
+  world = createWorld(document.getElementById('world'), {
+    items,
+    viewArea,
+    onSelect: (id) => go(id),
+    onBackground: () => current && go(null),
+    onHover: hoverTag,
+    onFrame: placeTags,
+  })
+  body.dataset.mode = 'world'
+  route()
+}
+
+if (webgl() && !new URLSearchParams(location.search).has('list')) start().catch(listMode)
+else listMode()
