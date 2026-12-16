@@ -23,12 +23,14 @@ import {
 } from 'three'
 import { ACCENT, CSS, INK, PAPER, clay, mergeStatic, mesh, rbox, textTexture } from './kit.js'
 import { builders, layout } from './items.js'
-import { createFactory } from './factory.js'
+import { EDGE, createFactory } from './factory.js'
 import { createWorker, workerMeshes } from './workers.js'
 
-// the build plate: the content's footprint plus about a tile and a half; its right
-// edge is where the truck's road comes in (factory.js EDGE)
-const PLATE = { x0: -7.6, x1: 8, z0: -6.0, z1: 6.75 }
+// the build plate: a big floor round the content, so its edges run off screen; the
+// overview frames the content, not this. The right side is longest: the truck's
+// road runs out that way and the truck leaves the frame while still on the floor.
+// Even bounds keep the 2-unit grid lines on whole world coordinates.
+export const PLATE = { x0: -12, x1: 16, z0: -10, z1: 10 }
 PLATE.w = PLATE.x1 - PLATE.x0
 PLATE.d = PLATE.z1 - PLATE.z0
 PLATE.cx = (PLATE.x0 + PLATE.x1) / 2
@@ -207,7 +209,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const worldBox = new Box3()
   entries.forEach((e) => worldBox.union(e.bounds))
   for (const ring of rings.values()) worldBox.union(new Box3().setFromObject(ring))
-  worldBox.max.x = Math.min(worldBox.max.x, PLATE.x1)
+  worldBox.max.x = Math.min(worldBox.max.x, EDGE + 0.3) // the gate; the road beyond it is just floor
 
   /* ---- camera ---- */
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100)

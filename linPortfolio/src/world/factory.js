@@ -445,7 +445,7 @@ const MAIN = [
   [2.45, -2.6],
 ]
 const DOCK = { x: 6.1, z: -2.6 } // where the truck's rear edge stops; it parks along +x
-const EDGE = 8 // the plate's right edge, where the road meets the gate
+export const EDGE = 8 // the gate: the road runs on past it to the plate edge
 const OUTSIDE = 10.2 // the truck's rear edge when it is out of sight past the gate
 
 // Per station, as offsets from the item's layout position (so moving an item moves
