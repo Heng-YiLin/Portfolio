@@ -81,7 +81,9 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   /* ---- the floor ---- */
   const floorTex = floorTexture()
   floorTex.anisotropy = renderer.capabilities.getMaxAnisotropy()
-  const floor = mesh(new PlaneGeometry(FLOOR, FLOOR), new MeshBasicMaterial({ map: floorTex }), {
+  // pushed back in depth, so flat things on it (the road, its lines) never fight it
+  // when zoomed out
+  const floor = mesh(new PlaneGeometry(FLOOR, FLOOR), new MeshBasicMaterial({ map: floorTex, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }), {
     pos: [0, 0.002, 0],
     rot: [-Math.PI / 2, 0, 0],
     shadow: false,
@@ -89,7 +91,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   floor.userData.noEdges = true
   scene.add(floor)
   // the grid is unlit, so shadows land on a shadow-only layer just above it
-  const catcher = mesh(new PlaneGeometry(FLOOR, FLOOR), new ShadowMaterial({ opacity: 0.16 }), {
+  const catcher = mesh(new PlaneGeometry(FLOOR, FLOOR), new ShadowMaterial({ opacity: 0.16, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }), {
     pos: [0, 0.004, 0],
     rot: [-Math.PI / 2, 0, 0],
     shadow: false,
@@ -214,6 +216,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     const boxes = [...obstacles, ...entries.map((e) => e.bounds)].map((b) => [b.min.x, b.min.z, b.max.x, b.max.z])
     for (const [x, z] of factory.gatePosts) boxes.push([x - 0.06, z - 0.06, x + 0.06, z + 0.06])
     const hits = new Set()
+    // the kerbs: no point of one may fall inside the truck's footprint
+    const kerbs = factory.kerbPoints
     for (const [x, z, hx, hz] of factory.truckSweep()) {
       const ex = 0.8
       const ez = 0.43
@@ -233,6 +237,11 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
         if (along > ex + bx * Math.abs(hx) + bz * Math.abs(hz)) continue
         if (across > ez + bx * Math.abs(hz) + bz * Math.abs(hx)) continue
         hits.add(`${i} at ${x.toFixed(2)},${z.toFixed(2)} box ${boxes[i].map((v) => v.toFixed(2))}`)
+      }
+      for (const [px, pz] of kerbs) {
+        const dx = px - x
+        const dz = pz - z
+        if (Math.abs(dx * hx + dz * hz) < ex && Math.abs(-dx * hz + dz * hx) < ez) hits.add(`kerb at ${px.toFixed(2)},${pz.toFixed(2)}`)
       }
     }
     console.info(hits.size ? `[truck sweep] ${hits.size} contacts:\n${[...hits].slice(0, 12).join('\n')}` : '[truck sweep] clear')

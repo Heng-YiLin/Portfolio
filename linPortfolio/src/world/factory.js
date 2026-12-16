@@ -30,11 +30,13 @@ import {
   InstancedMesh,
   LineSegments,
   Matrix4,
+  Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
   Quaternion,
   RepeatWrapping,
   Shape,
+  ShapeGeometry,
   Vector2,
   Vector3,
 } from 'three'
@@ -591,6 +593,103 @@ const TURN_END = (() => {
   return [t.x[t.x.length - 1], t.z[t.z.length - 1]]
 })()
 
+/* ------------------------------------------------------------ the road */
+
+// A solid road up the right edge and a spur off it to the bay, meeting as a
+// T-junction: rounded kerb returns at both corners, centre dashes that stop at the
+// junction's mouth and a give-way line across the spur. All in plan (x, z).
+const ROAD_W = 1.6
+const SPUR_W = 1.5
+const KERB_R = 0.5 // the corner returns
+const KERB = { w: 0.06, h: 0.035 }
+const GATE_POST = ROAD_W / 2 + 0.1 // the barrier posts, either side of the centre line
+const roadEdges = (z0) => {
+  const xw = ROAD_X - ROAD_W / 2
+  const xe = ROAD_X + ROAD_W / 2
+  const zA = DOCK.z - SPUR_W / 2
+  const zB = DOCK.z + SPUR_W / 2
+  const arc = (cx, cz, a0, a1) => {
+    const out = []
+    for (let i = 0; i <= 12; i++) {
+      const a = a0 + ((a1 - a0) * i) / 12
+      out.push([cx + Math.cos(a) * KERB_R, cz + Math.sin(a) * KERB_R])
+    }
+    return out
+  }
+  const xBay = DOCK.x - 0.05
+  return {
+    // the surface's outline, round the junction
+    outline: [
+      [xw, z0],
+      [xe, z0],
+      [xe, ROAD_END],
+      [xw, ROAD_END],
+      ...arc(xw - KERB_R, zB + KERB_R, 0, -Math.PI / 2),
+      [xBay, zB],
+      [xBay, zA],
+      ...arc(xw - KERB_R, zA - KERB_R, Math.PI / 2, 0),
+    ],
+    // the kerbs: the far side and the dead end, and the near side's two runs with
+    // their returns into the spur
+    kerbs: [
+      [[xw, z0], [xe, z0], [xe, ROAD_END]],
+      [[xBay + 0.05, zA], ...arc(xw - KERB_R, zA - KERB_R, Math.PI / 2, 0), [xw, z0]],
+      [[xw, ROAD_END], ...arc(xw - KERB_R, zB + KERB_R, 0, -Math.PI / 2), [xBay + 0.05, zB]],
+    ],
+    mouth: zB + KERB_R, // where the centre dashes stop
+    giveWay: xw - 0.12,
+  }
+}
+// a flat shape in plan, as geometry lying on the floor (shape y is -z)
+const planShape = (pts) => new Shape(pts.map(([x, z]) => new Vector2(x, -z)))
+// a kerb: the polyline thickened to w, extruded up h
+function kerbGeo(pts) {
+  const left = []
+  const right = []
+  pts.forEach((p, i) => {
+    const a = pts[Math.max(0, i - 1)]
+    const b = pts[Math.min(pts.length - 1, i + 1)]
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const nx = -(b[1] - a[1]) / l
+    const nz = (b[0] - a[0]) / l
+    left.push([p[0] + (nx * KERB.w) / 2, p[1] + (nz * KERB.w) / 2])
+    right.push([p[0] - (nx * KERB.w) / 2, p[1] - (nz * KERB.w) / 2])
+  })
+  return new ExtrudeGeometry(planShape([...left, ...right.reverse()]), { depth: KERB.h, bevelEnabled: false }).rotateX(-Math.PI / 2)
+}
+function roadPieces(z0) {
+  const E = roadEdges(z0)
+  const out = []
+  const surface = new Mesh(new ShapeGeometry(planShape(E.outline)).rotateX(-Math.PI / 2).translate(0, 0.012, 0), paint(0xd7dce2)) // a shade under the floor
+  surface.userData.noEdges = true
+  out.push(surface)
+  const kerbMat = clay(0xd3d8de)
+  for (const k of E.kerbs) out.push(new Mesh(kerbGeo(k), kerbMat))
+  const line = paint(0xf4f6f8)
+  const flat = (w, d, x, z) => {
+    const m = box(w, 0.003, d, line, { pos: [x, 0.016, z], shadow: false })
+    m.userData.noEdges = true
+    return m
+  }
+  for (let z = E.mouth + 0.35; z < ROAD_END - 0.3; z += 0.55) out.push(flat(0.05, 0.28, ROAD_X, z))
+  out.push(flat(0.07, SPUR_W - 0.1, E.giveWay, DOCK.z))
+  for (const m of out) {
+    m.castShadow = false
+    m.receiveShadow = true
+  }
+  return out
+}
+// dev: points along every kerb, for the truck's clearance sweep
+const kerbPoints = (z0) => roadEdges(z0).kerbs.flatMap((k) => {
+  const pts = []
+  for (let i = 1; i < k.length; i++) {
+    const [a, b] = [k[i - 1], k[i]]
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.03)
+    for (let j = 0; j <= n; j++) pts.push([a[0] + ((b[0] - a[0]) * j) / n, a[1] + ((b[1] - a[1]) * j) / n])
+  }
+  return pts
+})
+
 /* ------------------------------------------------------------ the plan */
 
 // The main line's centre line, from the dock on the right edge, round the office,
@@ -725,27 +824,19 @@ export function createFactory({ ink }) {
 
   /* the road in from the front, its gate, the apron to the bay, and the dock */
   const road = new Group()
-  const roadMat = clay(0xc2c8cf)
   const z0 = STOP_Z - (TRUCK.len / 2 - AXLE_R) - 0.5 // just past the cab at its stop
-  const roadLen = ROAD_END - z0
-  road.add(box(1.2, 0.006, roadLen, roadMat, { pos: [ROAD_X, 0.003, z0 + roadLen / 2], shadow: false }))
-  const apron = ROAD_X - DOCK.x + 0.6
-  road.add(box(apron, 0.006, 1.2, roadMat, { pos: [DOCK.x + apron / 2, 0.003, DOCK.z], shadow: false }))
-  for (let z = DOCK.z + 1.0; z < ROAD_END - 0.3; z += 0.55) {
-    const dash = box(0.04, 0.004, 0.28, clay(0xf2f4f7), { pos: [ROAD_X, 0.008, z], shadow: false })
-    dash.userData.noEdges = true
-    road.add(dash)
-  }
+  for (const piece of roadPieces(z0)) road.add(piece)
   road.userData.noFrame = true // the overview frames the workshop, not the road out
   add(road)
   const gate = new Group()
-  gate.add(box(0.12, 0.42, 0.12, frameMat, { pos: [0, 0.21, -0.72] }))
-  gate.add(box(0.12, 0.42, 0.12, frameMat, { pos: [0, 0.21, 0.72] }))
-  gate.add(box(0.16, 0.06, 0.16, darkMat, { pos: [0, 0.45, -0.72] }))
+  const GP = GATE_POST // the posts stand just outside the kerbs
+  gate.add(box(0.12, 0.42, 0.12, frameMat, { pos: [0, 0.21, -GP] }))
+  gate.add(box(0.12, 0.42, 0.12, frameMat, { pos: [0, 0.21, GP] }))
+  gate.add(box(0.16, 0.06, 0.16, darkMat, { pos: [0, 0.45, -GP] }))
   const arm = new Group()
   arm.userData.live = true
-  arm.position.set(0, 0.36, -0.72)
-  for (let i = 0; i < 6; i++) arm.add(box(0.04, 0.04, 0.24, i % 2 ? trim : clay(0xf2f4f7), { pos: [0, 0, 0.14 + i * 0.24] }))
+  arm.position.set(0, 0.36, -GP)
+  for (let i = 0; i < 7; i++) arm.add(box(0.04, 0.04, 0.24, i % 2 ? trim : clay(0xf2f4f7), { pos: [0, 0, 0.14 + i * 0.24] }))
   gate.add(arm)
   gate.rotation.y = Math.PI / 2 // across the road, the arm along x
   gate.userData.noFrame = true
@@ -1160,7 +1251,8 @@ export function createFactory({ ink }) {
     },
     truckSweep,
     truckNow: () => ({ ...pose, delta: +((pose.delta * 180) / Math.PI).toFixed(1) }), // dev
-    gatePosts: [[GATE[0] - 0.72, GATE[1]], [GATE[0] + 0.72, GATE[1]]],
+    kerbPoints: import.meta.env.DEV ? kerbPoints(STOP_Z - (TRUCK.len / 2 - AXLE_R) - 0.5).filter((p) => p[1] < 12) : [],
+    gatePosts: [[GATE[0] - GATE_POST, GATE[1]], [GATE[0] + GATE_POST, GATE[1]]],
     setFocus(id) {
       focus = id
     },
