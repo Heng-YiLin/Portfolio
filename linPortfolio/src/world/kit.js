@@ -3,6 +3,9 @@
 // (branch feature/desk-models, src/scene/desk.js).
 import {
   BoxGeometry,
+  BufferAttribute,
+  EdgesGeometry,
+  LineSegments,
   CanvasTexture,
   Color,
   CylinderGeometry,
@@ -65,6 +68,11 @@ export function paint(color, extra) {
   return material(`paint|${color}|${JSON.stringify(extra ?? {})}`, () => lambert(color, extra))
 }
 
+// A textured surface (belt treads, carpet, boards): one material per texture.
+export function textured(map, extra) {
+  return lambert(0xffffff, { map, ...extra })
+}
+
 export function mesh(geometry, mat, { pos = [0, 0, 0], rot = [0, 0, 0], scale, shadow = true } = {}) {
   const m = new Mesh(geometry, mat)
   m.position.set(...pos)
@@ -91,38 +99,94 @@ export function textTexture(width, height, draw) {
   return tex
 }
 
-// Bake every plain mesh under root into one mesh per material: a handful of draw
-// calls per item instead of one per primitive. Subtrees marked userData.live (they
-// move) and meshes marked userData.keep are left alone.
-export function mergeByMaterial(root) {
+// Bake the static meshes under root into as few draw calls as possible:
+//  - every plain-coloured clay/paint mesh becomes one vertex-coloured mesh (one for
+//    shadow casters, one for the rest),
+//  - textured meshes are merged per material,
+//  - their ink edges (EdgesGeometry, 35 deg) become one LineSegments in `ink`.
+// Subtrees marked userData.live move on their own: each is merged the same way,
+// relative to itself. Meshes marked userData.keep stay as they are (they are
+// toggled or animated) but still get their own edges unless noEdges.
+const vcMats = new Map()
+const vertexMat = (key, extra) => {
+  if (!vcMats.has(key)) vcMats.set(key, lambert(0xffffff, { vertexColors: true, ...extra }))
+  return vcMats.get(key)
+}
+const plain = (m) => m.isMeshLambertMaterial && !m.map && !m.transparent && m.side === FrontSide && !m.vertexColors
+
+export function edgeLines(m, ink) {
+  const l = new LineSegments(new EdgesGeometry(m.geometry, 35), ink)
+  l.raycast = () => {}
+  m.add(l)
+  return l
+}
+
+export function mergeStatic(root, ink) {
   root.updateWorldMatrix(true, true)
   const toRoot = root.matrixWorld.clone().invert()
-  const buckets = new Map()
-  const merged = []
+  const m4 = new Matrix4()
+  const colour = { cast: [], still: [] }
+  const byMat = new Map()
+  const edges = []
+  const gone = []
+  const keepAttrs = (g, names) => {
+    for (const n of Object.keys(g.attributes)) if (!names.includes(n)) g.deleteAttribute(n)
+    g.clearGroups()
+    return g
+  }
   const visit = (o) => {
-    if (o !== root && o.userData.live) return
-    if (o.isMesh && !o.isInstancedMesh && !o.userData.keep) {
-      let g = o.geometry.clone().applyMatrix4(new Matrix4().multiplyMatrices(toRoot, o.matrixWorld))
-      if (g.index) g = g.toNonIndexed()
-      for (const name of Object.keys(g.attributes)) {
-        if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name)
+    for (const c of [...o.children]) {
+      if (c.userData.live) {
+        mergeStatic(c, ink)
+        continue
       }
-      g.clearGroups()
-      const key = `${o.material.uuid}|${o.castShadow}|${!!o.userData.noEdges}`
-      if (!buckets.has(key)) buckets.set(key, { material: o.material, cast: o.castShadow, noEdges: o.userData.noEdges, geos: [] })
-      buckets.get(key).geos.push(g)
-      merged.push(o)
+      if (c.isMesh && !c.isInstancedMesh && !c.userData.keep && !c.children.length) {
+        m4.multiplyMatrices(toRoot, c.matrixWorld)
+        let g = c.geometry.clone().applyMatrix4(m4)
+        if (g.index) g = g.toNonIndexed()
+        if (plain(c.material)) {
+          keepAttrs(g, ['position', 'normal'])
+          const n = g.attributes.position.count
+          const col = new Float32Array(n * 3)
+          const { r, g: gg, b } = c.material.color
+          for (let i = 0; i < n; i++) col.set([r, gg, b], i * 3)
+          g.setAttribute('color', new BufferAttribute(col, 3))
+          ;(c.castShadow ? colour.cast : colour.still).push(g)
+        } else {
+          keepAttrs(g, ['position', 'normal', 'uv'])
+          const key = `${c.material.uuid}|${c.castShadow}`
+          if (!byMat.has(key)) byMat.set(key, { material: c.material, cast: c.castShadow, noEdges: c.userData.noEdges, geos: [] })
+          byMat.get(key).geos.push(g)
+        }
+        if (!c.userData.noEdges && c.material.polygonOffset) edges.push(new EdgesGeometry(c.geometry, 35).applyMatrix4(m4))
+        gone.push(c)
+        continue
+      }
+      if (c.isMesh && !c.isInstancedMesh && !c.userData.noEdges && c.material.polygonOffset) edgeLines(c, ink)
+      visit(c)
     }
-    for (const c of [...o.children]) visit(c)
   }
   visit(root)
-  merged.forEach((o) => o.removeFromParent())
-  for (const { material: mat, cast, noEdges, geos } of buckets.values()) {
-    const m = new Mesh(mergeGeometries(geos), mat)
+  gone.forEach((o) => o.removeFromParent())
+  for (const [key, geos] of Object.entries(colour)) {
+    if (!geos.length) continue
+    const m = new Mesh(mergeGeometries(geos), vertexMat('vc'))
+    m.castShadow = key === 'cast'
+    m.receiveShadow = true
+    m.userData.noEdges = true
+    root.add(m)
+  }
+  for (const { material, cast, geos } of byMat.values()) {
+    const m = new Mesh(mergeGeometries(geos), material)
     m.castShadow = cast
     m.receiveShadow = true
-    m.userData.noEdges = noEdges
+    m.userData.noEdges = true
     root.add(m)
+  }
+  if (edges.length) {
+    const l = new LineSegments(mergeGeometries(edges), ink)
+    l.raycast = () => {}
+    root.add(l)
   }
 }
 

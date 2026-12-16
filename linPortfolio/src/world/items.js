@@ -4,8 +4,8 @@
 //   workers: worker configs (see workers.js), in the same local space
 //   live:    optional (t) => void for moving parts, which are marked userData.live
 // Ids match `items` in src/content.js.
-import { BoxGeometry, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry } from 'three'
-import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
+import { BoxGeometry, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, RepeatWrapping } from 'three'
+import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture, textured } from './kit.js'
 
 const screenMat = (tex) => paint(0xffffff, { map: tex })
 
@@ -50,41 +50,144 @@ function codeScreen() {
   })
 }
 
+function pinboard() {
+  return textTexture(256, 200, (ctx, w, h) => {
+    ctx.fillStyle = '#c9cfd8'
+    ctx.fillRect(0, 0, w, h)
+    const notes = [
+      [18, 18, 96, 70, CSS.surface],
+      [130, 26, 100, 56, '#e7edfb'],
+      [26, 110, 80, 70, '#e5e9ee'],
+      [124, 100, 110, 82, CSS.surface],
+    ]
+    for (const [x, y, nw, nh, c] of notes) {
+      ctx.fillStyle = c
+      ctx.fillRect(x, y, nw, nh)
+      ctx.fillStyle = CSS.line + '0.35)'
+      for (let r = 0; r < 3; r++) ctx.fillRect(x + 10, y + 16 + r * 14, nw - 24 - r * 10, 4)
+      ctx.fillStyle = CSS.accent
+      ctx.beginPath()
+      ctx.arc(x + nw / 2, y + 5, 4, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.fillStyle = CSS.ink
+    ctx.font = `600 17px ${FONT}`
+    ctx.fillText('Henry Lin', 134, 140)
+    ctx.fillStyle = CSS.muted
+    ctx.font = `400 12px ${FONT}`
+    ctx.fillText('Software engineer', 134, 160)
+  })
+}
+
+function carpet() {
+  const tex = textTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#d9dee5'
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#cfd5dd'
+    ctx.fillRect(0, 0, 64, 64)
+    ctx.fillRect(64, 64, 64, 64)
+  })
+  tex.wrapS = tex.wrapT = RepeatWrapping
+  tex.repeat.set(4, 3.5)
+  return tex
+}
+
+// Henry's cubicle, the main office in the middle of the floor. Built at worker
+// scale, then scaled up so Henry and his office read as the centre of the world.
+// Cut away like a model: partitions on the back and left only.
 function henry() {
-  // built at worker scale, then the whole set is scaled up so Henry stands out
   const g = new Group()
-  const wood = clay(0xb9a48a)
+  const fabric = clay(0x9aa4b0)
+  const post = clay(0x5d656e)
   const dark = clay(0x3a4048)
-  // desk
-  g.add(box(0.56, 0.02, 0.26, wood, { pos: [0, 0.15, 0] }))
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.02, 0.14, 0.02, dark, { pos: [sx * 0.26, 0.07, sz * 0.11] }))
-  // monitor
-  g.add(box(0.03, 0.05, 0.03, dark, { pos: [0, 0.185, -0.07] }))
-  g.add(box(0.24, 0.15, 0.012, dark, { pos: [0, 0.28, -0.075] }))
-  g.add(mesh(new PlaneGeometry(0.225, 0.135), screenMat(codeScreen()), { pos: [0, 0.28, -0.068], shadow: false }))
-  // keyboard, mug, lamp, books
-  g.add(box(0.15, 0.008, 0.05, clay(0x50565e), { pos: [-0.01, 0.164, 0.06] }))
-  g.add(cyl(0.018, 0.016, 0.04, paint(ACCENT), { pos: [0.2, 0.18, 0.04] }, 14))
-  g.add(cyl(0.025, 0.03, 0.01, dark, { pos: [-0.22, 0.165, -0.06] }, 12))
-  g.add(box(0.008, 0.11, 0.008, dark, { pos: [-0.22, 0.22, -0.06], rot: [0, 0, 0.2] }))
-  g.add(cyl(0.012, 0.035, 0.04, paint(0xf2f4f7), { pos: [-0.2, 0.285, -0.04], rot: [0.5, 0, -0.6] }, 14))
-  g.add(box(0.09, 0.02, 0.06, clay(0x6b7a99), { pos: [0.19, 0.17, -0.07], rot: [0, 0.2, 0] }))
-  g.add(box(0.08, 0.018, 0.055, clay(0x9a8a70), { pos: [0.19, 0.189, -0.07], rot: [0, -0.1, 0] }))
-  // chair
-  g.add(box(0.13, 0.015, 0.12, dark, { pos: [0, 0.075, 0.19] }))
-  g.add(box(0.13, 0.13, 0.015, dark, { pos: [0, 0.15, 0.25], rot: [-0.1, 0, 0] }))
-  g.add(cyl(0.01, 0.01, 0.07, dark, { pos: [0, 0.035, 0.19] }, 8))
-  g.add(cyl(0.06, 0.06, 0.008, dark, { pos: [0, 0.004, 0.19] }, 5))
-  // rug
-  const rug = cyl(0.42, 0.42, 0.006, paint(0xdde3ea), { pos: [0, 0.003, 0.05], shadow: false }, 40)
-  g.add(rug)
-  const S = 2.2
+  const top = clay(0xd5dbe1)
+  const drawer = paint(0x8ea3cf)
+  const FW = 1.36
+  const FD = 1.18
+  const PH = 0.33 // partition height
+  g.add(mesh(new BoxGeometry(FW, 0.02, FD), textured(carpet()), { pos: [0, 0.01, 0], shadow: false }))
+  // partitions: panels between posts, a rail along the top
+  const wall = (x0, z0, x1, z1, n) => {
+    const len = Math.hypot(x1 - x0, z1 - z0)
+    const wg = new Group()
+    for (let i = 0; i < n; i++) wg.add(box(len / n - 0.02, PH - 0.03, 0.022, fabric, { pos: [-len / 2 + (len / n) * (i + 0.5), 0.02 + (PH - 0.03) / 2, 0] }))
+    for (let i = 0; i <= n; i++) wg.add(box(0.024, PH, 0.032, post, { pos: [-len / 2 + (len / n) * i, 0.02 + PH / 2, 0] }))
+    wg.add(box(len + 0.024, 0.014, 0.036, post, { pos: [0, 0.02 + PH, 0] }))
+    wg.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2)
+    wg.rotation.y = Math.atan2(-(z1 - z0), x1 - x0)
+    g.add(wg)
+  }
+  const bz = -FD / 2 + 0.02
+  const lx = -FW / 2 + 0.02
+  wall(lx, bz, FW / 2 - 0.02, bz, 3)
+  wall(lx, bz, lx, FD / 2 - 0.2, 2)
+  wall(FW / 2 - 0.02, bz, FW / 2 - 0.02, bz + 0.42, 1)
+  // pinboard on the left partition, facing in
+  g.add(mesh(new PlaneGeometry(0.36, 0.17), screenMat(pinboard()), { pos: [lx + 0.014, 0.25, -0.16], rot: [0, Math.PI / 2, 0], shadow: false }))
+  // L-shaped desk
+  const DH = 0.15
+  const mainW = 1.12
+  const mainX = lx + 0.02 + mainW / 2
+  g.add(box(mainW, 0.014, 0.27, top, { pos: [mainX, DH, bz + 0.16] }))
+  g.add(box(0.27, 0.014, 0.55, top, { pos: [lx + 0.155, DH, bz + 0.295 + 0.27] }))
+  g.add(box(mainW - 0.02, 0.1, 0.01, post, { pos: [mainX, DH - 0.06, bz + 0.035] })) // modesty panel
+  const pedestal = (x, z) => {
+    g.add(box(0.2, DH - 0.01, 0.24, clay(0x7f8a98), { pos: [x, (DH - 0.01) / 2 + 0.02, z] }))
+    for (let i = 0; i < 3; i++) g.add(box(0.18, 0.034, 0.008, drawer, { pos: [x, 0.04 + i * 0.042, z + 0.122] }))
+  }
+  pedestal(mainX + mainW / 2 - 0.12, bz + 0.16)
+  pedestal(lx + 0.155, bz + 0.72)
+  // leg at the free corner of the return
+  g.add(box(0.02, DH - 0.01, 0.02, post, { pos: [lx + 0.27, DH / 2, bz + 0.55] }))
+  // monitor, keyboard, phone, mug, lamp
+  const mx = 0.02
+  g.add(box(0.03, 0.05, 0.03, dark, { pos: [mx, DH + 0.03, bz + 0.09] }))
+  g.add(box(0.1, 0.008, 0.06, dark, { pos: [mx, DH + 0.011, bz + 0.09] }))
+  g.add(box(0.28, 0.17, 0.014, dark, { pos: [mx, DH + 0.14, bz + 0.09] }))
+  g.add(mesh(new PlaneGeometry(0.262, 0.152), screenMat(codeScreen()), { pos: [mx, DH + 0.14, bz + 0.098], shadow: false }))
+  g.add(box(0.16, 0.008, 0.05, clay(0x50565e), { pos: [mx, DH + 0.011, bz + 0.23] }))
+  g.add(box(0.03, 0.008, 0.04, clay(0x50565e), { pos: [mx + 0.13, DH + 0.011, bz + 0.23] }))
+  g.add(box(0.08, 0.03, 0.06, dark, { pos: [mx + 0.34, DH + 0.02, bz + 0.12], rot: [0, -0.3, 0] }))
+  g.add(cyl(0.018, 0.016, 0.04, paint(ACCENT), { pos: [mx + 0.24, DH + 0.027, bz + 0.22] }, 14))
+  g.add(cyl(0.025, 0.03, 0.01, dark, { pos: [mx - 0.3, DH + 0.012, bz + 0.07] }, 12))
+  g.add(box(0.008, 0.11, 0.008, dark, { pos: [mx - 0.3, DH + 0.065, bz + 0.07], rot: [0, 0, 0.2] }))
+  g.add(cyl(0.012, 0.035, 0.04, paint(0xf2f4f7), { pos: [mx - 0.28, DH + 0.13, bz + 0.09], rot: [0.5, 0, -0.6] }, 14))
+  // binders along the return, spines out
+  const spine = [clay(0x3a4048), clay(0x6b7a99), clay(0x3a4048), clay(0x9aa4b0), clay(0x3a4048), clay(0x6b7a99)]
+  spine.forEach((m, i) => g.add(box(0.11, 0.11, 0.022, m, { pos: [lx + 0.08, DH + 0.062, bz + 0.38 + i * 0.026] })))
+  g.add(box(0.12, 0.02, 0.09, clay(0x9a8a70), { pos: [lx + 0.12, DH + 0.017, bz + 0.6], rot: [0, 0.25, 0] }))
+  // a plant in the free corner
+  g.add(cyl(0.05, 0.04, 0.09, clay(0x8c949e), { pos: [FW / 2 - 0.1, 0.065, bz + 0.12] }, 14))
+  const leaf = paint(0x8fae97)
+  for (const [x, y, z, r] of [[0, 0.16, 0, 0.06], [0.03, 0.21, 0.02, 0.045], [-0.03, 0.2, -0.02, 0.05]]) g.add(sphere(r, leaf, { pos: [FW / 2 - 0.1 + x, y, bz + 0.12 + z] }, 10))
+  // a bin and a filing tray on the floor
+  g.add(cyl(0.035, 0.03, 0.07, clay(0x5d656e), { pos: [lx + 0.36, 0.055, bz + 0.3] }, 12))
+  // swivel chair: Henry turns in it, so it moves as one
+  const chair = new Group()
+  chair.userData.live = true
+  chair.position.set(mx, 0.02, bz + 0.42)
+  const seat = paint(ACCENT)
+  chair.add(box(0.13, 0.018, 0.12, seat, { pos: [0, 0.075, 0] }))
+  chair.add(box(0.12, 0.12, 0.016, seat, { pos: [0, 0.16, 0.065], rot: [-0.12, 0, 0] }))
+  chair.add(cyl(0.01, 0.01, 0.07, dark, { pos: [0, 0.035, 0] }, 8))
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2
+    chair.add(box(0.07, 0.008, 0.012, dark, { pos: [Math.cos(a) * 0.035, 0.006, Math.sin(a) * 0.035], rot: [0, -a, 0] }))
+  }
+  g.add(chair)
+  const S = 2.1
   g.scale.setScalar(S)
   return {
     group: g,
-    size: [1.6, 1.4],
+    size: [FW * S + 0.12, FD * S + 0.12],
     scale: S,
-    workers: [{ role: 'type', pos: [0, 0.015, 0.18], rot: Math.PI }],
+    workers: [{ role: 'type', pos: [0, 0.015, -0.005], rot: Math.PI, parent: chair }],
+    live(t) {
+      // mostly at the keyboard; now and then he turns round to the room
+      const c = (t % 16) / 16
+      const turn = c > 0.7 && c < 0.92 ? Math.sin(((c - 0.7) / 0.22) * Math.PI) : 0
+      chair.rotation.y = Math.sin(t * 0.6) * 0.06 - turn * 0.9
+    },
   }
 }
 
@@ -235,7 +338,6 @@ function thesis() {
     workers: [
       { role: 'climb', pos: [-0.75, 0.2, 0.4], rot: Math.PI, climb: { from: 0.05, to: 0.65 } },
       { role: 'point', pos: [0.55, 0, 0.55], rot: Math.PI * 1.05 },
-      { role: 'carry', pos: [0, 0, 0.75], path: [[-1.1, 0.8], [1.2, 0.8]] },
       { role: 'hammer', pos: [0.95, 0, 0.25], rot: Math.PI },
     ],
   }
@@ -285,12 +387,12 @@ function appScreen() {
 
 function bug() {
   const g = new Group()
-  const shell = paint(0x2f6b3a)
+  const shell = clay(0x4b525a)
   const b = sphere(0.09, shell, { pos: [0, 0.07, 0] }, 12)
   b.scale.set(1, 0.6, 1.3)
   g.add(b)
-  g.add(sphere(0.045, paint(0x1d2a20), { pos: [0, 0.07, 0.12] }, 10))
-  for (const s of [-1, 1]) for (const z of [-0.06, 0, 0.06]) g.add(box(0.12, 0.012, 0.012, paint(0x1d2a20), { pos: [s * 0.08, 0.03, z], rot: [0, 0, s * 0.5] }))
+  g.add(sphere(0.045, clay(0x2a2e33), { pos: [0, 0.07, 0.12] }, 10))
+  for (const s of [-1, 1]) for (const z of [-0.06, 0, 0.06]) g.add(box(0.12, 0.012, 0.012, clay(0x2a2e33), { pos: [s * 0.08, 0.03, z], rot: [0, 0, s * 0.5] }))
   return g
 }
 
@@ -315,7 +417,7 @@ function fortus() {
   lift.position.set(0.82, 0, 0.18)
   g.add(lift)
   const b = bug()
-  b.position.set(-0.55, 0, 0.6)
+  b.position.set(0.5, 0, 0.62)
   b.rotation.y = 0.8
   g.add(b)
   return {
@@ -323,8 +425,6 @@ function fortus() {
     size: [2.2, 1.4],
     workers: [
       { role: 'hammer', pos: [0.78, 0.74, 0.1], rot: -Math.PI / 2 },
-      { role: 'hammer', pos: [-0.35, 0, 0.75], rot: Math.PI * 0.75, speed: 1.4 },
-      { role: 'carry', pos: [0, 0, 0.8], path: [[-0.9, 0.95], [0.9, 0.95]] },
     ],
   }
 }
@@ -389,6 +489,7 @@ function blockchain() {
     const k = crate(f ? 0x1f4fd1 : 0xc9b48f, 0.2)
     if (f) k.material = paint(0x5b7fe0)
     k.position.set(-1.1 + i * 0.36, 0.12, 0)
+    k.userData.keep = true // each one moves on its own
     crates.add(k)
   })
   belt.add(crates)
@@ -400,7 +501,6 @@ function blockchain() {
     size: [2.8, 1.8],
     workers: [
       { role: 'point', pos: [1.35, 0, 0.35], rot: -Math.PI / 2 },
-      { role: 'carry', pos: [0, 0, 1.2], path: [[-1.2, 1.2], [1.3, 1.2]] },
       { role: 'idle', pos: [-1.35, 0, 0.5], rot: Math.PI / 2 },
     ],
     live(t) {
@@ -488,6 +588,7 @@ function printer() {
   gantry.userData.live = true
   gantry.add(box(W - 0.1, 0.06, 0.08, light, { pos: [0, 0, 0] }))
   const head = new Group()
+  head.userData.live = true
   head.add(box(0.18, 0.18, 0.16, paint(ACCENT), { pos: [0, -0.04, 0] }))
   head.add(cyl(0.01, 0.025, 0.08, m, { pos: [0, -0.17, 0] }, 8))
   gantry.add(head)
@@ -513,7 +614,7 @@ function printer() {
     size: [2.2, 1.9],
     workers: [
       { role: 'point', pos: [-0.35, 0, D / 2 + 0.3], rot: Math.PI },
-      { role: 'carry', pos: [0, 0, 1.2], path: [[-0.9, 1.15], [0.95, 1.15]] },
+      { role: 'carry', pos: [0, 0, -1.15], path: [[-0.9, -1.15], [0.95, -1.15]] },
       { role: 'idle', pos: [0.95, 0, 0.55], rot: -Math.PI / 2 },
     ],
     live(t) {
@@ -642,15 +743,14 @@ export const builders = {
 
 // Where each object stands in the world (x, z). The camera looks from +x +z.
 export const layout = {
-  henry: [0, 0.2],
-  work: [2.3, 0.4],
-  thesis: [-3.6, -3.4],
-  fortus: [0.1, -3.6],
-  blockchain: [3.8, -3.3],
-  homelab: [-4.9, 0.4],
-  printer: [5.0, 0.6],
-  digicam: [-3.3, 4.0],
-  lifting: [0.3, 4.2],
-  console: [3.9, 4.1],
+  henry: [0, 0.12],
+  thesis: [-3.6, -4.4],
+  fortus: [-0.5, -4.5],
+  blockchain: [4.3, -4.2],
+  work: [5.7, -1.0],
+  printer: [5.45, 1.9],
+  homelab: [-5.75, 0.3],
+  digicam: [-3.3, 4.9],
+  lifting: [-0.3, 5.0],
+  console: [2.9, 4.9],
 }
-

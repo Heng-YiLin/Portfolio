@@ -23,21 +23,20 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three'
-import { ACCENT, CSS, INK, PAPER, clay, mergeByMaterial, mesh, rbox, textTexture } from './kit.js'
+import { ACCENT, CSS, INK, PAPER, clay, mergeStatic, mesh, rbox, textTexture } from './kit.js'
 import { builders, layout } from './items.js'
-import { createWorker } from './workers.js'
+import { createFactory } from './factory.js'
+import { createWorker, workerMeshes } from './workers.js'
 
-const PLATE = { w: 14, d: 12.4 }
+const PLATE = { w: 16, d: 14 }
 const YAW = Math.PI / 4
 const PITCH = (33 * Math.PI) / 180
 const DIR = new Vector3(Math.cos(PITCH) * Math.sin(YAW), Math.sin(PITCH), Math.cos(PITCH) * Math.cos(YAW))
 
-// a few workers crossing the plate between objects, on open lanes
+// a few workers crossing the floor on the open lanes between the loop and the stations
 const TRAFFIC = [
-  { role: 'carry', path: [[-2.6, -1.5], [2.4, -1.5]] },
-  { role: 'walk', path: [[-2.2, 2.0], [-2.2, -0.9]], speed: 0.9 },
-  { role: 'carry', path: [[1.7, 2.3], [-1.5, 2.3]], speed: 1.1 },
-  { role: 'walk', path: [[2.1, -1.0], [2.1, -2.2]] },
+  { role: 'walk', path: [[-7.1, -2.4], [-7.1, 2.6]], speed: 0.8 },
+  { role: 'carry', path: [[7.3, -3.2], [7.3, 0.4]], speed: 0.9 },
 ]
 
 function floorTexture() {
@@ -56,7 +55,7 @@ function floorTexture() {
   return tex
 }
 
-export function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, viewArea }) {
+export function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, onReady, viewArea }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
@@ -95,12 +94,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   scene.add(catcher)
 
   /* ---- objects ---- */
-  const inkFor = () => new LineBasicMaterial({ color: INK, transparent: true, opacity: 0.7 })
-  const lines = (m, material) => {
-    const l = new LineSegments(new EdgesGeometry(m.geometry, 35), material)
-    l.raycast = () => {}
-    m.add(l)
-  }
+  const inkFor = (opacity = 0.7) => new LineBasicMaterial({ color: INK, transparent: true, opacity })
   const workers = []
   const lives = []
   const entries = []
@@ -117,27 +111,69 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     root.add(built.group)
     const scale = built.scale ?? 1
     for (const cfg of built.workers ?? []) {
+      if (cfg.parent) {
+        // sits on a moving part of the object (a chair): inherits its scale
+        const wk = createWorker(cfg)
+        cfg.parent.add(wk.group)
+        workers.push(wk)
+        continue
+      }
       const wk = createWorker({ ...cfg, pos: [cfg.pos[0] * scale, cfg.pos[1] * scale + 0.1, cfg.pos[2] * scale] })
       if (scale !== 1) wk.group.scale.multiplyScalar(scale)
       root.add(wk.group)
       workers.push(wk)
     }
     if (built.live) lives.push(built.live)
-    mergeByMaterial(root)
     const ink = inkFor()
+    mergeStatic(root, ink)
     root.traverse((o) => {
-      if (o.isMesh && !o.isInstancedMesh && !o.userData.noEdges && o.material.polygonOffset) lines(o, ink)
       if (o.isMesh) o.userData.itemId = item.id
     })
     scene.add(root)
     const bounds = new Box3().setFromObject(root)
     entries.push({ id: item.id, root, ink, bounds, anchor: new Vector3(x, bounds.max.y + 0.25, z), hover: 0, rest: 0 })
   }
+  const floorParts = [] // things that grow out of the plate in the intro, besides the objects
   for (const t of TRAFFIC) {
     const wk = createWorker({ ...t, pos: [t.path[0][0], 0, t.path[0][1]] })
     scene.add(wk.group)
     workers.push(wk)
+    floorParts.push({ o: wk.group, pop: true })
   }
+
+  /* ---- the factory floor: the line, the stations' spurs, the dock ---- */
+  const decorInk = inkFor(0.5)
+  const factory = createFactory({ ink: decorInk })
+  // static parts are merged in rings out from the middle, so the intro can still
+  // grow them ring by ring at a handful of draw calls a ring
+  const rings = new Map()
+  for (const part of factory.parts) {
+    if (part.userData.live) {
+      scene.add(part)
+      const far = part.position.lengthSq() < 0.01 // batches live at the origin: show them last
+      floorParts.push({ o: part, pop: true, at: far ? 7 : undefined })
+      continue
+    }
+    const band = Math.min(6, Math.floor(Math.hypot(part.position.x, part.position.z) / 1.6))
+    if (!rings.has(band)) rings.set(band, new Group())
+    rings.get(band).add(part)
+  }
+  for (const [band, ring] of rings) {
+    mergeStatic(ring, decorInk)
+    scene.add(ring)
+    floorParts.push({ o: ring, pop: false, at: band * 1.6 + 0.8 })
+  }
+  for (const wk of factory.workers) {
+    workers.push(wk)
+    if (!wk.group.parent) {
+      scene.add(wk.group)
+      floorParts.push({ o: wk.group, pop: true })
+    }
+  }
+  lives.push(factory.live)
+  // every figure, drawn instanced
+  const figures = workerMeshes()
+  figures.meshes.forEach((m) => scene.add(m))
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
   const worldBox = new Box3()
   entries.forEach((e) => worldBox.union(e.bounds))
@@ -165,9 +201,36 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     camera.bottom = -view.half
     camera.left = -view.half * a
     camera.right = view.half * a
-    camera.position.copy(view.target).addScaledVector(DIR, 40)
-    camera.lookAt(view.target)
+    look.copy(view.target).add(driftOff)
+    camera.position.copy(look).addScaledVector(DIR, 40)
+    camera.lookAt(look)
     camera.updateProjectionMatrix()
+  }
+
+  // Idle drift: a few px of slow pan while nobody has touched anything, like a
+  // camera on a slow dolly. The first interaction bakes it into the view and
+  // ends it for good. Never with reduced motion.
+  const look = new Vector3()
+  const driftOff = new Vector3()
+  const drift = { on: !matchMedia('(prefers-reduced-motion: reduce)').matches, w: 0, t: 0 }
+  function stopDrift() {
+    if (!drift.on) return
+    drift.on = false
+    view.target.add(driftOff)
+    driftOff.set(0, 0, 0)
+    apply()
+  }
+  function stepDrift(dt) {
+    if (!drift.on) return
+    drift.t += dt
+    drift.w = Math.min(1, drift.w + dt * 0.25)
+    const px = (view.half * 2) / size.h // world units per px
+    const k = drift.w * drift.w * (3 - 2 * drift.w)
+    driftOff
+      .set(0, 0, 0)
+      .addScaledVector(right, Math.sin(drift.t * 0.21) * 7 * px * k)
+      .addScaledVector(up, Math.sin(drift.t * 0.13 + 0.6) * 3 * px * k)
+    apply()
   }
 
   // the view that fits a box inside a screen rectangle (CSS px)
@@ -243,6 +306,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   }
 
   canvas.addEventListener('pointerdown', (e) => {
+    endIntro()
+    stopDrift()
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, local(e))
     tween = null
@@ -298,6 +363,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     (e) => {
       if (focused) return
       e.preventDefault()
+      endIntro()
+      stopDrift()
       tween = null
       const [x, y] = local(e)
       zoomAt(x, y, Math.exp(e.deltaY * 0.0012))
@@ -346,6 +413,45 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   }
   new ResizeObserver(resize).observe(canvas)
 
+  /* ---- intro: the plate rises, then everything grows up out of it ---- */
+  // Like a model being built: objects extrude from the floor in a ripple out from
+  // Henry's office, then the workers pop in. About 1.5 s; any input skips it.
+  const builds = [...entries.map((e) => ({ o: e.root, pop: false })), ...floorParts]
+  const wp = new Vector3()
+  let introEnd = 0
+  for (const b of builds) {
+    b.o.getWorldPosition(wp)
+    b.delay = 0.22 + (b.at ?? Math.hypot(wp.x, wp.z)) * 0.07 + (b.pop ? 0.15 : 0)
+    b.dur = b.pop ? 0.35 : 0.45
+    b.base = b.o.scale.clone()
+    introEnd = Math.max(introEnd, b.delay + b.dur)
+  }
+  let introT = motion.matches ? introEnd : 0
+  const back = (x) => {
+    const c = 1.6
+    return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2
+  }
+  function stepIntro(dt) {
+    if (introT >= introEnd && builds.done) return
+    introT = Math.min(introEnd, introT + dt)
+    const pk = easeOut(Math.min(1, introT / 0.5))
+    plate.position.y = (1 - pk) * -0.7
+    catcher.position.y = 0.004 + plate.position.y
+    for (const b of builds) {
+      const k = Math.min(1, Math.max(0, (introT - b.delay) / b.dur))
+      const e = Math.max(0.0001, back(k))
+      if (b.pop) b.o.scale.copy(b.base).multiplyScalar(k ? e : 0.0001)
+      else b.o.scale.set(b.base.x, b.base.y * (k ? e : 0.0001), b.base.z)
+    }
+    if (introT >= introEnd) {
+      builds.done = true
+      onReady?.()
+    }
+  }
+  function endIntro() {
+    if (introT < introEnd) introT = introEnd
+  }
+
   /* ---- frame loop ---- */
   const timer = new Timer()
   const inkColor = new Color(INK)
@@ -368,14 +474,18 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       if (tween.t >= 1) tween = null
       apply()
     }
+    stepIntro(dt)
+    if (!tween && !focused) stepDrift(dt)
     for (const wk of workers) wk.update(still ? 0 : t)
-    for (const live of lives) live(still ? 0 : t)
+    for (const live of lives) live(still ? 0 : t, still)
     for (const e of entries) {
       const on = e.id === hovered || e.id === focused ? 1 : 0
       e.hover += (on - e.hover) * Math.min(1, dt * 12)
       e.ink.color.copy(inkColor).lerp(accentColor, e.hover)
       e.ink.opacity = 0.7 + e.hover * 0.3
     }
+    scene.updateMatrixWorld()
+    figures.sync()
     labels.forEach((l, i) => {
       proj.copy(entries[i].anchor).project(camera)
       l.x = (proj.x * 0.5 + 0.5) * size.w
@@ -398,16 +508,22 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   return {
     focus(id) {
       if (!byId[id]) return
+      endIntro()
+      stopDrift()
+      factory.setFocus(id)
       focused = id
       goTo(fit(byId[id].bounds, viewArea('focus'), 1.65))
     },
     overview() {
       focused = null
+      factory.setFocus(null)
       goTo(overview)
     },
     setHovered,
     get focused() {
       return focused
     },
+    // dev checks: draw calls, clock
+    stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, t, still: motion.matches, intro: introT }),
   }
 }

@@ -1,0 +1,832 @@
+// The factory floor: one logistics story that runs on its own, readable from the
+// overview.
+//   1. A box truck reverses up to the dock at the back, rolls its door up, and
+//      drives off again when it is empty. It comes back every CYCLE seconds.
+//   2. Two workers carry its boxes onto the head of the main line. A check-in arch
+//      scans each one (the one accent moment).
+//   3. The main line runs round Henry's office, clear of it, with turntables at
+//      the corners. Every station has a short spur off it, and a pusher at the
+//      branch kicks that station's box onto its spur.
+//   4. At the end of each spur a worker lifts the box off, opens it, loads the
+//      part into the station, flattens the box and drops it in a returns cage.
+//   5. A walker takes the mail from the truck to Henry's desk.
+// Everything is a function of one clock: a box's place is pathPoint(path, (t - t0)
+// * speed). No physics and no timers, so it never drifts out of step, and reduced
+// motion can freeze it on a good frame.
+//
+// createFactory({ ink }) returns { parts, workers, live(t, still), setFocus(id) }.
+import {
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  CircleGeometry,
+  CylinderGeometry,
+  DoubleSide,
+  DynamicDrawUsage,
+  EdgesGeometry,
+  Euler,
+  Group,
+  InstancedMesh,
+  LineSegments,
+  Matrix4,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  Quaternion,
+  RepeatWrapping,
+  Vector3,
+} from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { ACCENT, box, clay, cyl, mesh, paint, rbox, textTexture, textured } from './kit.js'
+import { layout } from './items.js'
+import { createWorker } from './workers.js'
+
+export const BELT = { w: 0.36, h: 0.24 } // tread width; tread top height
+const SPEED = 0.6 // belt speed, world units a second
+const TILE = 0.12 // tread slat pitch
+const R = 0.3 // corner radius on the main line
+
+/* the timetable, in seconds within one truck cycle */
+const CYCLE = 28
+const T_IN = 4 // reversing in
+const T_DOOR = 0.8
+const T_OPEN = T_IN + T_DOOR // unloading starts
+const GAP = 1.8 // between boxes put on the line
+const WALK = 1.1 // a carrier's trip from the truck to the line, each way
+const UNPACK = 5.6
+const HEAD = 0.1 // where on the line a box is set down
+
+const clamp01 = (x) => Math.min(1, Math.max(0, x))
+const smooth = (a, b, x) => {
+  const t = clamp01((x - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+const ease = (x) => {
+  x = clamp01(x)
+  return x * x * (3 - 2 * x)
+}
+const easeOut = (x) => 1 - (1 - clamp01(x)) ** 3
+const easeIn = (x) => clamp01(x) ** 3
+const lerp = (a, b, k) => a + (b - a) * k
+const mod = (a, n) => ((a % n) + n) % n
+const yawOf = (dx, dz) => Math.atan2(dx, dz) // facing (dx, dz); 0 faces +z
+const turnTo = (a, b, k) => a + (mod(b - a + Math.PI, Math.PI * 2) - Math.PI) * k
+
+/* ------------------------------------------------------------ paths */
+
+// A polyline in the floor plane with its right-angle corners rounded to radius r.
+// at(s) gives the point and heading at distance s; total is its length.
+function polyPath(pts, r = 0) {
+  const segs = []
+  const dir = (a, b) => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1])
+    return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
+  }
+  let start = pts[0]
+  for (let i = 1; i < pts.length; i++) {
+    const v = pts[i]
+    const d1 = dir(pts[i - 1], v)
+    if (i < pts.length - 1 && r > 0) {
+      const d2 = dir(v, pts[i + 1])
+      const A = [v[0] - d1[0] * r, v[1] - d1[1] * r]
+      const B = [v[0] + d2[0] * r, v[1] + d2[1] * r]
+      const C = [A[0] + d2[0] * r, A[1] + d2[1] * r]
+      segs.push({ kind: 'line', a: start, b: A })
+      segs.push({ kind: 'arc', A, B, C })
+      start = B
+    } else segs.push({ kind: 'line', a: start, b: v })
+  }
+  let s = 0
+  for (const g of segs) {
+    g.len = g.kind === 'line' ? Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) : (Math.PI / 2) * r
+    g.s0 = s
+    s += g.len
+  }
+  const total = s
+  function at(s, out = { x: 0, z: 0, dx: 1, dz: 0 }) {
+    s = Math.min(total, Math.max(0, s))
+    const g = segs.find((q) => s <= q.s0 + q.len) ?? segs[segs.length - 1]
+    const u = s - g.s0
+    if (g.kind === 'line') {
+      const k = g.len ? u / g.len : 0
+      out.dx = (g.b[0] - g.a[0]) / (g.len || 1)
+      out.dz = (g.b[1] - g.a[1]) / (g.len || 1)
+      out.x = lerp(g.a[0], g.b[0], k)
+      out.z = lerp(g.a[1], g.b[1], k)
+    } else {
+      const phi = u / r
+      const ax = g.A[0] - g.C[0]
+      const az = g.A[1] - g.C[1]
+      const bx = g.B[0] - g.C[0]
+      const bz = g.B[1] - g.C[1]
+      out.x = g.C[0] + ax * Math.cos(phi) + bx * Math.sin(phi)
+      out.z = g.C[1] + az * Math.cos(phi) + bz * Math.sin(phi)
+      out.dx = (-ax * Math.sin(phi) + bx * Math.cos(phi)) / r
+      out.dz = (-az * Math.sin(phi) + bz * Math.cos(phi)) / r
+    }
+    return out
+  }
+  // distance along the path of the point on a straight nearest (x, z)
+  function sAt(x, z) {
+    let best = 0
+    let bestD = Infinity
+    for (const g of segs) {
+      if (g.kind !== 'line' || !g.len) continue
+      const k = clamp01(((x - g.a[0]) * (g.b[0] - g.a[0]) + (z - g.a[1]) * (g.b[1] - g.a[1])) / g.len ** 2)
+      const d = Math.hypot(lerp(g.a[0], g.b[0], k) - x, lerp(g.a[1], g.b[1], k) - z)
+      if (d < bestD) {
+        bestD = d
+        best = g.s0 + k * g.len
+      }
+    }
+    return best
+  }
+  return { segs, total, at, sAt }
+}
+
+/* ------------------------------------------------------------ belts */
+
+function treadTexture() {
+  const tex = textTexture(32, 32, (ctx, w, h) => {
+    ctx.fillStyle = '#3d444c'
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#262b31'
+    ctx.fillRect(0, 0, 6, h) // the gap between two slats
+    ctx.fillStyle = 'rgba(255,255,255,0.07)'
+    ctx.fillRect(7, 0, 2, h)
+  })
+  tex.wrapS = tex.wrapT = RepeatWrapping
+  return tex
+}
+
+function hubTexture() {
+  return textTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#5a626b'
+    ctx.fillRect(0, 0, w, h)
+    ctx.strokeStyle = '#3d444c'
+    ctx.lineWidth = 2
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2
+      ctx.beginPath()
+      ctx.moveTo(w / 2 + Math.cos(a) * 14, h / 2 + Math.sin(a) * 14)
+      ctx.lineTo(w / 2 + Math.cos(a) * 64, h / 2 + Math.sin(a) * 64)
+      ctx.stroke()
+    }
+    ctx.fillStyle = '#8c949e'
+    ctx.beginPath()
+    ctx.arc(w / 2, h / 2, 14, 0, Math.PI * 2)
+    ctx.fill()
+  })
+}
+
+const rail = clay(0x9aa2ab)
+const under = clay(0x5d656e)
+const leg = clay(0x6f7780)
+const trim = clay(0x2f343b) // the dark strip along every rail
+const frameMat = clay(0x7a828c)
+const bodyMat = clay(0xa9b0b8)
+const darkMat = clay(0x3b4148)
+
+// every belt shares one tread texture; the frame loop scrolls it
+const tread = treadTexture()
+const treadMat = textured(tread)
+const hubTex = hubTexture()
+const hubMat = textured(hubTex)
+
+// One straight belt along local +x, centred on the origin, standing on the floor.
+function belt(len, { endA = true, endB = true } = {}) {
+  const g = new Group()
+  const { w, h } = BELT
+  const pg = new PlaneGeometry(len, w)
+  const uv = pg.attributes.uv
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (len / TILE)) // one slat per TILE at any length
+  const top = mesh(pg, treadMat, { pos: [0, h, 0], rot: [-Math.PI / 2, 0, 0], shadow: false })
+  top.userData.noEdges = true
+  g.add(top)
+  g.add(box(len, 0.06, w, under, { pos: [0, h - 0.045, 0] }))
+  for (const s of [-1, 1]) {
+    g.add(box(len, 0.09, 0.035, rail, { pos: [0, h - 0.02, s * (w / 2 + 0.0175)] }))
+    g.add(box(len, 0.012, 0.037, trim, { pos: [0, h + 0.031, s * (w / 2 + 0.0175)] }))
+  }
+  if (endA) g.add(cyl(0.055, 0.055, w + 0.02, under, { pos: [-len / 2, h - 0.04, 0], rot: [Math.PI / 2, 0, 0] }, 14))
+  if (endB) g.add(cyl(0.055, 0.055, w + 0.02, under, { pos: [len / 2, h - 0.04, 0], rot: [Math.PI / 2, 0, 0] }, 14))
+  const n = Math.max(2, Math.round(len / 0.8) + 1)
+  for (let i = 0; i < n; i++) {
+    const x = -len / 2 + 0.08 + ((len - 0.16) * i) / (n - 1)
+    for (const s of [-1, 1]) g.add(box(0.035, h - 0.07, 0.035, leg, { pos: [x, (h - 0.07) / 2, s * (w / 2 + 0.01)] }))
+    g.add(box(0.035, 0.03, w, leg, { pos: [x, 0.07, 0] }))
+  }
+  return g
+}
+
+// a group built along +x, placed at (x, z) running along (dx, dz)
+const along = (o, x, z, dx, dz) => {
+  o.position.set(x, 0, z)
+  o.rotation.y = Math.atan2(-dz, dx)
+  return o
+}
+
+function beltBetween(a, b, opts) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+  return along(belt(len, opts), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (b[0] - a[0]) / len, (b[1] - a[1]) / len)
+}
+
+function turntable(r) {
+  const g = new Group()
+  const Rr = r + BELT.w / 2 + 0.02
+  g.add(cyl(Rr + 0.03, Rr + 0.03, BELT.h - 0.06, leg, { pos: [0, (BELT.h - 0.06) / 2, 0] }, 40))
+  const disc = new Group()
+  disc.userData.live = true
+  disc.position.y = BELT.h - 0.06
+  const top = mesh(new CircleGeometry(Rr, 40), hubMat, { pos: [0, 0.061, 0], rot: [-Math.PI / 2, 0, 0], shadow: false })
+  top.userData.noEdges = true
+  disc.add(top)
+  disc.add(cyl(Rr, Rr, 0.06, under, { pos: [0, 0.03, 0] }, 40))
+  g.add(disc)
+  return { group: g, disc }
+}
+
+/* ------------------------------------------------------------ batches */
+
+const coloured = (geo, mat) => {
+  const g = geo.index ? geo.toNonIndexed() : geo
+  const n = g.attributes.position.count
+  const col = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) col.set([mat.color.r, mat.color.g, mat.color.b], i * 3)
+  g.setAttribute('color', new BufferAttribute(col, 3))
+  if (g.attributes.uv) g.deleteAttribute('uv')
+  return g
+}
+const vcMat = paint(0xffffff, { vertexColors: true })
+
+// Many copies of one small mesh, moved every frame: an InstancedMesh for the faces
+// and one shared line buffer for their ink edges, so any number of boxes costs two
+// draw calls (plus their shadows). Between begin() and end(), put() places copy i
+// with a world matrix; copies not placed are hidden.
+function batch(geo, mat, n, ink) {
+  const im = new InstancedMesh(geo, mat, n)
+  im.castShadow = true
+  im.receiveShadow = true
+  im.frustumCulled = false
+  im.userData.noEdges = true
+  im.raycast = () => {}
+  const g = new Group()
+  g.userData.live = true
+  g.add(im)
+  const tpl = new EdgesGeometry(geo, 35).attributes.position.array
+  const buf = new Float32Array(tpl.length * n)
+  const lg = new BufferGeometry()
+  lg.setAttribute('position', new BufferAttribute(buf, 3).setUsage(DynamicDrawUsage))
+  const lines = new LineSegments(lg, ink)
+  lines.frustumCulled = false
+  lines.raycast = () => {}
+  g.add(lines)
+  const zero = new Matrix4().makeScale(0, 0, 0)
+  const used = new Uint8Array(n)
+  return {
+    group: g,
+    put(i, m) {
+      used[i] = 1
+      im.setMatrixAt(i, m)
+      const o = i * tpl.length
+      const e = m.elements
+      for (let k = 0; k < tpl.length; k += 3) {
+        const x = tpl[k]
+        const y = tpl[k + 1]
+        const z = tpl[k + 2]
+        buf[o + k] = e[0] * x + e[4] * y + e[8] * z + e[12]
+        buf[o + k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]
+        buf[o + k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]
+      }
+    },
+    begin() {
+      used.fill(0)
+    },
+    end() {
+      for (let i = 0; i < n; i++) {
+        if (used[i]) continue
+        im.setMatrixAt(i, zero)
+        buf.fill(0, i * tpl.length, (i + 1) * tpl.length)
+      }
+      im.instanceMatrix.needsUpdate = true
+      lg.attributes.position.needsUpdate = true
+    },
+  }
+}
+
+const M = new Matrix4()
+const Q = new Quaternion()
+const E = new Euler()
+const P = new Vector3()
+const S = new Vector3(1, 1, 1)
+const place = (x, y, z, yaw = 0, sx = 1, sy = 1, sz = 1, pitch = 0) =>
+  M.compose(P.set(x, y, z), Q.setFromEuler(E.set(pitch, yaw, 0, 'YXZ')), S.set(sx, sy, sz))
+
+/* ------------------------------------------------------------ the goods */
+
+const BOX = { w: 0.26, h: 0.2, d: 0.24 }
+const parcelMat = paint(0xc9b48f) // crates are one of the few real colours (CLAUDE.md)
+const parcelGeo = (tapeColour) =>
+  mergeGeometries([
+    coloured(new BoxGeometry(BOX.w, BOX.h, BOX.d).translate(0, BOX.h / 2, 0), parcelMat),
+    coloured(new BoxGeometry(0.06, 0.006, BOX.d + 0.004).translate(0, BOX.h + 0.002, 0), tapeColour),
+  ])
+const flapGeo = new BoxGeometry(BOX.w, 0.008, BOX.d / 2).translate(0, 0, BOX.d / 4) // hinged on its z = 0 edge
+const flatGeo = new BoxGeometry(BOX.w * 1.4, 0.02, BOX.d * 1.1).translate(0, 0.01, 0)
+
+// what each station is sent; sizes are the part's x, y, z
+const PARTS = {
+  blade: { kind: 'block', s: [0.3, 0.05, 0.2] }, // a server blade
+  spool: { kind: 'round', s: [0.12, 0.07, 0.12] }, // filament
+  card: { kind: 'block', s: [0.2, 0.14, 0.012] }, // a card to pin up
+  plate: { kind: 'round', s: [0.17, 0.035, 0.17] }, // a weight plate
+  battery: { kind: 'block', s: [0.12, 0.07, 0.06] },
+  cartridge: { kind: 'block', s: [0.16, 0.1, 0.03] },
+  panel: { kind: 'block', s: [0.22, 0.3, 0.02] }, // a screen panel
+  coin: { kind: 'round', s: [0.1, 0.03, 0.1] }, // a coin segment
+}
+
+/* ------------------------------------------------------------ machines */
+
+// a check-in arch the boxes pass through; its light curtain flares as one does
+function scanner() {
+  const g = new Group()
+  const zs = BELT.w / 2 + 0.1
+  for (const s of [-1, 1]) g.add(box(0.08, 0.78, 0.08, frameMat, { pos: [0, 0.39, s * zs] }))
+  g.add(box(0.12, 0.1, zs * 2 + 0.1, bodyMat, { pos: [0, 0.82, 0] }))
+  const lamp = box(0.06, 0.03, zs * 2 - 0.08, paint(ACCENT), { pos: [0, 0.76, 0] })
+  lamp.userData.noEdges = true
+  g.add(lamp)
+  const beamMat = new MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0, side: DoubleSide, depthWrite: false })
+  const beam = mesh(new PlaneGeometry(zs * 2 - 0.08, 0.5), beamMat, { pos: [0, 0.5, 0], rot: [0, Math.PI / 2, 0], shadow: false })
+  beam.userData.noEdges = true
+  beam.userData.keep = true
+  g.add(beam)
+  return { group: g, set: (k) => (beamMat.opacity = k * 0.45) }
+}
+
+// the pusher at a branch: a housing beside the main line, opposite the spur
+function pusherHousing() {
+  const g = new Group()
+  g.add(rbox(0.3, 0.16, 0.14, 0.02, bodyMat, { pos: [0, BELT.h + 0.04, -0.02] }))
+  g.add(box(0.05, BELT.h - 0.04, 0.05, leg, { pos: [0, (BELT.h - 0.04) / 2, -0.02] }))
+  g.add(box(0.18, 0.02, 0.012, trim, { pos: [0, BELT.h + 0.06, -0.095] }))
+  return g
+}
+// its paddle: a plate on a rod, built facing +z (the push direction)
+const paddleGeo = mergeGeometries([
+  coloured(new BoxGeometry(0.26, 0.12, 0.03), darkMat),
+  coloured(new BoxGeometry(0.03, 0.03, 0.3).translate(0, 0, -0.16), frameMat),
+])
+
+function bumper() {
+  const g = new Group()
+  g.add(box(0.06, 0.12, BELT.w + 0.08, darkMat, { pos: [0, BELT.h + 0.04, 0] }))
+  return g
+}
+
+// a returns cage for flattened boxes
+function returnsCage() {
+  const g = new Group()
+  g.add(box(0.46, 0.03, 0.36, frameMat, { pos: [0, 0.015, 0] }))
+  for (const [x, z] of [[-0.21, -0.16], [0.21, -0.16], [-0.21, 0.16], [0.21, 0.16]]) g.add(box(0.025, 0.3, 0.025, leg, { pos: [x, 0.15, z] }))
+  g.add(box(0.46, 0.02, 0.02, leg, { pos: [0, 0.29, -0.16] }))
+  return g
+}
+
+/* ------------------------------------------------------------ the truck */
+
+const TRUCK = { len: 1.75, w: 0.86, bed: 1.2 }
+function truck() {
+  const g = new Group() // built along +x with the cab at +x and the rear door at -x
+  g.userData.live = true
+  const { len, w, bed } = TRUCK
+  const shell = clay(0xc2c8cf)
+  const rear = -len / 2
+  g.add(box(len - 0.1, 0.08, w - 0.16, darkMat, { pos: [0, 0.2, 0] }))
+  for (const x of [rear + 0.28, rear + 0.6, len / 2 - 0.25]) for (const s of [-1, 1]) g.add(cyl(0.13, 0.13, 0.1, paint(0x262b31), { pos: [x, 0.13, s * (w / 2 - 0.08)], rot: [Math.PI / 2, 0, 0] }, 18))
+  // the box body, open at the rear, with a floor
+  const H = 0.82
+  const y0 = 0.26
+  g.add(box(bed, 0.04, w, frameMat, { pos: [rear + bed / 2, y0 + 0.02, 0] }))
+  for (const s of [-1, 1]) g.add(box(bed, H, 0.04, shell, { pos: [rear + bed / 2, y0 + H / 2, s * (w / 2 - 0.02)] }))
+  g.add(box(bed, 0.04, w, shell, { pos: [rear + bed / 2, y0 + H, 0] }))
+  g.add(box(0.04, H, w, shell, { pos: [rear + bed - 0.02, y0 + H / 2, 0] }))
+  for (const s of [-1, 1]) g.add(box(0.04, H + 0.04, 0.05, frameMat, { pos: [rear + 0.02, y0 + H / 2, s * (w / 2 - 0.025)] }))
+  g.add(box(bed - 0.2, 0.05, 0.012, trim, { pos: [rear + bed / 2, y0 + 0.25, w / 2 + 0.006] }))
+  g.add(box(bed - 0.2, 0.05, 0.012, trim, { pos: [rear + bed / 2, y0 + 0.25, -w / 2 - 0.006] }))
+  // the cab
+  const cl = len - bed - 0.04
+  const cx = rear + bed + 0.04 + cl / 2
+  const cabMat = clay(0xa9b0b8)
+  g.add(rbox(cl, 0.5, w - 0.04, 0.05, cabMat, { pos: [cx, y0 + 0.25, 0] }))
+  g.add(rbox(cl * 0.8, 0.24, w - 0.08, 0.04, cabMat, { pos: [cx - cl * 0.08, y0 + 0.6, 0] }))
+  g.add(box(0.012, 0.16, w - 0.16, paint(0x3d4a5c), { pos: [cx + cl * 0.32 + 0.01, y0 + 0.6, 0], rot: [0, 0, -0.3] }))
+  g.add(box(0.03, 0.06, w - 0.12, darkMat, { pos: [len / 2 + 0.005, y0 + 0.08, 0] }))
+  // the roll-up door: a live panel that slides up into the roof
+  const door = new Group()
+  door.userData.live = true
+  door.add(box(0.03, H - 0.04, w - 0.1, clay(0xb3bac2)))
+  for (let i = 1; i < 5; i++) door.add(box(0.034, 0.008, w - 0.12, frameMat, { pos: [0, -H / 2 + (i * H) / 5, 0] }))
+  door.position.set(rear + 0.02, y0 + H / 2, 0)
+  g.add(door)
+  return { group: g, door, H, y0 }
+}
+
+/* ------------------------------------------------------------ the plan */
+
+// The main line's centre line, from the dock round the office and back.
+const MAIN = [
+  [2.0, -3.2],
+  [2.0, -2.6],
+  [3.9, -2.6],
+  [3.9, 2.9],
+  [-3.9, 2.9],
+  [-3.9, -2.6],
+  [-0.15, -2.6],
+]
+const DOCK = { x: 2.0, z: -4.12 } // where the truck's rear edge stops
+const ROAD_END = -15
+
+// Per station, as offsets from the item's layout position (so moving an item moves
+// its station): where the spur leaves the main line and where it ends, where the
+// worker stands, where the box is set down and opened, where the part goes (with
+// its height), which part, and where the returns cage stands.
+const STATIONS = [
+  { id: 'blockchain', branch: [-1.0, 1.6], end: [-1.0, 0.95], worker: [-0.6, 0.85], drop: [-0.6, 1.25], load: [-0.25, 0.45, 0.75], part: 'coin', cage: [-1.4, 0.95] },
+  { id: 'work', branch: [-1.8, 0], end: [-1.15, 0], worker: [-1.0, 0.5], drop: [-0.6, 0.6], load: [-0.25, 0.7, 0.04], part: 'card', cage: [-1.3, -0.55] },
+  { id: 'printer', branch: [-1.55, 0], end: [-1.15, 0], worker: [-0.95, 0.6], drop: [-0.95, 1.05], load: [-0.62, 0.9, 0.25], part: 'spool', cage: [-1.0, -0.75] },
+  { id: 'console', branch: [-0.3, -2.0], end: [-0.3, -1.2], worker: [0.15, -1.1], drop: [0.55, -1.35], load: [0.0, 0.5, -0.4], part: 'cartridge', cage: [-0.85, -1.35] },
+  { id: 'lifting', branch: [0.0, -2.1], end: [0.0, -0.7], worker: [0.45, -0.7], drop: [0.85, -0.7], load: [1.12, 0.48, 0.0], part: 'plate', cage: [-0.55, -0.85] },
+  { id: 'digicam', branch: [0.3, -2.0], end: [0.3, -0.8], worker: [0.75, -0.75], drop: [1.05, -0.45], load: [0.55, 1.18, -0.05], part: 'battery', cage: [-0.3, -0.95] },
+  { id: 'homelab', branch: [1.85, 0], end: [0.95, 0], worker: [1.1, -0.5], drop: [1.1, -0.95], load: [0.0, 0.62, 0.42], part: 'blade', cage: [1.3, 0.75] },
+  { id: 'thesis', branch: [1.0, 1.8], end: [1.0, 0.75], worker: [1.45, 0.65], drop: [1.75, 0.95], load: [0.6, 1.05, 0.06], part: 'card', cage: [0.45, 0.95] },
+  { id: 'fortus', branch: [-0.4, 1.9], end: [-0.4, 0.75], worker: [0.15, 0.6], drop: [0.5, 0.95], load: [0.0, 1.05, 0.1], part: 'panel', cage: [-0.95, 0.55] },
+]
+
+// The mail walker's route, from the truck to Henry's desk.
+const MAIL_ROUTE = [[1.45, -3.85], [1.2, -3.3], [1.2, -1.9], [1.95, -1.5], [1.95, 0.55], [0.85, 0.4]]
+const MAIL_SPEED = 0.62
+const MAIL_DESK = [0.55, 0.44, -0.5]
+
+/* ------------------------------------------------------------ build */
+
+export function createFactory({ ink }) {
+  const parts = []
+  const workers = []
+  const add = (o, x = 0, z = 0) => {
+    o.position.x += x
+    o.position.z += z
+    parts.push(o)
+    return o
+  }
+
+  /* the main line: straights, a turntable at each corner, a bumper at the end */
+  const main = polyPath(MAIN, R)
+  const hubs = []
+  main.segs.forEach((sg, i) => {
+    if (sg.kind === 'line') {
+      if (sg.len > 0.01) add(beltBetween(sg.a, sg.b, { endA: i === 0, endB: i === main.segs.length - 1 }))
+      return
+    }
+    const t = turntable(R)
+    add(t.group, sg.C[0], sg.C[1])
+    const a0 = Math.atan2(sg.A[1] - sg.C[1], sg.A[0] - sg.C[0])
+    const a1 = Math.atan2(sg.B[1] - sg.C[1], sg.B[0] - sg.C[0])
+    const turn = mod(a1 - a0 + Math.PI, Math.PI * 2) - Math.PI // about +-pi/2
+    hubs.push({ disc: t.disc, sign: -Math.sign(turn) })
+  })
+  const last = MAIN[MAIN.length - 1]
+  add(along(bumper(), last[0] + 0.03, last[1], 1, 0))
+
+  // the check-in arch, just past the first corner
+  const scanAt = [2.8, -2.6]
+  const sScan = main.sAt(...scanAt)
+  const scan = scanner()
+  add(along(scan.group, scanAt[0], scanAt[1], 1, 0))
+
+  /* the stations: a spur belt, a pusher, a cage and a worker each */
+  const stations = STATIONS.map((st, i) => {
+    const [ix, iz] = layout[st.id]
+    const w = (p) => [ix + p[0], iz + p[1]]
+    const sB = main.sAt(...w(st.branch))
+    const onMain = main.at(sB)
+    const b0 = [onMain.x, onMain.z]
+    const e = w(st.end)
+    const len = Math.hypot(e[0] - b0[0], e[1] - b0[1])
+    const d = [(e[0] - b0[0]) / len, (e[1] - b0[1]) / len]
+    const s0 = [b0[0] + d[0] * (BELT.w / 2 + 0.01), b0[1] + d[1] * (BELT.w / 2 + 0.01)]
+    add(beltBetween(s0, e, { endA: false }))
+    add(along(bumper(), e[0] + d[0] * (BOX.d / 2 + 0.03), e[1] + d[1] * (BOX.d / 2 + 0.03), d[0], d[1]))
+    // the pusher housing stands across the main line from the spur
+    const hx = b0[0] - d[0] * (BELT.w / 2 + 0.12)
+    const hz = b0[1] - d[1] * (BELT.w / 2 + 0.12)
+    add(along(pusherHousing(), hx, hz, -d[1], d[0]))
+    const cage = w(st.cage)
+    add(returnsCage(), cage[0], cage[1])
+    const wp = w(st.worker)
+    const wk = createWorker({ role: 'station', pos: [wp[0], 0, wp[1]] })
+    wk.group.rotation.y = yawOf(e[0] - wp[0], e[1] - wp[1])
+    workers.push(wk)
+    return {
+      ...st,
+      i,
+      sB,
+      b0,
+      // the box stops with its far edge on the bumper
+      e: [e[0] - d[0] * 0.0, e[1] - d[1] * 0.0],
+      d,
+      len,
+      route: sB - HEAD + len,
+      wk,
+      wp,
+      drop: w(st.drop),
+      load: [ix + st.load[0], st.load[1], iz + st.load[2]],
+      cage,
+      hx,
+      hz,
+    }
+  })
+  const N = stations.length
+  // deliveries go out in route order, nearest station first
+  const order = [...stations].sort((a, b) => a.sB - b.sB)
+  order.forEach((st, k) => (st.k = k))
+
+  /* the road and the dock */
+  const road = new Group()
+  const roadLen = -ROAD_END - 7
+  road.add(box(1.25, 0.06, roadLen, clay(0x8c949e), { pos: [0, -0.03, 0] }))
+  for (let z = -roadLen / 2 + 0.3; z < roadLen / 2; z += 0.8) {
+    const dash = box(0.05, 0.004, 0.36, paint(0xf2f4f7), { pos: [0, 0.002, z], shadow: false })
+    dash.userData.noEdges = true
+    road.add(dash)
+  }
+  add(road, DOCK.x, -7 - roadLen / 2)
+  const dock = new Group()
+  dock.add(box(1.3, 0.05, 0.5, clay(0x9aa2ab), { pos: [0, 0.025, 0] }))
+  for (const s of [-1, 1]) {
+    dock.add(box(0.08, 0.14, 0.08, darkMat, { pos: [s * 0.55, 0.12, -0.26] })) // dock bumpers
+    dock.add(cyl(0.04, 0.04, 0.42, trim, { pos: [s * 0.72, 0.21, -0.2] }, 10)) // bollards
+  }
+  add(dock, DOCK.x, DOCK.z + 0.27)
+  const T = truck()
+  add(T.group)
+
+  /* who moves the boxes and the mail */
+  const carriers = [-0.17, 0.17].map((ox) => {
+    const wk = createWorker({ role: 'haul', pos: [DOCK.x + ox, 0, DOCK.z + 0.2] })
+    workers.push(wk)
+    return { wk, ox }
+  })
+  const head = main.at(HEAD)
+  const zA = DOCK.z + 0.18 // a carrier at the truck
+  const zB = head.z - 0.22 // a carrier at the line head
+  const mailer = createWorker({ role: 'haul', pos: [...MAIL_ROUTE[0].slice(0, 1), 0, MAIL_ROUTE[0][1]] })
+  workers.push(mailer)
+  const mail = polyPath(MAIL_ROUTE, 0)
+
+  /* what is drawn each frame */
+  const boxes = batch(parcelGeo(clay(0x6f6250)), vcMat, N * 3, ink)
+  const hot = batch(parcelGeo(paint(ACCENT)), vcMat, N * 3, ink) // bound for the open panel's item
+  const flaps = batch(flapGeo, parcelMat, N * 2, ink)
+  const flats = batch(flatGeo, clay(0xb9a48a), N * 5, ink)
+  const blocks = batch(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), clay(0xe3e7ec), N + 1, ink)
+  const rounds = batch(new CylinderGeometry(1, 1, 1, 20).translate(0, 0.5, 0), clay(0x7f8a98), N, ink)
+  const paddles = batch(paddleGeo, vcMat, N, ink)
+  const batches = [boxes, hot, flaps, flats, blocks, rounds, paddles]
+  batches.forEach((b) => add(b.group))
+
+  let focus = null
+  const at = { x: 0, z: 0, dx: 1, dz: 0 }
+
+  // how far the truck is from the dock within a cycle: 0 docked, 1 at the road's end
+  const truckAway = (c) => {
+    if (c < T_IN) return 1 - easeOut(c / T_IN)
+    if (c < CYCLE - 6.6) return 0
+    if (c < CYCLE - 2.6) return easeIn((c - (CYCLE - 6.6)) / 4)
+    return 1
+  }
+  const doorOpen = (c) => smooth(T_IN, T_IN + T_DOOR, c) * (1 - smooth(CYCLE - 7.4, CYCLE - 6.6, c))
+
+  // a box's place on its route, dist units after the head of the line
+  function onRoute(st, dist) {
+    if (dist <= st.sB) {
+      main.at(dist, at)
+      return { x: at.x, z: at.z, yaw: yawOf(at.dx, at.dz), kick: 0 }
+    }
+    const u = Math.min(st.len, dist - st.sB)
+    main.at(st.sB, at)
+    return { x: st.b0[0] + st.d[0] * u, z: st.b0[1] + st.d[1] * u, yaw: yawOf(at.dx, at.dz), kick: u }
+  }
+
+  // how many boxes a station has finished with by time t
+  function done(st, t) {
+    const first = T_OPEN + st.k * GAP + WALK + st.route / SPEED + UNPACK
+    return t < first ? 0 : Math.floor((t - first) / CYCLE) + 1
+  }
+
+  /* The unpack, tau seconds after the box reached the end of its spur: reach, lift
+     it off and set it down, open the flaps, take the part out, turn and load it into
+     the station, turn back, flatten the box, drop it in the cage. */
+  function unpack(st, tau, slot, target, t) {
+    const wk = st.wk
+    const toEnd = yawOf(st.e[0] - st.wp[0], st.e[1] - st.wp[1])
+    const toDrop = yawOf(st.drop[0] - st.wp[0], st.drop[1] - st.wp[1])
+    const toLoad = yawOf(st.load[0] - st.wp[0], st.load[2] - st.wp[1])
+    const toCage = yawOf(st.cage[0] - st.wp[0], st.cage[1] - st.wp[1])
+    const kLift = ease((tau - 0.35) / 0.7)
+    const kOpen = ease((tau - 1.15) / 0.45)
+    const kOut = ease((tau - 1.65) / 0.45)
+    const kLoad = ease((tau - 2.2) / 1.1)
+    const kFlat = ease((tau - 3.7) / 0.5)
+    const kCage = ease((tau - 4.4) / 0.8)
+    let yaw = turnTo(toEnd, toDrop, kLift)
+    yaw = turnTo(yaw, toLoad, ease((tau - 2.2) / 0.5))
+    yaw = turnTo(yaw, toDrop, ease((tau - 3.35) / 0.35))
+    yaw = turnTo(yaw, toCage, ease((tau - 4.4) / 0.4))
+    yaw = turnTo(yaw, toEnd, ease((tau - 5.2) / 0.4))
+    wk.group.rotation.y = yaw
+    wk.state.reach = Math.max(
+      smooth(0, 0.35, tau) * (1 - smooth(1.05, 1.3, tau)),
+      smooth(1.55, 1.75, tau) * (1 - smooth(3.2, 3.4, tau)),
+      smooth(3.6, 3.8, tau) * (1 - smooth(5.0, 5.3, tau)),
+    )
+    const by = yawOf(st.d[0], st.d[1])
+    if (kFlat < 1) {
+      const x = lerp(st.e[0], st.drop[0], kLift)
+      const z = lerp(st.e[1], st.drop[1], kLift)
+      const y = lerp(BELT.h, 0, kLift) + Math.sin(kLift * Math.PI) * 0.18
+      const sy = 1 - kFlat * 0.9
+      target.put(slot, place(x, y, z, by, 1 + kFlat * 0.3, sy, 1))
+      if (kOpen > 0 && kFlat < 0.5) {
+        // the two flaps swing up and out on the box's top edges
+        const top = y + BOX.h * sy
+        for (const s of [-1, 1]) {
+          const ox = s * Math.sin(by) * (BOX.d / 2)
+          const oz = s * Math.cos(by) * (BOX.d / 2)
+          flaps.put(st.i * 2 + (s > 0 ? 1 : 0), place(x + ox, top, z + oz, by + (s > 0 ? Math.PI : 0), 1, 1, 1, -kOpen * 2.2))
+        }
+      }
+    } else if (kCage < 1) {
+      const n = 1 + (done(st, t) % 4)
+      const x = lerp(st.drop[0], st.cage[0], kCage)
+      const z = lerp(st.drop[1], st.cage[1], kCage)
+      const y = lerp(0.02, 0.04 + n * 0.022, kCage) + Math.sin(kCage * Math.PI) * 0.15
+      flats.put(st.i * 5 + 4, place(x, y, z, 0))
+    }
+    // the part rises out of the box, flies into the station and settles there
+    if (kOut > 0 && tau < 3.6) {
+      const p = PARTS[st.part]
+      const x = lerp(st.drop[0], st.load[0], kLoad)
+      const z = lerp(st.drop[1], st.load[2], kLoad)
+      const y = lerp(0.1 + kOut * 0.25, st.load[1], kLoad) + Math.sin(kLoad * Math.PI) * 0.22
+      const k = 1 - smooth(3.3, 3.6, tau)
+      const b = p.kind === 'block' ? blocks : rounds
+      b.put(st.i, place(x, y, z, lerp(by, toLoad, kLoad), p.s[0] * k, p.s[1] * k, p.s[2] * k))
+    }
+  }
+
+  function live(t) {
+    const run = t * SPEED
+    tread.offset.x = -mod(run / TILE, 1)
+    for (const h of hubs) h.disc.rotation.y = (h.sign * run) / R
+    batches.forEach((b) => b.begin())
+    const cyc = Math.floor(t / CYCLE)
+    const c = t - cyc * CYCLE
+
+    /* the truck */
+    const away = truckAway(c)
+    const tz = lerp(DOCK.z, ROAD_END + 2, away) // its rear edge
+    T.group.position.set(DOCK.x, 0, tz - TRUCK.len / 2)
+    T.group.rotation.y = -Math.PI / 2 // cab toward -z, door toward the dock
+    T.group.scale.setScalar(away > 0.97 ? Math.max(0.0001, (1 - away) / 0.03) : 1)
+    const open = doorOpen(c)
+    T.door.position.y = T.y0 + T.H / 2 + open * (T.H - 0.12)
+    T.door.scale.y = 1 - open * 0.85
+
+    /* every box of this cycle and the two before it */
+    let scanK = 0
+    const kicks = new Float32Array(N)
+    const busy = new Uint8Array(N)
+    for (let back = 2; back >= 0; back--) {
+      const cy = cyc - back
+      if (cy < 0) continue
+      const base = cy * CYCLE
+      for (const st of order) {
+        const pick = base + T_OPEN + st.k * GAP
+        const put = pick + WALK
+        const arrive = put + st.route / SPEED
+        const slot = mod(cy, 3) * N + st.k
+        const target = focus === st.id ? hot : boxes
+        if (t < pick) {
+          // still in the truck
+          if (back === 0 && away < 0.97) {
+            const row = Math.floor(st.k / 3)
+            const col = (st.k % 3) - 1
+            boxes.put(slot, place(DOCK.x + col * 0.27, 0.3, tz - 0.17 - row * 0.28, 0))
+          }
+        } else if (t < put) {
+          // in a carrier's hands
+          const u = ease((t - pick) / WALK)
+          target.put(slot, place(DOCK.x + carriers[st.k % 2].ox, 0.12, lerp(zA, zB, u) + 0.12, 0))
+        } else if (t < arrive) {
+          const p = onRoute(st, HEAD + (t - put) * SPEED)
+          target.put(slot, place(p.x, BELT.h, p.z, p.yaw))
+          scanK = Math.max(scanK, 1 - smooth(0.04, 0.22, Math.abs(HEAD + (t - put) * SPEED - sScan)))
+          kicks[st.i] = Math.max(kicks[st.i], p.kick)
+        } else if (t - arrive < UNPACK) {
+          busy[st.i] = 1
+          unpack(st, t - arrive, slot, target, t)
+        }
+      }
+    }
+    scan.set(scanK)
+
+    /* pushers sweep across as their box is shoved, then draw back */
+    for (const st of stations) {
+      const k = kicks[st.i]
+      const out = k > 0 ? Math.min(1, k / (BELT.w * 0.8)) * (1 - smooth(BELT.w * 1.1, BELT.w * 1.1 + 0.25, k)) : 0
+      const reach = 0.02 + out * (BELT.w + 0.06)
+      paddles.put(st.i, place(st.hx + st.d[0] * reach, BELT.h + 0.08, st.hz + st.d[1] * reach, yawOf(st.d[0], st.d[1])))
+      if (!busy[st.i]) {
+        st.wk.state.reach = 0
+        st.wk.group.rotation.y = yawOf(st.e[0] - st.wp[0], st.e[1] - st.wp[1])
+      }
+    }
+
+    /* the carriers: truck to line head with a box, back empty */
+    carriers.forEach((cr, j) => {
+      let u = -1
+      let carrying = false
+      for (const st of order) {
+        if (st.k % 2 !== j) continue
+        const pick = T_OPEN + st.k * GAP
+        if (c >= pick && c < pick + WALK) {
+          u = ease((c - pick) / WALK)
+          carrying = true
+        } else if (c >= pick + WALK && c < pick + 2 * WALK) u = 1 - ease((c - pick - WALK) / WALK)
+      }
+      const moving = u >= 0
+      cr.wk.group.position.set(DOCK.x + cr.ox, 0.05 * (1 - smooth(zA + 0.25, zA + 0.35, moving ? lerp(zA, zB, u) : zA)), moving ? lerp(zA, zB, u) : zA)
+      cr.wk.group.rotation.y = carrying ? 0 : Math.PI
+      cr.wk.state.moving = moving
+      cr.wk.state.carrying = carrying
+    })
+
+    /* the mail: one letter per truck, walked to Henry's desk */
+    {
+      const L = mail.total
+      const walk = L / MAIL_SPEED
+      const m0 = T_OPEN + 0.4
+      let dist = 0
+      let moving = false
+      let carrying = false
+      let returning = false
+      if (c >= m0 && c < m0 + walk) {
+        dist = (c - m0) * MAIL_SPEED
+        moving = carrying = true
+      } else if (c >= m0 + walk && c < m0 + walk + 0.9) dist = L
+      else if (c >= m0 + walk + 0.9 && c < m0 + 2 * walk + 0.9) {
+        dist = L - (c - m0 - walk - 0.9) * MAIL_SPEED
+        moving = returning = true
+      }
+      mail.at(dist, at)
+      mailer.group.position.set(at.x, 0, at.z)
+      let yaw = yawOf(at.dx, at.dz) + (returning ? Math.PI : 0)
+      if (!moving && dist >= L) yaw = yawOf(MAIL_DESK[0] - at.x, MAIL_DESK[2] - at.z)
+      mailer.group.rotation.y = yaw
+      mailer.state.moving = moving
+      mailer.state.carrying = carrying
+      const lt = c - (m0 + walk)
+      if (carrying) {
+        blocks.put(N, place(at.x + Math.sin(yaw) * 0.11, 0.2, at.z + Math.cos(yaw) * 0.11, yaw, 0.13, 0.012, 0.09))
+      } else if (lt >= 0 && lt < 8) {
+        const k = ease(lt / 0.6)
+        const x = lerp(at.x + Math.sin(yaw) * 0.11, MAIL_DESK[0], k)
+        const z = lerp(at.z + Math.cos(yaw) * 0.11, MAIL_DESK[2], k)
+        const y = lerp(0.2, MAIL_DESK[1], k) + Math.sin(k * Math.PI) * 0.08
+        blocks.put(N, place(x, y, z, 0.3, 0.13, 0.012, 0.09))
+      }
+    }
+
+    /* returns cages: one more flat for each box unpacked, up to four */
+    for (const st of stations) {
+      const n = done(st, t)
+      const count = n === 0 ? 0 : 1 + ((n - 1) % 4)
+      for (let k = 0; k < count; k++) flats.put(st.i * 5 + k, place(st.cage[0], 0.035 + k * 0.022, st.cage[1], 0.08 * k - 0.1))
+    }
+
+    batches.forEach((b) => b.end())
+  }
+
+  // reduced motion: freeze on a frame where most spurs have a box being unpacked
+  const STILL_T = CYCLE * 3 + T_OPEN + 30
+  live(STILL_T)
+  return {
+    parts,
+    workers,
+    live: (t, still) => live(still ? STILL_T : t + CYCLE * 3), // start mid-flow, with boxes already out
+    setFocus(id) {
+      focus = id
+    },
+  }
+}

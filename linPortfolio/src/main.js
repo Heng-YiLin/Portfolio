@@ -258,6 +258,7 @@ async function start() {
     document.fonts.load('500 34px "JetBrains Mono Variable"'),
   ]).catch(() => {})
   const { createWorld } = await import('./world/world.js')
+  tagsEl.dataset.pending = ''
   const canvas = document.getElementById('world')
   if (!canvas) return
   world = createWorld(canvas, {
@@ -267,8 +268,11 @@ async function start() {
     onBackground: () => current && go(null),
     onHover: hoverTag,
     onFrame: placeTags,
+    // labels wait until the world has finished building itself
+    onReady: () => delete tagsEl.dataset.pending,
   })
   body.dataset.mode = 'world'
+  if (import.meta.env.DEV) window.__world = world // for screenshots and checks in dev
   route()
 }
 

@@ -1,9 +1,11 @@
 // The little workers: clean pictogram people. Every figure is identical, one flat
 // unlit ink colour with smooth rounded parts and no outlines or details, so they read
 // as signs standing in the clay world. Limbs pivot at the shoulders and hips; each
-// role is a small procedural loop. Geometry and materials are shared.
-import { BoxGeometry, CapsuleGeometry, Group, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three'
-import { INK, mesh, paint } from './kit.js'
+// role is a small procedural loop. Figures are drawn instanced: each body part of
+// every worker is one InstancedMesh (see workerMeshes), fed from the placeholder
+// objects in each figure's hierarchy, so 50 workers cost a handful of draw calls.
+import { BoxGeometry, CapsuleGeometry, Group, InstancedMesh, MeshBasicMaterial, Object3D, SphereGeometry, Vector3 } from 'three'
+import { INK, paint } from './kit.js'
 
 const H = 1 // figure is built 1 unit tall, then scaled by SIZE
 export const SIZE = 0.36 // worker height in world units
@@ -20,29 +22,63 @@ const geo = {
 const ink = new MeshBasicMaterial({ color: INK })
 const mats = { crate: paint(0xc9b48f) }
 
+// every placed part, by kind; workerMeshes() turns them into instanced meshes
+let slots = { head: [], torso: [], arm: [], leg: [], crate: [], tool: [] }
+function part(kind, pos = [0, 0, 0], rot = [0, 0, 0]) {
+  const o = new Object3D()
+  o.position.set(...pos)
+  o.rotation.set(...rot)
+  slots[kind].push(o)
+  return o
+}
+
 function figure() {
   const root = new Group()
-  const body = mesh(geo.torso, ink, { pos: [0, TORSO_Y, 0] })
+  const body = part('torso', [0, TORSO_Y, 0])
   // the head floats just clear of the body, as on a sign
   const head = new Group()
   head.position.set(0, 0.92, 0)
-  head.add(mesh(geo.head, ink))
-  const limb = (g, x, y, drop) => {
+  head.add(part('head'))
+  const limb = (kind, x, y, drop) => {
     const pivot = new Group()
     pivot.position.set(x, y, 0)
-    pivot.add(mesh(g, ink, { pos: [0, -drop, 0] }))
+    pivot.add(part(kind, [0, -drop, 0]))
     root.add(pivot)
     return pivot
   }
-  const armL = limb(geo.arm, -0.175, 0.72, 0.17)
-  const armR = limb(geo.arm, 0.175, 0.72, 0.17)
-  const legL = limb(geo.leg, -0.06, 0.36, 0.18)
-  const legR = limb(geo.leg, 0.06, 0.36, 0.18)
+  const armL = limb('arm', -0.175, 0.72, 0.17)
+  const armR = limb('arm', 0.175, 0.72, 0.17)
+  const legL = limb('leg', -0.06, 0.36, 0.18)
+  const legR = limb('leg', 0.06, 0.36, 0.18)
   root.add(body, head)
-  root.traverse((o) => {
-    if (o.isMesh) o.userData.noEdges = true
-  })
   return { root, body, head, armL, armR, legL, legR }
+}
+
+/**
+ * The draw side of every worker made so far: one InstancedMesh per part kind.
+ * Call sync() each frame after the scene's world matrices are up to date.
+ */
+export function workerMeshes() {
+  const sets = Object.entries(slots)
+    .filter(([, list]) => list.length)
+    .map(([kind, list]) => {
+      const im = new InstancedMesh(geo[kind], kind === 'crate' ? mats.crate : ink, list.length)
+      im.castShadow = true
+      im.frustumCulled = false // the instances move about
+      im.userData.noEdges = true
+      im.raycast = () => {}
+      return { im, list }
+    })
+  slots = { head: [], torso: [], arm: [], leg: [], crate: [], tool: [] }
+  return {
+    meshes: sets.map((s) => s.im),
+    sync() {
+      for (const { im, list } of sets) {
+        for (let i = 0; i < list.length; i++) im.setMatrixAt(i, list[i].matrixWorld)
+        im.instanceMatrix.needsUpdate = true
+      }
+    },
+  }
 }
 
 const tmp = new Vector3()
@@ -65,14 +101,11 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
 
   let crate = null
   if (role === 'carry') {
-    crate = mesh(geo.crate, mats.crate, { pos: [0, 0.6, 0.28] })
-    crate.userData.noEdges = true
+    crate = part('crate', [0, 0.6, 0.28])
     f.root.add(crate)
   }
   if (role === 'hammer') {
-    const tool = mesh(geo.tool, ink, { pos: [0, -0.32, 0.06], rot: [Math.PI / 2, 0, 0] })
-    tool.userData.noEdges = true
-    f.armR.add(tool)
+    f.armR.add(part('tool', [0, -0.32, 0.06], [Math.PI / 2, 0, 0]))
   }
   if (role === 'sit' || role === 'type') {
     // seated: thighs forward, body a little lower
@@ -80,6 +113,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     f.root.position.y = -0.18 // keeps the hips at seat height
   }
 
+  const state = {} // set from outside for the haul and station roles
   const legs = (s, amp) => {
     f.legL.rotation.x = Math.sin(s) * amp
     f.legR.rotation.x = -Math.sin(s) * amp
@@ -145,6 +179,47 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         f.root.position.y = Math.abs(Math.sin(p * 2)) * 0.015
         break
       }
+      case 'haul': {
+        // moved from outside (factory.js): walks when state.moving, holds a box when state.carrying
+        const stride = p * 10
+        legs(stride, state.moving ? 0.55 : 0)
+        if (state.carrying) f.armL.rotation.x = f.armR.rotation.x = -1.2
+        else {
+          f.armL.rotation.x = state.moving ? -Math.sin(stride) * 0.45 : 0
+          f.armR.rotation.x = state.moving ? Math.sin(stride) * 0.45 : 0
+        }
+        f.root.position.y = state.moving ? Math.abs(Math.sin(stride)) * 0.025 : 0
+        break
+      }
+      case 'station': {
+        // unpacking at a spur's end: state.reach 0..1 brings both arms forward
+        const r = state.reach ?? 0
+        f.armL.rotation.x = f.armR.rotation.x = -0.15 - r * 1.25
+        f.armL.rotation.z = -0.05
+        f.armR.rotation.z = 0.05
+        f.head.rotation.x = 0.1 + r * 0.25
+        f.body.rotation.x = r * 0.12
+        f.root.position.y = Math.sin(p * 1.5) * 0.006
+        break
+      }
+      case 'ride': {
+        // standing on a moving belt: knees soft, arms out a little for balance
+        f.armL.rotation.z = -0.25 + Math.sin(p * 1.1) * 0.05
+        f.armR.rotation.z = 0.25 - Math.sin(p * 1.1) * 0.05
+        f.root.position.y = Math.sin(p * 2.2) * 0.008
+        f.head.rotation.y = Math.sin(p * 0.35) * 0.6
+        break
+      }
+      case 'operate': {
+        // at a control desk: taps buttons, every few seconds pulls the lever
+        const c = (p * 0.25) % 1
+        const pull = c > 0.8 ? Math.sin(((c - 0.8) / 0.2) * Math.PI) : 0
+        f.armL.rotation.x = -1.1 + Math.max(0, Math.sin(p * 6)) * 0.18
+        f.armR.rotation.x = -1.15 - pull * 0.6
+        f.body.rotation.x = 0.08 + pull * 0.06
+        f.head.rotation.x = 0.25
+        break
+      }
       case 'lift': {
         const k = (Math.sin(p * 1.8) + 1) / 2
         f.armL.rotation.x = f.armR.rotation.x = -0.3 - k * 2.2
@@ -161,5 +236,5 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     }
   }
   update(0)
-  return { group: g, update, position: () => g.getWorldPosition(tmp) }
+  return { group: g, update, state, position: () => g.getWorldPosition(tmp) }
 }
