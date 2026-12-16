@@ -3,21 +3,24 @@
 Prune finished items; history lives in git. Items marked (Henry) need his input.
 
 ## Phase 1: content
-- [ ] (Henry) Project cards for the honours thesis (CLD GUI, QSEM, React Flow, HD), Fortus and Buddy: screenshot, role, stack, one outcome, links
-- [ ] (Henry) Rewrite desk-item text in `src/content.js` in his own voice (Claude drafted it); check homelab and digicam details are true
-- [ ] (Henry) Contact: email or contact button, résumé PDF link, "open to roles" line in the intro
-- [ ] (Henry) Books: add more entries plus a `note` each, or hide the section
-- [ ] (Henry) Check the About section draft in `index.html` (Claude rewrote it to stop repeating the intro and desk hobbies): is the voice yours, and is "leading a small crew… leave things easy for the next person" how you'd describe yourself? Buddy was dropped from About until it has a project card.
+- [ ] (Henry) Check the workshop world on branch `feature/project-world`: objects, worker jobs and layout (`src/world/items.js`), and the factory story (`src/world/factory.js`): the truck at the right edge, the line round the office, one part per machine, and each machine's move when its part goes in.
+- [ ] (Henry) Copy in `src/content.js` marked DRAFT: the 3D printer and console text. Check the rest is your voice, including the About text on the `henry` item and the Fortus stack (React Native, Expo, Victory Native, TypeScript: is that right?).
+- [ ] (Henry) Intro card copy in `index.html` (#intro, marked DRAFT): the h1 line reuses your About sentence; check the rest is your voice.
+- [ ] (Henry) Project details: screenshots, links (repos, demos), one outcome each, for the thesis, Fortus and Blockchain Buster. Add Buddy as an object once it has a card.
+- [ ] (Henry) Résumé PDF link and an "open to roles" line in the `henry` entry.
+- [ ] (Henry) Books: add more, with a `note` each, or drop them from the desk panel.
 
 ## Phase 2: quality and performance
-- [ ] 3D chunk is 564 KB (143 KB gzip). Named imports did NOT shrink it (WebGLRenderer pulls in most of three). It is lazy-loaded; only revisit if mobile load is slow after deploy.
-- [ ] Test on a real phone and with OS reduced-motion on (only checked in 390 px iframes; reduced motion checked by reading code, not emulated)
-- [ ] (Henry) og:image (a 1200x630 screenshot) and canonical URL, once the domain is known
+- [ ] Test on a real phone: pan, pinch zoom, tapping labels, the bottom sheet, dragging thesis diagram variables. (Only checked in a 390 px iframe.)
+- [ ] Turn on OS reduced motion on a real device and check the still frame and that camera moves jump. (Checked in emulated headless Chrome; in dev, `?motion` ignores the setting.)
+- [ ] 3D chunk is ~593 KB (155 KB gzip), lazy-loaded behind a loader. Check load time on mobile after deploy. A frame is ~149 draw calls and ~105k triangles (`__world.stats()` in dev).
+- [ ] (Henry) Canonical URL and an absolute og:image URL once the domain is known. `public/og.png` is made with headless Chrome at 1200x630 from `/?shot` (see the commit that added it).
 
 ## Phase 3: ship
 - [ ] (Henry) Choose host (Vercel / Netlify / GitHub Pages); set root dir to `linPortfolio`
 - [ ] After deploy, add the live URL to LinkedIn and GitHub
 
 ## Later / optional
-- Swap primitive desk objects for Blender GLB models
+- Parked: 3D desk on `feature/desk-models`, causal-loop hero on `feature/loop-hero`.
+- Cars (detailing, PPF) could be one more object, e.g. a giant car with workers polishing it.
 - Light analytics (e.g. Plausible)

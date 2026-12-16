@@ -1,250 +1,311 @@
 import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
-import { books, deskItems, experience, experienceGroups } from './content.js'
+import { books, education, experience, experienceGroups, items, profile, skills } from './content.js'
+import { createLoop } from './loop.js'
 
-const studioEl = document.getElementById('studio')
-const canvas = document.getElementById('scene')
-const chipsEl = studioEl.querySelector('.chips')
-const panel = document.getElementById('item-panel')
-const workGroups = studioEl.querySelector('.work-groups')
+const body = document.body
+const entriesEl = document.getElementById('entries')
+const tagsEl = document.querySelector('.tags')
+const indexBtn = document.getElementById('index-toggle')
+const indexMenu = document.getElementById('index-menu')
+const statusEl = document.getElementById('status')
+const byId = Object.fromEntries(items.map((i) => [i.id, i]))
 
-const itemsById = Object.fromEntries(deskItems.map((i) => [i.id, i]))
-const jobsById = Object.fromEntries(experience.map((e) => [e.id, e]))
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const paras = (list) => list.map((p) => `<p class="text">${esc(p)}</p>`).join('')
 
-/* ---- build the HTML side of the studio from content.js ---- */
+/* ---- entries: every item's details, in the page ---- */
 
-for (const item of deskItems) {
+function jobHTML(e) {
+  return `<article class="job">
+    <p class="job-dates">${esc(e.dates)}</p>
+    <div>
+      <h4 class="job-title">${esc(e.role)}, <span class="job-org">${esc(e.org)}</span></h4>
+      <p class="job-place">${esc(e.place)}</p>
+      <ul class="job-points">${e.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
+    </div>
+  </article>`
+}
+
+function extras(item) {
+  let html = ''
+  if (item.stack) html += `<p class="stack"><span class="label">Built with</span> ${item.stack.map(esc).join(', ')}</p>`
+  if (item.list) {
+    html += `<ul class="rows">${item.list.map((r) => `<li><span>${esc(r.brand)}</span><strong>${esc(r.name)}</strong></li>`).join('')}</ul>`
+  }
+  if (item.experienceId) {
+    const job = experience.find((e) => e.id === item.experienceId)
+    if (job) html += `<ul class="job-points">${job.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
+  }
+  if (item.id === 'thesis') html += document.getElementById('loop-template').innerHTML
+  if (item.id === 'henry') {
+    html += `<h3 class="h3">Get in touch</h3>
+      <ul class="rows">${profile.links
+        .map((l) => `<li><span>${esc(l.label)}</span><a href="${esc(l.href)}" target="_blank" rel="noreferrer">${esc(l.text)}</a></li>`)
+        .join('')}</ul>
+      <h3 class="h3">Books I have read</h3>
+      <ul class="rows">${books.map((b) => `<li><strong>${esc(b.title)}</strong><span>${esc(b.author)}</span></li>`).join('')}</ul>`
+  }
+  if (item.id === 'work') {
+    for (const group of experienceGroups) {
+      const jobs = experience.filter((e) => e.kind === group.kind)
+      if (jobs.length) html += `<h3 class="h3">${esc(group.label)}</h3>${jobs.map(jobHTML).join('')}`
+    }
+    html += `<h3 class="h3">Education</h3>${education
+      .map(
+        (e) => `<article class="job"><p class="job-dates">${esc(e.dates)}</p><div><h4 class="job-title">${esc(e.title)}</h4>
+        <ul class="job-points">${e.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div></article>`,
+      )
+      .join('')}
+      <h3 class="h3">Skills</h3>
+      <ul class="rows">${skills.map((s) => `<li><span>${esc(s.label)}</span><strong>${esc(s.text)}</strong></li>`).join('')}</ul>`
+  }
+  return html
+}
+
+for (const item of items) {
+  const art = document.createElement('article')
+  art.className = 'entry'
+  art.id = `entry-${item.id}`
+  art.dataset.id = item.id
+  art.setAttribute('aria-labelledby', `title-${item.id}`)
+  art.innerHTML = `
+    <p class="entry-tag">${esc(item.tag)}</p>
+    <h2 class="h2" id="title-${item.id}" tabindex="-1">${esc(item.title)}</h2>
+    ${paras(item.body)}
+    ${extras(item)}`
+  entriesEl.append(art)
+}
+
+/* ---- index menu and call-out labels ---- */
+
+indexMenu.querySelector('ul').innerHTML = items
+  .map((i) => `<li><a href="#/${i.id}" data-id="${i.id}"><strong>${esc(i.title)}</strong><span>${esc(i.tag)}</span></a></li>`)
+  .join('')
+
+const tags = items.map((item) => {
   const b = document.createElement('button')
   b.type = 'button'
-  b.className = 'chip'
+  // projects (and Henry) are the primary call-outs; interests are quieter
+  const major = item.kind !== 'hobby' || item.id === 'printer'
+  b.className = `tag tag-${item.kind} ${major ? 'tag-major' : 'tag-minor'}`
   b.dataset.id = item.id
-  b.textContent = item.title
-  chipsEl.append(b)
+  b.innerHTML = `<span class="tag-text">${esc(item.kind === 'about' ? item.tag : item.title)}</span><span class="tag-line" aria-hidden="true"></span>`
+  b.setAttribute('aria-label', `${item.title}: ${item.tag}`)
+  tagsEl.append(b)
+  return b
+})
+const tagById = Object.fromEntries(tags.map((t) => [t.dataset.id, t]))
+
+function setIndex(open) {
+  indexMenu.hidden = !open
+  indexBtn.setAttribute('aria-expanded', String(open))
+  if (open) indexMenu.querySelector('a')?.focus()
 }
+indexBtn.addEventListener('click', () => setIndex(indexMenu.hidden))
+indexMenu.addEventListener('click', (e) => {
+  if (e.target.closest('a')) setIndex(false)
+})
 
-for (const group of experienceGroups) {
-  const entries = experience.filter((e) => e.kind === group.kind)
-  if (!entries.length) continue
-  const wrap = document.createElement('div')
-  wrap.className = 'work-group'
-  wrap.innerHTML = `<h3 class="group-label">${group.label}</h3>`
-  for (const e of entries) {
-    const art = document.createElement('article')
-    art.className = 'job'
-    art.dataset.id = e.id
-    art.innerHTML = `
-      <button type="button" class="job-head" data-id="${e.id}">
-        <span class="job-org">${e.org}</span>
-        <span class="job-role">${e.role}</span>
-        <span class="job-meta">${e.dates} · ${e.place}</span>
-      </button>
-      <ul class="job-points">${e.points.map((p) => `<li>${p}</li>`).join('')}</ul>`
-    wrap.append(art)
-  }
-  workGroups.append(wrap)
-}
+/* ---- state: which entry is open ---- */
 
-const bookList = document.querySelector('.books')
-for (const b of books) {
-  const li = document.createElement('li')
-  li.className = 'book'
-  const title = document.createElement('span')
-  title.className = 'book-title'
-  title.textContent = b.title
-  const author = document.createElement('span')
-  author.className = 'book-author'
-  author.textContent = b.author
-  li.append(title, author)
-  if (b.note) {
-    const note = document.createElement('p')
-    note.className = 'book-note'
-    note.textContent = b.note
-    li.append(note)
-  }
-  bookList.append(li)
-}
+let world = null
+let current = null
+let opener = null
+let pushedFromOverview = false
 
-/* ---- state ---- */
-
-let studio = null
-let focusedId = null
-let opener = null // element that opened the item panel, to hand focus back on close
-const statusEl = document.getElementById('status')
-
-// one persistent polite live region; clear first so repeated messages are re-read
 function announce(text) {
   statusEl.textContent = ''
   requestAnimationFrame(() => (statusEl.textContent = text))
 }
 
-function setMode(mode, { fromKeyboard = false } = {}) {
-  studioEl.dataset.mode = mode
-  announce(mode === 'work' ? 'Showing work and experience' : 'Showing the desk')
-  if (fromKeyboard) {
-    // keep keyboard users oriented: land on the new scene's heading or its first chip
-    const target = mode === 'work' ? document.getElementById('work-heading') : chipsEl.querySelector('.chip')
-    setTimeout(() => target?.focus({ preventScroll: true }), 50)
-  }
-  if (!studio) return
-  if (mode === 'work') studio.showWork()
-  else studio.showDesk()
+const loops = new Set()
+function open(id) {
+  const item = byId[id]
+  if (!item) return close()
+  const wasOpen = !!current
+  current = id
+  body.dataset.open = id
+  entriesEl.querySelectorAll('.entry').forEach((e) => e.classList.toggle('current', e.dataset.id === id))
+  entriesEl.scrollTop = 0
+  if (!wasOpen) opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+  tags.forEach((t) => t.classList.toggle('on', t.dataset.id === id))
+  world?.focus(id)
+  announce(`Showing ${item.title}`)
+  requestAnimationFrame(() => {
+    document.getElementById(`title-${id}`)?.focus({ preventScroll: true })
+    // the thesis diagram measures its labels, so build it once it is visible
+    const svg = document.querySelector(`#entry-${id} .loop svg`)
+    if (svg && !loops.has(svg)) {
+      loops.add(svg)
+      document.fonts.load('500 15px "JetBrains Mono Variable"').catch(() => {}).then(() => createLoop(svg))
+    }
+  })
 }
 
-function openItem(id) {
-  const item = itemsById[id]
-  if (!item) return
-  focusedId = id
-  panel.querySelector('[data-field="tag"]').textContent = item.tag
-  panel.querySelector('[data-field="title"]').textContent = item.title
-  panel.querySelector('[data-field="body"]').textContent = item.body
-  const linkRow = panel.querySelector('[data-field="link"]')
-  linkRow.hidden = !item.link
-  if (item.link) {
-    linkRow.firstElementChild.href = item.link.href
-    linkRow.firstElementChild.textContent = item.link.label
-  }
-  const wasOpen = !panel.hidden
-  panel.hidden = false
-  if (!wasOpen) opener = document.activeElement?.closest?.('.chip') ? document.activeElement : null
-  // move focus into the panel so screen readers read it and Tab continues from there
-  panel.querySelector('#item-title').focus({ preventScroll: true })
-  studioEl.dataset.focus = 'true'
-  chipsEl.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.id === id)))
-  studio?.focus(id)
-}
-
-function closeItem({ restoreFocus = true } = {}) {
-  if (!focusedId || panel.hidden) return
-  focusedId = null
-  const hadFocus = panel.contains(document.activeElement)
-  panel.hidden = true
-  if (restoreFocus && hadFocus) (opener ?? chipsEl.querySelector('.chip'))?.focus({ preventScroll: true })
+function close() {
+  if (!current) return
+  current = null
+  delete body.dataset.open
+  tags.forEach((t) => t.classList.remove('on'))
+  world?.overview()
+  announce('Showing the whole workshop')
+  const back = opener && document.contains(opener) ? opener : null
   opener = null
-  delete studioEl.dataset.focus
-  chipsEl.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', 'false'))
-  studio?.unfocus()
+  back?.focus({ preventScroll: true })
 }
 
-function highlightJob(id, { scroll = true } = {}) {
-  workGroups.querySelectorAll('.job').forEach((j) => j.classList.toggle('active', j.dataset.id === id))
-  if (id && scroll) {
-    workGroups.querySelector(`.job[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }
-}
-
-function selectJob(id) {
-  if (focusedId === id) {
-    // second click on the same card zooms back out
-    focusedId = null
-    highlightJob(null)
-    studio?.unfocus()
+function route() {
+  const id = location.hash.startsWith('#/') ? location.hash.slice(2) : ''
+  if (body.dataset.mode === 'list') {
+    // no 3D: the hash just scrolls to the entry
+    document.getElementById(`entry-${id}`)?.scrollIntoView()
     return
   }
-  focusedId = id
-  highlightJob(id)
-  studio?.focus(id)
+  if (id && byId[id]) open(id)
+  else close()
 }
+window.addEventListener('hashchange', route)
 
-/* ---- events ---- */
-
-chipsEl.addEventListener('click', (e) => {
-  const chip = e.target.closest('.chip')
-  if (chip) openItem(chip.dataset.id)
-})
-chipsEl.addEventListener('pointerover', (e) => studio?.setHovered(e.target.closest('.chip')?.dataset.id ?? null))
-chipsEl.addEventListener('pointerout', () => studio?.setHovered(null))
-
-workGroups.addEventListener('click', (e) => {
-  const head = e.target.closest('.job-head')
-  if (head) selectJob(head.dataset.id)
-})
-
-panel.querySelector('.panel-close').addEventListener('click', () => closeItem())
-// following the panel's link scrolls down the page, so zoom back out first
-panel.querySelector('[data-field="link"] a').addEventListener('click', () => closeItem({ restoreFocus: false }))
-
-document.addEventListener('click', (e) => {
-  const go = e.target.closest('[data-go]')
-  if (!go) return
-  closeItem({ restoreFocus: false })
-  highlightJob(null)
-  focusedId = null
-  // e.detail is 0 for keyboard-activated clicks
-  setMode(go.dataset.go, { fromKeyboard: e.detail === 0 })
-})
-
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    if (studioEl.dataset.mode === 'work' && focusedId) selectJob(focusedId)
-    else closeItem()
+function go(id) {
+  if (!id) {
+    // back to the overview: undo our own history entry if we made one
+    if (pushedFromOverview) history.back()
+    else {
+      history.replaceState(null, '', location.pathname + location.search)
+      route()
+    }
+    pushedFromOverview = false
+    return
   }
+  if (!current) pushedFromOverview = true
+  location.hash = `/${id}`
+}
+
+tagsEl.addEventListener('click', (e) => {
+  const t = e.target.closest('.tag')
+  if (t) go(t.dataset.id)
+})
+document.addEventListener('click', (e) => {
+  const g = e.target.closest('[data-go="overview"]')
+  if (!g) return
+  e.preventDefault()
+  go(null)
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return
+  if (!indexMenu.hidden) {
+    setIndex(false)
+    indexBtn.focus()
+  } else if (current) go(null)
 })
 
-/* ---- nav: mark the section in view ---- */
+// hovering a label lights its object, and the other way round
+const hoverTag = (id) => tags.forEach((t) => t.classList.toggle('hover', t.dataset.id === id))
+tagsEl.addEventListener('pointerover', (e) => world?.setHovered(e.target.closest('.tag')?.dataset.id ?? null))
+tagsEl.addEventListener('pointerout', () => world?.setHovered(null))
+tagsEl.addEventListener('focusin', (e) => world?.setHovered(e.target.closest('.tag')?.dataset.id ?? null))
+tagsEl.addEventListener('focusout', () => world?.setHovered(null))
 
-const navLinks = [...document.querySelectorAll('.site-nav nav a')]
-const sectionFor = (a) =>
-  a.dataset.go === 'work' ? 'studio-work' : a.getAttribute('href').slice(1)
-const inView = new Map()
-function markCurrent() {
-  let current = [...inView.entries()].filter(([, r]) => r > 0).sort((a, b) => b[1] - a[1])[0]?.[0]
-  if (current === 'studio') current = studioEl.dataset.mode === 'work' ? 'studio-work' : null
-  navLinks.forEach((a) => a.setAttribute('aria-current', String(sectionFor(a) === current)))
+if (matchMedia('(pointer: coarse)').matches) {
+  document.querySelector('.hint').textContent = 'Drag to look around. Tap anything to zoom in.'
 }
-const navObserver = new IntersectionObserver(
-  (entries) => {
-    for (const e of entries) inView.set(e.target.id, e.intersectionRatio)
-    markCurrent()
-  },
-  { threshold: [0, 0.25, 0.5, 0.75, 1], rootMargin: '-52px 0px 0px 0px' },
-)
-for (const id of ['studio', 'about', 'education', 'skills', 'projects', 'books', 'contact']) {
-  const el = document.getElementById(id)
-  if (el) navObserver.observe(el)
+
+/* ---- the world (three.js is loaded after the page itself is usable) ---- */
+
+const HUD = 60
+function viewArea(kind) {
+  const W = innerWidth
+  const H = innerHeight
+  if (kind === 'overview') {
+    // room for the labels' chips round the edges (they hang above and beside objects)
+    const padX = W < 760 ? 16 : 72
+    const a = { x: padX, y: HUD + 46, w: W - padX * 2, h: H - HUD - 46 - 36 }
+    // while the intro card shows, keep the world clear of it: start right of most of it
+    const card = document.getElementById('intro')
+    if (W >= 760 && card && body.dataset.intro !== 'off') {
+      const r = card.getBoundingClientRect()
+      if (r.width && W > H) {
+        // landscape: the card sits bottom-left, so shift the world right of most of it
+        const cut = Math.max(0, r.right - a.x) * 0.7
+        a.x += cut
+        a.w -= cut
+      } else if (r.width) {
+        // portrait: the card sits below, so keep the world above it
+        a.h = Math.max(a.h * 0.5, r.top - 16 - a.y)
+      }
+    }
+    return a
+  }
+  if (W < 760) {
+    const sheet = entriesEl.offsetHeight || H * 0.56
+    return { x: 0, y: HUD, w: W, h: Math.max(120, H - sheet - HUD) }
+  }
+  const panel = entriesEl.offsetWidth + 32
+  return { x: 0, y: HUD, w: W - panel, h: H - HUD }
 }
-new MutationObserver(markCurrent).observe(studioEl, { attributes: true, attributeFilter: ['data-mode'] })
 
-/* ---- 3D (three.js is loaded lazily, after the page itself is usable) ---- */
+let zoomed = null
+function placeTags(labels) {
+  // zoomed in past the overview: the quieter labels come back on phones
+  const z = labels.zoom > 1.4
+  if (z !== zoomed) {
+    zoomed = z
+    if (z) tagsEl.dataset.zoomed = ''
+    else delete tagsEl.dataset.zoomed
+  }
+  for (const l of labels) {
+    const t = tagById[l.id]
+    if (t) t.style.transform = `translate3d(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px, 0)`
+  }
+}
 
-function webglAvailable() {
+function webgl() {
   try {
     const c = document.createElement('canvas')
-    return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')))
+    return !!(window.WebGL2RenderingContext && c.getContext('webgl2'))
   } catch {
     return false
   }
 }
 
-async function startStudio() {
-  // canvas textures draw text, so the web fonts must be ready first
+function listMode(err) {
+  if (err) console.error('3D workshop failed to start, showing the list instead.', err)
+  body.dataset.mode = 'list'
+  document.getElementById('world')?.remove()
+  for (const svg of document.querySelectorAll('.entry .loop svg')) {
+    loops.add(svg)
+    document.fonts.load('500 15px "JetBrains Mono Variable"').catch(() => {}).then(() => createLoop(svg))
+  }
+  route()
+}
+
+async function start() {
   await Promise.all([
-    document.fonts.load('600 44px "IBM Plex Sans Variable"'),
-    document.fonts.load('500 24px "JetBrains Mono Variable"'),
+    document.fonts.load('600 26px "IBM Plex Sans Variable"'),
+    document.fonts.load('500 34px "JetBrains Mono Variable"'),
   ]).catch(() => {})
-  const { createStudio } = await import('./scene/desk.js')
-  studio = createStudio(canvas, {
-    experience,
-    onSelect(id) {
-      if (itemsById[id]) openItem(id)
-      else if (jobsById[id]) selectJob(id)
-    },
-    onHover(id) {
-      chipsEl.querySelectorAll('.chip').forEach((c) => c.classList.toggle('hover', c.dataset.id === id))
-      if (studioEl.dataset.mode === 'work' && !focusedId) highlightJob(jobsById[id] ? id : null, { scroll: false })
-    },
+  const { createWorld } = await import('./world/world.js')
+  tagsEl.dataset.pending = ''
+  const canvas = document.getElementById('world')
+  if (!canvas) return
+  world = createWorld(canvas, {
+    items,
+    viewArea,
+    onSelect: (id) => go(id),
+    onBackground: () => current && go(null),
+    onHover: hoverTag,
+    onFrame: placeTags,
+    // labels wait until the world has finished building itself
+    onReady: () => delete tagsEl.dataset.pending,
   })
-  // apply any mode the visitor picked while the scene was loading
-  if (studioEl.dataset.mode === 'work') studio.showWork()
-  requestAnimationFrame(() => studioEl.classList.add('ready'))
+  body.dataset.mode = 'world'
+  // the intro card closing frees up the left of the screen: reframe the overview
+  new MutationObserver(() => world?.refit()).observe(body, { attributes: true, attributeFilter: ['data-intro'] })
+  if (import.meta.env.DEV) window.__world = world // for screenshots and checks in dev
+  route()
 }
 
-function fallback(err) {
-  if (err) console.error('3D scene failed to start, falling back to the plain layout.', err)
-  studio = null
-  studioEl.classList.add('no-webgl')
-  canvas.remove()
-}
-
-if (webglAvailable()) startStudio().catch(fallback)
-else fallback()
+if (webgl() && !new URLSearchParams(location.search).has('list')) start().catch(listMode)
+else listMode()
