@@ -2,7 +2,7 @@
    Two typefaces: IBM Plex Sans for reading, JetBrains Mono for annotations.
    Motion follows NN/g + Material timing: ~120 ms feedback, ~300 ms in (ease-out), ~200 ms out (ease-in). */
 :root {
-  --bg: #eef1f4; /* paper; also the 3D scene's wall colour (scene/desk.js PAPER) */
+  --bg: #eef1f4; /* paper; also the 3D scene's wall colour  */
   --surface: #f8f9fb;
   --ink: #16202b;
   --ink-2: #33404d;
@@ -10,7 +10,7 @@
   --line: rgba(22, 32, 43, 0.14);
   --line-strong: rgba(22, 32, 43, 0.55);
   --grid: rgba(22, 32, 43, 0.045);
-  --accent: #1f4fd1; /* 6.0:1 on --bg, white on it 6.8:1; scene/desk.js ACCENT */
+  --accent: #1f4fd1; /* 6.0:1 on --bg, white on it 6.8:1 */
   --accent-soft: rgba(31, 79, 209, 0.1);
   --radius: 2px;
   --sans: 'IBM Plex Sans Variable', system-ui, sans-serif;
@@ -45,11 +45,6 @@ html {
 body {
   margin: 0;
   min-width: 320px;
-  /* drafting grid: 24 px squares */
-  background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 24px 24px;
 }
 
 a {
@@ -106,22 +101,6 @@ button {
 
 /* ---------- type ---------- */
 
-.kicker {
-  margin: 0 0 0.75rem;
-  font-family: var(--mono);
-  font-size: 0.78rem;
-  font-weight: 500;
-  color: var(--muted);
-}
-.kicker::before {
-  content: '';
-  display: inline-block;
-  width: 1.4rem;
-  height: 1px;
-  margin-right: 0.55rem;
-  vertical-align: middle;
-  background: var(--accent);
-}
 .h1 {
   margin: 0 0 1rem;
   font-size: clamp(2.3rem, 4.6vw, 3.9rem);
@@ -179,27 +158,24 @@ button {
     color var(--fast) var(--ease),
     transform var(--fast) var(--ease);
 }
-.btn:hover {
-  background: var(--ink);
-  color: var(--surface);
-}
-.btn:active {
-  transform: translateY(1px);
-}
 .btn.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
 }
-.btn.primary:hover {
-  background: var(--ink);
-  border-color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    background: var(--ink);
+    color: var(--surface);
+  }
+  .btn.primary:hover {
+    background: var(--ink);
+    border-color: var(--ink);
+  }
 }
-.btn .arrow {
-  transition: transform var(--fast) var(--ease);
-}
-.btn:hover .arrow {
-  transform: translateX(3px);
+/* press feedback: the button gives slightly under the finger */
+.btn:active {
+  transform: scale(0.97);
 }
 .cta-row {
   display: flex;
@@ -227,6 +203,8 @@ button {
 }
 .brand {
   display: inline-flex;
+  flex: none;
+  white-space: nowrap;
   align-items: center;
   gap: 0.55rem;
   color: var(--ink);
@@ -242,6 +220,9 @@ button {
 .site-nav nav {
   display: flex;
   gap: 0.25rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .site-nav nav a {
   position: relative;
@@ -280,449 +261,246 @@ button {
 .site-nav nav a[aria-current='true']::after {
   transform: scaleX(1);
 }
-
-/* ---------- studio (3D) ---------- */
-
-.studio {
-  position: relative;
-  height: 100vh;
-  height: 100svh;
-  min-height: 560px;
-  overflow: hidden;
-  background: var(--bg);
+@media (max-width: 560px) {
+  .site-nav {
+    padding: 0 0.6rem 0 1rem;
+  }
+  .site-nav nav {
+    gap: 0;
+  }
+  .site-nav nav a {
+    padding: 0 0.4rem;
+  }
+  .site-nav nav a::after {
+    left: 0.4rem;
+    right: 0.4rem;
+  }
+  .site-nav .nav-optional {
+    display: none;
+  }
 }
-.studio canvas {
+
+/* ---------- hero: name on the left, live causal loop diagram on the right ---------- */
+
+.hero {
+  scroll-margin-top: 3.25rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 4.5rem);
+  max-width: 76rem;
+  min-height: min(100svh, 52rem);
+  margin: 0 auto;
+  padding: calc(3.25rem + clamp(2.5rem, 6vw, 4rem)) clamp(1rem, 4vw, 3.5rem) clamp(3rem, 6vw, 4.5rem);
+}
+.hero .h1 {
+  font-size: clamp(3rem, 7.5vw, 5.75rem);
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+  margin-bottom: 1.5rem;
+}
+
+/* the diagram sits on its own drawing sheet: the only place the grid appears */
+.loop {
+  margin: 0;
+}
+.sheet {
+  position: relative;
+  isolation: isolate;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+}
+.paper {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  display: block;
-  touch-action: manipulation;
+  z-index: -1;
+  pointer-events: none;
   opacity: 0;
-  transition: opacity 0.8s var(--ease-out);
+  transition: opacity 600ms var(--ease-out);
 }
-.studio.ready canvas {
+.paper.on {
   opacity: 1;
 }
-
-/* loading: the scene takes over a second, so show it is working (NN/g progress indicators) */
-.loader {
-  position: absolute;
-  left: 50%;
-  top: 55%;
-  transform: translate(-50%, -50%);
-  display: grid;
-  justify-items: center;
-  gap: 0.6rem;
-  font-family: var(--mono);
-  font-size: 0.78rem;
+.loop svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.loop figcaption {
+  margin-top: 0.7rem;
+  font-size: 0.85rem;
   color: var(--muted);
-  transition: opacity var(--out) var(--ease-in);
 }
-.loader-bar {
-  position: relative;
-  width: 9rem;
-  height: 1px;
-  overflow: hidden;
-  background: var(--line);
+#arrow path {
+  fill: var(--ink);
 }
-.loader-bar::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 35%;
-  background: var(--accent);
-  animation: scan 1.1s var(--ease) infinite;
+.edge,
+.ring {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.25;
 }
-@keyframes scan {
+.polarity,
+.loop-mark text {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 600;
+  fill: var(--accent);
+}
+.loop-mark text {
+  fill: var(--ink);
+}
+.node {
+  cursor: grab;
+  /* only the variables capture touch, so a finger elsewhere on the sheet still scrolls the page */
+  touch-action: none;
+}
+.node .hit {
+  fill: transparent;
+}
+.node .box {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 1;
+  transition: stroke var(--fast) var(--ease);
+}
+.node text {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 500;
+  fill: var(--ink);
+  pointer-events: none;
+}
+.node.dragging .box {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.node.dragging {
+  cursor: grabbing;
+}
+@media (hover: hover) and (pointer: fine) {
+  .node:hover .box {
+    stroke: var(--accent);
+    stroke-width: 1.5;
+  }
+}
+
+/* load: links draw in one after another, signs and the loop marker follow */
+.loop svg:not(.ready) .edge {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+.loop svg:not(.ready) .polarity,
+.loop svg:not(.ready) .loop-mark {
+  opacity: 0;
+}
+.loop svg.ready .edge {
+  stroke-dasharray: 1;
+  animation: draw 700ms var(--ease-out) both;
+  animation-delay: calc(300ms + var(--i) * 260ms);
+}
+.loop svg.ready .polarity {
+  animation: appear var(--in) var(--ease-out) both;
+  animation-delay: calc(800ms + var(--i) * 260ms);
+}
+.loop svg.ready .loop-mark {
+  animation: appear var(--in) var(--ease-out) both;
+  animation-delay: 1.9s;
+}
+@keyframes draw {
   from {
-    transform: translateX(-100%);
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
   }
   to {
-    transform: translateX(290%);
+    stroke-dashoffset: 0;
+    opacity: 1;
   }
 }
-.studio.ready .loader,
-.studio.no-webgl .loader {
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* show [data-for] overlays only in their scene: fade in slower than out */
-.studio [data-for] {
-  transition:
-    opacity var(--in) var(--ease-out),
-    transform var(--in) var(--ease-out),
-    visibility var(--in);
-}
-.studio[data-mode='desk'] [data-for='work'],
-.studio[data-mode='work'] [data-for='desk'],
-.studio[data-focus] .studio-intro,
-.studio[data-focus] .scroll-cue,
-.studio[data-focus] .switch-work {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition-duration: var(--out);
-  transition-timing-function: var(--ease-in);
-}
-.studio[data-mode='desk'] .work-panel {
-  transform: translateX(16px);
-}
-
-.studio-intro {
-  position: absolute;
-  top: clamp(5rem, 12vh, 7.5rem);
-  left: clamp(1rem, 4vw, 3.5rem);
-  max-width: 34rem;
-  pointer-events: none;
-}
-
-.chips {
-  position: absolute;
-  left: 50%;
-  bottom: clamp(3.5rem, 8vh, 5rem);
-  transform: translateX(-50%);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.4rem;
-  width: min(92vw, 46rem);
-}
-.chip {
-  min-height: 36px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: rgba(248, 249, 251, 0.88);
-  padding: 0.3rem 0.85rem;
-  font-family: var(--mono);
-  font-size: 0.8rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background-color var(--fast) var(--ease),
-    border-color var(--fast) var(--ease),
-    color var(--fast) var(--ease),
-    transform var(--fast) var(--ease);
-}
-.chip:hover,
-.chip.hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  transform: translateY(-2px);
-}
-.chip:active {
-  transform: translateY(0);
-}
-.chip[aria-pressed='true'] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-
-.scroll-cue {
-  position: absolute;
-  left: 50%;
-  bottom: 1rem;
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
-  font-family: var(--mono);
-  font-size: 0.76rem;
-  color: var(--muted);
-  text-decoration: none;
-}
-.scroll-cue:hover {
-  color: var(--ink);
-}
-
-/* side switches */
-.switch {
-  position: absolute;
-  top: 50%;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 44px;
-  padding: 0.6rem 1.05rem;
-  border: 1px solid var(--ink);
-  border-radius: var(--radius);
-  background: var(--ink);
-  color: var(--surface);
-  font-weight: 500;
-  font-size: 0.9rem;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--fast) var(--ease),
-    border-color var(--fast) var(--ease),
-    transform var(--fast) var(--ease),
-    opacity var(--in) var(--ease-out),
-    visibility var(--in);
-}
-.switch:hover {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.switch-work {
-  right: clamp(0.75rem, 2.5vw, 2rem);
-}
-.switch-work:hover {
-  transform: translateX(3px);
-}
-.switch-desk {
-  left: clamp(0.75rem, 2.5vw, 2rem);
-}
-.switch-desk:hover {
-  transform: translateX(-3px);
-}
-
-/* panels: flat drawing sheets with corner registration marks */
-.panel {
-  position: absolute;
-  background: rgba(248, 249, 251, 0.96);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-}
-.panel::before,
-.panel::after {
-  content: '';
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  border-color: var(--accent);
-  border-style: solid;
-  pointer-events: none;
-}
-.panel::before {
-  top: -4px;
-  left: -4px;
-  border-width: 1px 0 0 1px;
-}
-.panel::after {
-  right: -4px;
-  bottom: -4px;
-  border-width: 0 1px 1px 0;
-}
-.item-panel {
-  right: clamp(1rem, 4vw, 3.5rem);
-  top: 50%;
-  transform: translateY(-50%);
-  width: min(23rem, 88vw);
-  padding: 1.35rem 1.5rem 0.6rem;
-  animation: panel-in var(--in) var(--ease-out) both;
-}
-.item-panel[hidden] {
-  display: none;
-}
-/* headings that receive focus programmatically (panel titles) are not controls */
-[tabindex='-1']:focus {
-  outline: none;
-}
-@keyframes panel-in {
+@keyframes appear {
   from {
     opacity: 0;
-    transform: translateY(calc(-50% + 8px));
   }
 }
-.panel-close {
-  position: absolute;
-  top: 0.45rem;
-  right: 0.45rem;
-  width: 40px;
-  height: 40px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: transparent;
-  font-size: 1.35rem;
-  line-height: 1;
-  cursor: pointer;
-  transition:
-    background-color var(--fast) var(--ease),
-    border-color var(--fast) var(--ease);
+
+@media (max-width: 860px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
 }
-.panel-close:hover {
-  border-color: var(--line-strong);
-  background: var(--surface);
+/* phones: the sheet is drawn at roughly half size, so labels are set larger in viewBox units */
+@media (max-width: 560px) {
+  .node text,
+  .polarity,
+  .loop-mark text {
+    font-size: 23px;
+  }
 }
 
-.work-panel {
-  right: clamp(1rem, 3vw, 2.5rem);
-  top: 4.5rem;
-  bottom: 1.5rem;
-  width: min(25rem, 40vw);
-  padding: 1.35rem 1.25rem 1rem 1.5rem;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+/* ---------- experience ---------- */
+
+.work-group + .work-group {
+  margin-top: 2.5rem;
 }
 .group-label {
-  margin: 1.2rem 0 0.55rem;
-  font-family: var(--mono);
-  font-size: 0.76rem;
+  margin: 0 0 0.25rem;
+  font-size: 0.9rem;
   font-weight: 500;
   color: var(--muted);
 }
 .job {
-  border-left: 1px solid var(--line-strong);
-  margin: 0 0 0.6rem;
-  padding: 0.15rem 0 0.15rem 0.9rem;
-  transition:
-    border-color var(--fast) var(--ease),
-    background-color var(--fast) var(--ease);
-}
-.job:hover {
-  border-left-color: var(--ink);
-}
-.job.active {
-  border-left: 1px solid var(--accent);
-  box-shadow: inset 2px 0 0 var(--accent);
-  background: var(--accent-soft);
-}
-.job-head {
   display: grid;
-  width: 100%;
-  min-height: 44px;
-  padding: 0.2rem 0;
-  border: 0;
-  background: none;
-  text-align: left;
-  cursor: pointer;
+  grid-template-columns: 10.5rem minmax(0, 1fr);
+  gap: 0.25rem 1.5rem;
+  padding: 1.1rem 0;
+  border-top: 1px solid var(--line);
 }
-.job-org {
+.job-dates {
+  margin: 0.1rem 0 0;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.job-title {
+  margin: 0;
+  font-size: 1.05rem;
   font-weight: 600;
 }
-.job-role {
-  font-weight: 450;
+.job-org {
+  font-weight: 400;
   color: var(--ink-2);
 }
-.job-meta {
-  font-family: var(--mono);
-  font-size: 0.72rem;
+.job-place {
+  margin: 0;
+  font-size: 0.88rem;
   color: var(--muted);
 }
 .job-points {
-  margin: 0.4rem 0 0.3rem;
-  padding-left: 1.05rem;
-  font-size: 0.89rem;
-  line-height: 1.5;
+  margin: 0.6rem 0 0;
+  padding-left: 1.1rem;
+  max-width: 62ch;
   color: var(--ink-2);
 }
 .job-points li + li {
-  margin-top: 0.2rem;
+  margin-top: 0.3rem;
 }
-
-/* phones: panels become bottom sheets, switches sit at the bottom */
-@media (max-width: 720px) {
-  .studio-intro .lede {
-    font-size: 0.98rem;
+@media (max-width: 560px) {
+  .job {
+    grid-template-columns: minmax(0, 1fr);
   }
-  /* one scrolling row so the chips never collide with the switch above them */
-  .chips {
-    bottom: 3rem;
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    width: 100%;
-    padding: 0.25rem 1rem;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 1rem, #000 calc(100% - 1.5rem), transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 1rem, #000 calc(100% - 1.5rem), transparent);
-  }
-  .chip {
-    flex: none;
-  }
-  .switch {
-    padding: 0.55rem 0.95rem;
-  }
-  .switch-work,
-  .switch-work:hover {
-    top: auto;
-    right: auto;
-    left: 50%;
-    bottom: 6rem;
-    transform: translateX(-50%);
-  }
-  .switch-desk,
-  .switch-desk:hover {
-    top: 4.25rem;
-    left: 1rem;
-    transform: none;
-  }
-  .item-panel {
-    top: auto;
-    bottom: 1rem;
-    right: 50%;
-    transform: translateX(50%);
-    width: calc(100vw - 2rem);
-    animation: none;
-  }
-  .work-panel {
-    top: 46%;
-    bottom: 0.75rem;
-    left: 0.75rem;
-    right: 0.75rem;
-    width: auto;
-  }
-  .site-nav .brand-name {
-    display: none;
-  }
-  .site-nav {
-    padding-inline: 0.75rem;
-  }
-  .site-nav nav {
-    gap: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .site-nav nav a {
-    flex: none;
-    padding: 0 0.45rem;
-    font-size: 0.8rem;
-  }
-  .site-nav nav a::after {
-    left: 0.45rem;
-    right: 0.45rem;
-  }
-  .cta-row .btn {
-    min-height: 40px;
-  }
-}
-
-/* no WebGL: the studio becomes a normal section */
-.studio.no-webgl {
-  height: auto;
-  min-height: 0;
-  padding: 6rem clamp(1rem, 4vw, 3.5rem) 3rem;
-  display: grid;
-  gap: 1.5rem;
-  background: transparent;
-}
-.studio.no-webgl > * {
-  position: static;
-  transform: none;
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-}
-.studio.no-webgl .chips {
-  justify-content: flex-start;
-  width: auto;
-}
-.studio.no-webgl .switch,
-.studio.no-webgl .scroll-cue,
-.studio.no-webgl .loader {
-  display: none;
-}
-.studio.no-webgl .work-panel,
-.studio.no-webgl .item-panel {
-  width: auto;
-  max-width: 44rem;
-  animation: none;
-}
-.studio.no-webgl .item-panel[hidden] {
-  display: none;
 }
 
 /* ---------- page sections: heading on the left, content on the right ---------- */
@@ -792,18 +570,10 @@ button {
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  transition:
-    border-color var(--fast) var(--ease),
-    transform var(--fast) var(--ease);
-}
-.project:hover {
-  border-color: var(--ink);
-  transform: translateY(-2px);
 }
 .project .tags {
   margin: 0;
-  font-family: var(--mono);
-  font-size: 0.74rem;
+  font-size: 0.85rem;
   color: var(--muted);
 }
 .books {
@@ -826,8 +596,7 @@ button {
   font-weight: 600;
 }
 .book-author {
-  font-family: var(--mono);
-  font-size: 0.78rem;
+  font-size: 0.9rem;
   color: var(--muted);
 }
 .book-note {
@@ -835,9 +604,6 @@ button {
   margin: 0.2rem 0 0;
   font-size: 0.92rem;
   color: var(--ink-2);
-}
-.panel-link[hidden] {
-  display: none;
 }
 
 .list {
@@ -855,8 +621,7 @@ button {
 .list strong {
   display: inline-block;
   min-width: 5.5rem;
-  font-family: var(--mono);
-  font-size: 0.78rem;
+  font-size: 0.9rem;
   font-weight: 500;
   color: var(--muted);
 }
@@ -868,8 +633,7 @@ button {
   gap: 0.5rem 1rem;
   padding: 1.5rem clamp(1rem, 4vw, 3.5rem);
   border-top: 1px solid var(--line);
-  font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   color: var(--muted);
 }
 .site-footer a {
@@ -902,17 +666,10 @@ button {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-  .loader-bar::after {
+  .loop svg.ready .edge,
+  .loop svg.ready .polarity,
+  .loop svg.ready .loop-mark {
     animation: none;
-    width: 100%;
-    opacity: 0.4;
-  }
-  .chip:hover,
-  .chip.hover,
-  .btn:hover .arrow,
-  .project:hover,
-  .switch-work:hover,
-  .switch-desk:hover {
-    transform: none;
+    stroke-dashoffset: 0;
   }
 }

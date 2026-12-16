@@ -3,11 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Henry Lin, software engineer in Brisbane. Explore my desk, my work and my projects." />
+    <meta name="description" content="Henry Lin, software engineer in Brisbane. My work, projects and experience." />
     <meta name="theme-color" content="#eef1f4" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Henry Lin — Software Engineer" />
-    <meta property="og:description" content="Software engineer in Brisbane building mobile and web apps. Explore my desk, my work and my projects." />
+    <meta property="og:description" content="Software engineer in Brisbane building mobile and web apps. My work, projects and experience." />
     <meta name="twitter:card" content="summary" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Henry Lin — Portfolio</title>
@@ -16,68 +16,64 @@
     <a class="skip-link" href="#about">Skip to content</a>
     <p id="status" class="sr-only" role="status" aria-live="polite"></p>
     <header class="site-nav">
-      <a href="#studio" class="brand" aria-label="Henry Lin, back to top">
+      <a href="#top" class="brand" aria-label="Henry Lin, back to top">
         <img class="brand-mark" src="/favicon.svg" alt="" width="18" height="18" />
         <span class="brand-name">Henry Lin</span>
       </a>
       <nav aria-label="Sections">
-        <a href="#about">About</a>
-        <a href="#studio" data-go="work">Experience</a>
+        <a href="#about" class="nav-optional">About</a>
+        <a href="#experience">Experience</a>
         <a href="#projects">Projects</a>
-        <a href="#books">Books</a>
+        <a href="#books" class="nav-optional">Books</a>
         <a href="#contact">Contact</a>
       </nav>
     </header>
 
     <main>
-    <!-- STUDIO: interactive 3D desk + work scene -->
-    <section id="studio" class="studio" data-mode="desk" aria-label="Interactive desk">
-      <canvas id="scene" aria-hidden="true"></canvas>
-
-      <div class="studio-intro" data-for="desk">
-        <p class="kicker">software engineer · brisbane</p>
-        <h1 class="h1">Hi, I’m Henry. Pull up a chair.</h1>
+    <!-- HERO: name + a live causal loop diagram (the thing my thesis editor builds) -->
+    <section id="top" class="hero" aria-labelledby="hero-name">
+      <div class="hero-text">
+        <h1 class="h1" id="hero-name">Henry Lin</h1>
+        <!-- Claude draft: Henry to check voice (see TODO.md) -->
         <p class="lede">
-          Software Engineering (Hons) graduate from UQ, building mobile and web apps. This is my desk:
-          click anything on it to learn a bit more about me.
+          Software engineer in Brisbane. I build web and mobile interfaces that make complicated
+          systems easier to see and use, from a causal loop diagram editor for my honours thesis to
+          the fitness app I work on at Fortus.
         </p>
         <div class="cta-row">
-          <a href="#projects" class="btn primary">View projects <span class="arrow" aria-hidden="true">→</span></a>
+          <a href="#projects" class="btn primary">View projects</a>
           <a href="#contact" class="btn">Get in touch</a>
         </div>
       </div>
 
-      <div class="loader" aria-hidden="true">
-        <div class="loader-bar"></div>
-        <span>loading desk…</span>
-      </div>
-
-      <nav class="chips" data-for="desk" aria-label="Things on my desk">
-        <!-- filled by main.js -->
-      </nav>
-
-      <aside id="item-panel" class="panel item-panel" hidden aria-labelledby="item-title">
-        <button class="panel-close" type="button" aria-label="Close">×</button>
-        <p class="kicker" data-field="tag"></p>
-        <h2 class="h2" id="item-title" data-field="title" tabindex="-1"></h2>
-        <p class="text" data-field="body"></p>
-        <p class="text panel-link" data-field="link" hidden><a href="#"></a></p>
-      </aside>
-
-      <button class="switch switch-work" type="button" data-go="work" data-for="desk">
-        <span>Work &amp; experience</span><span aria-hidden="true">→</span>
-      </button>
-      <button class="switch switch-desk" type="button" data-go="desk" data-for="work">
-        <span aria-hidden="true">←</span><span>Back to the desk</span>
-      </button>
-
-      <section id="work-panel" class="panel work-panel" data-for="work" aria-labelledby="work-heading">
-        <p class="kicker">experience</p>
-        <h2 class="h2" id="work-heading" tabindex="-1">Where I’ve worked</h2>
-        <div class="work-groups"><!-- filled by main.js --></div>
-      </section>
-
-      <a href="#about" class="scroll-cue" data-for="desk">scroll for more ↓</a>
+      <figure class="loop">
+        <div class="sheet">
+        <!-- paper texture drawn by canvas-ui's Canvas (src/vendor/canvas-ui), behind the drawing -->
+        <canvas class="paper" aria-hidden="true"></canvas>
+        <svg
+          id="loop-svg"
+          viewBox="0 0 520 400"
+          role="img"
+          aria-labelledby="loop-desc"
+        >
+          <title id="loop-desc">
+            Causal loop diagram. Bugs fixed increases app quality, which increases active users,
+            which increases feedback and bug reports, which increases bugs fixed: a reinforcing loop.
+          </title>
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" />
+            </marker>
+          </defs>
+          <g class="edges"></g>
+          <g class="loop-mark" aria-hidden="true"></g>
+          <g class="nodes"></g>
+        </svg>
+        </div>
+        <figcaption>
+          A causal loop diagram, the kind my honours thesis editor builds. Drag a variable to move it.
+        </figcaption>
+      </figure>
     </section>
 
     <!-- ABOUT -->
@@ -98,17 +94,25 @@
       </div>
     </section>
 
+    <!-- EXPERIENCE -->
+    <section id="experience" class="section">
+      <div class="container">
+        <h2 class="h2">Experience</h2>
+        <div class="work-groups"><!-- filled by main.js --></div>
+      </div>
+    </section>
+
     <!-- EDUCATION -->
     <section id="education" class="section">
       <div class="container">
         <h2 class="h2">Education</h2>
 
         <div class="text edu">
-          <h3 class="h3">Bachelor of Engineering (Software) (Hons) · UQ</h3>
+          <h3 class="h3">Bachelor of Engineering (Software) (Hons), University of Queensland</h3>
           <p class="muted">2018 – 2025</p>
-          <p>Thesis: Interactive Causal Loop Diagram GUI using the QSEM framework — High Distinction</p>
-          <p>Dean's Commendation for Academic Excellence — Jun 2025</p>
-          <p>Dean's Commendation for Academic Excellence — Nov 2024</p>
+          <p>Thesis: Interactive Causal Loop Diagram GUI using the QSEM framework (High Distinction)</p>
+          <p>Dean's Commendation for Academic Excellence, Jun 2025</p>
+          <p>Dean's Commendation for Academic Excellence, Nov 2024</p>
         </div>
       </div>
     </section>
@@ -149,8 +153,8 @@
               Machine learning models that flag illicit Bitcoin transactions in the Elliptic dataset,
               tuned for high recall. Compares logistic regression, random forest and XGBoost.
             </p>
-            <p class="muted">UQ course project (COMS4507) · High Distinction</p>
-            <p class="tags">Python · scikit-learn · XGBoost · pandas · Jupyter</p>
+            <p class="muted">UQ course project (COMS4507), High Distinction</p>
+            <p class="tags">Python, scikit-learn, XGBoost, pandas, Jupyter</p>
           </li>
         </ul>
       </div>
@@ -191,8 +195,8 @@
     </main>
 
     <footer class="site-footer">
-      <span>Designed and built by Henry Lin · Brisbane</span>
-      <a href="#studio">Back to top ↑</a>
+      <span>Designed and built by Henry Lin in Brisbane</span>
+      <a href="#top">Back to top</a>
     </footer>
 
     <script type="module" src="/src/main.js"></script>
