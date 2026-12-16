@@ -598,6 +598,7 @@ function printer() {
   spool.position.set(W / 2 + 0.05, 1.4, 0)
   spool.rotation.y = Math.PI / 2
   g.add(spool)
+  g.add(cyl(0.025, 0.025, 0.3, m, { pos: [W / 2 + 0.02, 1.4, 0], rot: [0, 0, Math.PI / 2] }, 12)) // its axle, into the frame
   return {
     group: g,
     size: [2.2, 1.9],
@@ -663,7 +664,7 @@ function lifting() {
     workers: [
       { role: 'push', pos: [0, 0, 0], path: [[-1.0, 0.55], [-0.2, 0.55]], rot: 0 },
       { role: 'lift', pos: [0.4, 0, 0.6], rot: Math.PI * 0.85 },
-      { role: 'idle', pos: [0.82, 0.76, 0], rot: Math.PI * 0.8 },
+      { role: 'point', pos: [1.0, 0, 0.6], rot: -Math.PI * 0.75 },
     ],
   }
 }
@@ -713,7 +714,7 @@ function consoleBox() {
     workers: [
       { role: 'sit', pos: [-0.2, 0.16, D / 2 + 0.58], rot: Math.PI },
       { role: 'push', pos: [0, 0, 0], path: [[W / 2 + 0.35, -0.35], [W / 2 + 0.35, 0.0]] },
-      { role: 'idle', pos: [0.3, Hc, 0.05], rot: Math.PI * 0.75 },
+      { role: 'idle', pos: [-0.5, Hc, -0.1], rot: Math.PI * 0.75 },
     ],
   }
 }

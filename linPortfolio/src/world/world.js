@@ -28,7 +28,13 @@ import { builders, layout } from './items.js'
 import { createFactory } from './factory.js'
 import { createWorker, workerMeshes } from './workers.js'
 
-const PLATE = { w: 16, d: 14 }
+// the build plate: the content's footprint plus about a tile and a half; its right
+// edge is where the truck's road comes in (factory.js EDGE)
+const PLATE = { x0: -7.6, x1: 8, z0: -6.0, z1: 6.75 }
+PLATE.w = PLATE.x1 - PLATE.x0
+PLATE.d = PLATE.z1 - PLATE.z0
+PLATE.cx = (PLATE.x0 + PLATE.x1) / 2
+PLATE.cz = (PLATE.z0 + PLATE.z1) / 2
 
 // In dev, ?motion ignores prefers-reduced-motion, for reviewing the animation on a
 // machine that has it turned on.
@@ -81,9 +87,9 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
 
   /* ---- the plate ---- */
   const plate = new Group()
-  plate.add(rbox(PLATE.w, 0.5, PLATE.d, 0.08, clay(0xd5dbe1), { pos: [0, -0.25, 0], shadow: false }))
+  plate.add(rbox(PLATE.w, 0.5, PLATE.d, 0.08, clay(0xd5dbe1), { pos: [PLATE.cx, -0.25, PLATE.cz], shadow: false }))
   const top = mesh(new PlaneGeometry(PLATE.w - 0.1, PLATE.d - 0.1), new MeshBasicMaterial({ map: floorTexture() }), {
-    pos: [0, 0.002, 0],
+    pos: [PLATE.cx, 0.002, PLATE.cz],
     rot: [-Math.PI / 2, 0, 0],
     shadow: false,
   })
@@ -92,7 +98,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   scene.add(plate)
   // the grid is unlit, so shadows land on a shadow-only layer just above it
   const catcher = mesh(new PlaneGeometry(PLATE.w, PLATE.d), new ShadowMaterial({ opacity: 0.16 }), {
-    pos: [0, 0.004, 0],
+    pos: [PLATE.cx, 0.004, PLATE.cz],
     rot: [-Math.PI / 2, 0, 0],
     shadow: false,
   })
@@ -183,9 +189,12 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const figures = workerMeshes()
   figures.meshes.forEach((m) => scene.add(m))
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
+  // the overview fits the content (objects, belts, the truck at the dock), not the
+  // whole plate; the plate's corners may run a little off screen
   const worldBox = new Box3()
   entries.forEach((e) => worldBox.union(e.bounds))
-  worldBox.expandByPoint(new Vector3(-PLATE.w / 2, -0.5, -PLATE.d / 2)).expandByPoint(new Vector3(PLATE.w / 2, 0, PLATE.d / 2))
+  for (const ring of rings.values()) worldBox.union(new Box3().setFromObject(ring))
+  worldBox.max.x = Math.min(worldBox.max.x, PLATE.x1)
 
   /* ---- camera ---- */
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100)
@@ -205,10 +214,11 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
 
   function apply() {
     const a = size.w / size.h
-    camera.top = view.half
-    camera.bottom = -view.half
-    camera.left = -view.half * a
-    camera.right = view.half * a
+    const half = view.half * driftZoom.k
+    camera.top = half
+    camera.bottom = -half
+    camera.left = -half * a
+    camera.right = half * a
     look.copy(view.target).add(driftOff)
     camera.position.copy(look).addScaledVector(DIR, 40)
     camera.lookAt(look)
@@ -225,19 +235,26 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     if (!drift.on) return
     drift.on = false
     view.target.add(driftOff)
+    view.half *= driftZoom.k
     driftOff.set(0, 0, 0)
+    driftZoom.k = 1
     apply()
   }
+  const driftZoom = { k: 1 }
   function stepDrift(dt) {
     if (!drift.on) return
     drift.t += dt
-    drift.w = Math.min(1, drift.w + dt * 0.25)
+    drift.w = Math.min(1, drift.w + dt * 0.2)
+    // a slow sideways dolly (40 s there and back, about 6 px/s at its fastest)
+    // with a gentle breathing push-in; it eases in from rest after the settle
     const px = (view.half * 2) / size.h // world units per px
     const k = drift.w * drift.w * (3 - 2 * drift.w)
+    const amp = Math.min(40, size.w * 0.03)
     driftOff
       .set(0, 0, 0)
-      .addScaledVector(right, Math.sin(drift.t * 0.21) * 7 * px * k)
-      .addScaledVector(up, Math.sin(drift.t * 0.13 + 0.6) * 3 * px * k)
+      .addScaledVector(right, Math.sin((drift.t * Math.PI * 2) / 40) * amp * px * k)
+      .addScaledVector(up, Math.sin((drift.t * Math.PI * 2) / 56 + 0.6) * amp * 0.3 * px * k)
+    driftZoom.k = 1 - 0.025 * k * (0.5 - 0.5 * Math.cos((drift.t * Math.PI * 2) / 24))
     apply()
   }
 
@@ -269,6 +286,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   let focused = null
   const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
   const easeOut = (t) => 1 - (1 - t) ** 3
+  const easeInOutSine = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t)
+  const easeInOutQuint = (t) => (t < 0.5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5 / 2)
   function goTo(to, duration = 0.9, ease = easeInOut) {
     if (motion.matches || !duration) {
       view.target.copy(to.target)
@@ -406,10 +425,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     size.w = w
     size.h = h
     renderer.setSize(w, h, false)
-    full = fit(worldBox, viewArea('overview'), 1.02)
-    // portrait phones: the plate is wide, so start zoomed in on the middle and let people pan
-    const narrow = w / h < 0.8
-    overview = narrow ? { target: full.target.clone(), half: full.half * 0.5 } : full
+    resizeLimits()
     const to = focused ? fit(byId[focused].bounds, viewArea('focus'), 1.65) : overview
     if (tween) tween.to = to
     else {
@@ -418,30 +434,34 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       apply()
     }
   }
+  function resizeLimits() {
+    full = fit(worldBox, viewArea('overview'), 1.0)
+    // portrait phones: the plate is wide, so start zoomed in on the middle and let people pan
+    const narrow = size.w < 760 && size.w / size.h < 0.8
+    overview = narrow ? { target: full.target.clone(), half: full.half * 0.5 } : full
+  }
   new ResizeObserver(resize).observe(canvas)
 
   /* ---- intro: the plate rises, then everything grows up out of it ---- */
   // Like a model being built: objects extrude from the floor in a ripple out from
-  // Henry's office, then the workers pop in. About 1.5 s; any input skips it.
+  // Henry's office, then the workers appear. About 2.5 s; any input skips it.
   const builds = [...entries.map((e) => ({ o: e.root, pop: false })), ...floorParts]
   const wp = new Vector3()
   let introEnd = 0
   for (const b of builds) {
     b.o.getWorldPosition(wp)
-    b.delay = 0.22 + (b.at ?? Math.hypot(wp.x, wp.z)) * 0.07 + (b.pop ? 0.15 : 0)
-    b.dur = b.pop ? 0.35 : 0.45
+    b.delay = 0.35 + (b.at ?? Math.hypot(wp.x, wp.z)) * 0.14 + (b.pop ? 0.3 : 0)
+    b.dur = b.pop ? 0.4 : 0.7
     b.base = b.o.scale.clone()
     introEnd = Math.max(introEnd, b.delay + b.dur)
   }
   let introT = motion.matches ? introEnd : 0
-  const back = (x) => {
-    const c = 1.6
-    return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2
-  }
+  // extrude with a long ease-out, no overshoot: a model being built, not a toy popping
+  const back = (x) => 1 - (1 - x) ** 4
   function stepIntro(dt) {
     if (introT >= introEnd && builds.done) return
     introT = Math.min(introEnd, introT + dt)
-    const pk = easeOut(Math.min(1, introT / 0.5))
+    const pk = easeOut(Math.min(1, introT / 0.7))
     plate.position.y = (1 - pk) * -0.7
     catcher.position.y = 0.004 + plate.position.y
     for (const b of builds) {
@@ -508,7 +528,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     view.half = overview.half * 1.35
     view.target.copy(overview.target).addScaledVector(up, -overview.half * 0.12)
     apply()
-    goTo(overview, 1.8, easeOut)
+    goTo(overview, 2.8, easeInOutSine)
   }
   frame()
 
@@ -519,14 +539,23 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       stopDrift()
       factory.setFocus(id)
       focused = id
-      goTo(fit(byId[id].bounds, viewArea('focus'), 1.65))
+      goTo(fit(byId[id].bounds, viewArea('focus'), 1.65), 1.3, easeInOutQuint)
     },
     overview() {
       focused = null
       factory.setFocus(null)
-      goTo(overview)
+      goTo(overview, 1.2, easeInOutQuint)
     },
     setHovered,
+    // the free screen area changed (the intro card went away): reframe the
+    // overview, and glide to it if nobody has moved the camera yet
+    refit() {
+      const moved = !drift.on
+      const prev = view.half
+      resizeLimits()
+      if (!focused && !moved) goTo(overview, 0.9)
+      void prev
+    },
     get focused() {
       return focused
     },

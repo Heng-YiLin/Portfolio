@@ -216,7 +216,26 @@ const HUD = 60
 function viewArea(kind) {
   const W = innerWidth
   const H = innerHeight
-  if (kind === 'overview') return { x: 16, y: HUD, w: W - 32, h: H - HUD - 44 }
+  if (kind === 'overview') {
+    // room for the labels' chips round the edges (they hang above and beside objects)
+    const padX = W < 760 ? 16 : 72
+    const a = { x: padX, y: HUD + 46, w: W - padX * 2, h: H - HUD - 46 - 36 }
+    // while the intro card shows, keep the world clear of it: start right of most of it
+    const card = document.getElementById('intro')
+    if (W >= 760 && card && body.dataset.intro !== 'off') {
+      const r = card.getBoundingClientRect()
+      if (r.width && W > H) {
+        // landscape: the card sits bottom-left, so shift the world right of most of it
+        const cut = Math.max(0, r.right - a.x) * 0.7
+        a.x += cut
+        a.w -= cut
+      } else if (r.width) {
+        // portrait: the card sits below, so keep the world above it
+        a.h = Math.max(a.h * 0.5, r.top - 16 - a.y)
+      }
+    }
+    return a
+  }
   if (W < 760) {
     const sheet = entriesEl.offsetHeight || H * 0.56
     return { x: 0, y: HUD, w: W, h: Math.max(120, H - sheet - HUD) }
@@ -272,6 +291,8 @@ async function start() {
     onReady: () => delete tagsEl.dataset.pending,
   })
   body.dataset.mode = 'world'
+  // the intro card closing frees up the left of the screen: reframe the overview
+  new MutationObserver(() => world?.refit()).observe(body, { attributes: true, attributeFilter: ['data-intro'] })
   if (import.meta.env.DEV) window.__world = world // for screenshots and checks in dev
   route()
 }

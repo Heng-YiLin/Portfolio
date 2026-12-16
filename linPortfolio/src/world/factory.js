@@ -1,6 +1,6 @@
 // The factory floor: one logistics story that runs on its own, readable from the
 // overview.
-//   1. A box truck reverses up to the dock at the back, rolls its door up, and
+//   1. A box truck reverses in to the dock on the right edge, rolls its door up, and
 //      drives off again when it is empty. It comes back every CYCLE seconds.
 //   2. Two workers carry its boxes onto the head of the main line. A check-in arch
 //      scans each one (the one accent moment).
@@ -718,8 +718,10 @@ export function createFactory({ ink }) {
     const cab = tx + TRUCK.len
     arm.rotation.x = -1.35 * smooth(EDGE - 0.15, EDGE + 0.1, cab) * (1 - smooth(EDGE, EDGE + 0.5, tx))
     const open = doorOpen(c)
-    T.door.position.y = T.y0 + T.H / 2 + open * (T.H - 0.12)
-    T.door.scale.y = 1 - open * 0.85
+    // it rolls up into the roof: the top edge stays put, the panel shortens
+    const sy = Math.max(0.0001, 1 - open * 0.92)
+    T.door.scale.y = sy
+    T.door.position.y = T.y0 + T.H - 0.02 - (sy * (T.H - 0.04)) / 2
 
     /* every box of this cycle and the two before it */
     let scanK = 0
