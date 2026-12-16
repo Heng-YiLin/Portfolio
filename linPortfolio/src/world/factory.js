@@ -50,11 +50,15 @@ const R = 0.3 // corner radius on the main line
 
 /* the timetable, in seconds within one truck cycle */
 const CYCLE = 32
-const T_IN = 6 // reversing in from out of frame, easing to a stop
-const T_LEAVE = CYCLE - 9.5 // pulling away; out of frame 5.5 s later, then it waits unseen
+// The truck drives in nose-first up the road at the right, braking to a stop past
+// the bay (T_DRIVE), waits a moment, then backs round into the bay (T_BACK).
+const T_DRIVE = 6.5
+const T_BACK = 2.8
+const T_IN = T_DRIVE + 0.4 + T_BACK
+const T_LEAVE = CYCLE - 6.6 // pulls out forward and drives off; out of frame 5.5 s later
 const T_DOOR = 0.8
 const T_OPEN = T_IN + T_DOOR // unloading starts
-const GAP = 1.6 // between boxes put on the line
+const GAP = 1.5 // between boxes put on the line
 const WALK = 1.1 // a carrier's trip from the truck to the line, each way
 const UNPACK = 5.6
 const HEAD = 0.1 // where on the line a box is set down
@@ -382,6 +386,32 @@ const parcelGeo = (tapeColour) =>
     coloured(new BoxGeometry(0.06, 0.006, BOX.d + 0.004).translate(0, BOX.h + 0.002, 0), tapeColour),
   ])
 const flapGeo = new BoxGeometry(BOX.w, 0.008, BOX.d / 2).translate(0, 0, BOX.d / 4) // hinged on its z = 0 edge
+// An opened box: the same walls with no top, lined with a darker inside so it reads
+// as open. Drawn in place of the sealed parcel as soon as its flaps start to lift.
+function openBoxGeo() {
+  const noTop = (g) => {
+    // BoxGeometry's faces come in groups +x, -x, +y, -y, +z, -z: drop the +y one
+    const top = g.groups[2]
+    const idx = [...g.index.array]
+    idx.splice(top.start, top.count)
+    g.setIndex(idx)
+    g.clearGroups()
+    return g
+  }
+  const outer = noTop(new BoxGeometry(BOX.w, BOX.h, BOX.d).translate(0, BOX.h / 2, 0))
+  const t = 0.012 // wall thickness
+  const inner = noTop(new BoxGeometry(BOX.w - 2 * t, BOX.h - t, BOX.d - 2 * t).translate(0, (BOX.h + t) / 2, 0))
+  // turn the liner inside out, so its faces are seen from within the box
+  const ii = inner.index.array
+  for (let i = 0; i < ii.length; i += 3) [ii[i + 1], ii[i + 2]] = [ii[i + 2], ii[i + 1]]
+  const nn = inner.attributes.normal
+  for (let i = 0; i < nn.count; i++) nn.setXYZ(i, -nn.getX(i), -nn.getY(i), -nn.getZ(i))
+  // and a rim across the wall tops
+  const rim = []
+  for (const [w, d, x, z] of [[BOX.w, t, 0, (BOX.d - t) / 2], [BOX.w, t, 0, -(BOX.d - t) / 2], [t, BOX.d, (BOX.w - t) / 2, 0], [t, BOX.d, -(BOX.w - t) / 2, 0]])
+    rim.push(coloured(new BoxGeometry(w, 0.002, d).translate(x, BOX.h, z), parcelMat))
+  return mergeGeometries([coloured(outer, parcelMat), coloured(inner, paint(0x7d6a50)), ...rim])
+}
 const flatGeo = new BoxGeometry(BOX.w * 1.4, 0.02, BOX.d * 1.1).translate(0, 0.01, 0)
 
 // what each station is sent; sizes are the part's x, y, z
@@ -496,27 +526,31 @@ const MAIN = [
   [2.45, -2.6],
 ]
 const DOCK = { x: 6.1, z: -2.6 } // where the truck's rear edge stops; it parks along +x
-export const EDGE = 8 // the gate: the road runs on past it to the plate edge
-export const ROAD_END = 22 // the plate's right edge (world.js PLATE.x1)
-// The truck's rear edge when it is out of the frame: past the right of the view at
-// every size (the overview frames the content, which ends at the gate), yet with
-// its cab still on the floor.
-const OUTSIDE = 20
+export const EDGE = 8 // the right edge of the framed content; the road and gate lie past it
+const ROAD_X = 9.2 // the road runs along z here, in from the front of the floor
+export const ROAD_END = 60 // the road runs on past any view; the floor is endless
+// The truck's routes. Far enough out that it is out of frame at every size and
+// zoom; straight runs and rounded corners, like the belts (polyPath).
+const Z_FAR = 30
+const STOP = [ROAD_X, DOCK.z - 1.4] // its rear edge when it stops past the bay
+const BACK = [STOP, [ROAD_X, DOCK.z], [DOCK.x, DOCK.z]] // the rear edge, backing round into the bay
+const OUT = [[DOCK.x + TRUCK.len, DOCK.z], [ROAD_X, DOCK.z], [ROAD_X, Z_FAR]] // the cab, pulling out
+const GATE = [ROAD_X, DOCK.z + 3.3] // the barrier across the road, south of the bay
 
 // Per station, as offsets from the item's layout position (so moving an item moves
 // its station): where the spur leaves the main line and where it ends, where the
 // worker stands, where the box is set down and opened, where the part goes (with
 // its height), which part, and where the returns cage stands.
 const STATIONS = [
-  { id: 'blockchain', branch: [0.0, 1.6], end: [0.0, 0.95], worker: [-0.45, 0.85], drop: [-0.5, 1.22], load: [-0.25, 0.45, 0.75], part: 'coin', cage: [0.55, 0.98] },
-  { id: 'work', branch: [-1.8, 0], end: [-1.15, 0], worker: [-1.0, 0.5], drop: [-0.6, 0.6], load: [-0.25, 0.7, 0.04], part: 'card', cage: [-1.3, -0.55] },
-  { id: 'printer', branch: [-1.55, 0], end: [-1.15, 0], worker: [-0.95, 0.6], drop: [-0.95, 1.05], load: [-0.62, 0.9, 0.25], part: 'spool', cage: [-1.0, -0.75] },
+  { id: 'blockchain', branch: [0.0, 1.6], end: [0.0, 0.95], worker: [-0.45, 0.85], drop: [-0.5, 1.22], load: [-0.25, 0.45, 0.75], part: 'coin', cage: [0.55, 1.13] },
+  { id: 'work', branch: [-1.8, 0], end: [-1.15, 0], worker: [-1.0, 0.5], drop: [-0.6, 0.71], load: [-0.25, 0.7, 0.04], part: 'card', cage: [-1.3, -0.55] },
+  { id: 'printer', branch: [-1.55, 0], end: [-1.15, 0], worker: [-0.95, 0.6], drop: [-0.95, 1.16], load: [-0.62, 0.9, 0.25], part: 'spool', cage: [-1.0, -1.18] },
   { id: 'console', branch: [-0.3, -2.0], end: [-0.3, -1.2], worker: [0.15, -1.1], drop: [0.55, -1.35], load: [0.0, 0.5, -0.4], part: 'cartridge', cage: [-0.85, -1.35] },
-  { id: 'lifting', branch: [0.0, -2.1], end: [0.0, -0.7], worker: [0.45, -0.7], drop: [0.85, -0.7], load: [1.12, 0.48, 0.0], part: 'plate', cage: [-0.55, -0.85] },
-  { id: 'digicam', branch: [0.3, -2.0], end: [0.3, -0.8], worker: [0.75, -0.75], drop: [1.05, -0.45], load: [0.55, 1.18, -0.05], part: 'battery', cage: [-0.3, -0.95] },
+  { id: 'lifting', branch: [0.0, -2.1], end: [0.0, -0.7], worker: [0.45, -0.7], drop: [0.85, -0.81], load: [1.12, 0.48, 0.0], part: 'plate', cage: [-0.55, -0.85] },
+  { id: 'digicam', branch: [0.3, -2.0], end: [0.3, -0.8], worker: [0.75, -0.75], drop: [1.37, -0.45], load: [0.55, 1.18, -0.05], part: 'battery', cage: [-0.3, -0.95] },
   { id: 'homelab', branch: [1.85, 0], end: [0.95, 0], worker: [1.1, -0.5], drop: [1.1, -0.95], load: [0.0, 0.62, 0.42], part: 'blade', cage: [1.3, 0.75] },
   { id: 'thesis', branch: [1.0, 1.8], end: [1.0, 0.75], worker: [1.45, 0.65], drop: [1.75, 0.95], load: [0.6, 1.05, 0.06], part: 'card', cage: [0.45, 0.95] },
-  { id: 'fortus', branch: [-0.4, 1.9], end: [-0.4, 0.75], worker: [0.15, 0.6], drop: [0.5, 0.95], load: [0.0, 1.05, 0.1], part: 'panel', cage: [-0.95, 0.55] },
+  { id: 'fortus', branch: [-0.4, 1.9], end: [-0.4, 0.75], worker: [0.15, 0.6], drop: [0.5, 0.95], load: [0.0, 1.05, 0.1], part: 'panel', cage: [-0.95, 0.93] },
 ]
 
 // The mail rides the line to its end; a walker takes it from there to Henry's desk.
@@ -605,17 +639,21 @@ export function createFactory({ ink }) {
   const order = [...stations].sort((a, b) => a.sB - b.sB)
   order.forEach((st, k) => (st.k = k))
 
-  /* the road in from the right edge, its gate, and the dock */
+  /* the road in from the front, its gate, the apron to the bay, and the dock */
   const road = new Group()
-  const roadLen = ROAD_END - DOCK.x - 0.05
-  const roadTop = box(roadLen, 0.006, 1.2, clay(0xc2c8cf), { pos: [0, 0.003, 0], shadow: false })
-  road.add(roadTop)
-  for (let x = -roadLen / 2 + 0.25; x < roadLen / 2 - 0.2; x += 0.55) {
-    const dash = box(0.28, 0.004, 0.04, clay(0xf2f4f7), { pos: [x, 0.008, 0], shadow: false })
+  const roadMat = clay(0xc2c8cf)
+  const z0 = STOP[1] - TRUCK.len - 0.5
+  const roadLen = ROAD_END - z0
+  road.add(box(1.2, 0.006, roadLen, roadMat, { pos: [ROAD_X, 0.003, z0 + roadLen / 2], shadow: false }))
+  const apron = ROAD_X - DOCK.x + 0.6
+  road.add(box(apron, 0.006, 1.2, roadMat, { pos: [DOCK.x + apron / 2, 0.003, DOCK.z], shadow: false }))
+  for (let z = DOCK.z + 1.0; z < ROAD_END - 0.3; z += 0.55) {
+    const dash = box(0.04, 0.004, 0.28, clay(0xf2f4f7), { pos: [ROAD_X, 0.008, z], shadow: false })
     dash.userData.noEdges = true
     road.add(dash)
   }
-  add(road, DOCK.x + roadLen / 2 - 0.05, DOCK.z)
+  road.userData.noFrame = true // the overview frames the workshop, not the road out
+  add(road)
   const gate = new Group()
   gate.add(box(0.12, 0.42, 0.12, frameMat, { pos: [0, 0.21, -0.72] }))
   gate.add(box(0.12, 0.42, 0.12, frameMat, { pos: [0, 0.21, 0.72] }))
@@ -625,7 +663,9 @@ export function createFactory({ ink }) {
   arm.position.set(0, 0.36, -0.72)
   for (let i = 0; i < 6; i++) arm.add(box(0.04, 0.04, 0.24, i % 2 ? trim : clay(0xf2f4f7), { pos: [0, 0, 0.14 + i * 0.24] }))
   gate.add(arm)
-  add(gate, EDGE - 0.12, DOCK.z)
+  gate.rotation.y = Math.PI / 2 // across the road, the arm along x
+  gate.userData.noFrame = true
+  add(gate, GATE[0], GATE[1])
   const dock = new Group()
   dock.add(box(0.5, 0.05, 1.3, clay(0x9aa2ab), { pos: [0, 0.025, 0] }))
   for (const s of [-1, 1]) {
@@ -655,22 +695,53 @@ export function createFactory({ ink }) {
   const boxes = batch(parcelGeo(clay(0x6f6250)), vcMat, N * 3, ink)
   const hot = batch(parcelGeo(paint(ACCENT)), vcMat, N * 3, ink) // bound for the open panel's item
   const flaps = batch(flapGeo, parcelMat, N * 2, ink)
+  const opened = batch(openBoxGeo(), vcMat, N, ink) // one box being unpacked per station
   const flats = batch(flatGeo, clay(0xb9a48a), N * 5, ink)
   const blocks = batch(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), clay(0xe3e7ec), N + 1, ink)
   const rounds = batch(new CylinderGeometry(1, 1, 1, 14).translate(0, 0.5, 0), clay(0x7f8a98), N, ink)
   const paddles = batch(paddleGeo, vcMat, N, ink)
-  const batches = [boxes, hot, flaps, flats, blocks, rounds, paddles]
+  const batches = [boxes, hot, opened, flaps, flats, blocks, rounds, paddles]
   batches.forEach((b) => add(b.group))
 
   let focus = null
   const at = { x: 0, z: 0, dx: 1, dz: 0 }
 
   // how far the truck is from the dock within a cycle: 0 docked, 1 at the road's end
-  const truckAway = (c) => {
-    if (c < T_IN) return 1 - easeOut(c / T_IN)
-    if (c < T_LEAVE) return 0
-    if (c < T_LEAVE + 5.5) return easeIn((c - T_LEAVE) / 5.5)
-    return 1
+  // Distance along a run of length D after tau of T seconds: a steady cruise, then
+  // braking evenly to a stop over the last `brake` units, so it is slow where seen.
+  const braked = (tau, T, D, brake) => {
+    const v = (D + brake) / T
+    const t1 = (D - brake) / v
+    if (tau <= t1) return v * tau
+    const u = Math.min(tau, T) - t1
+    return D - brake + v * u - ((v * v) / (4 * brake)) * u * u
+  }
+  const backPath = polyPath(BACK, 1.2)
+  const outPath = polyPath(OUT, 1.2)
+  const inLen = Z_FAR - (STOP[1] - TRUCK.len)
+  const pose = { x: 0, z: 0, hx: 1, hz: 0, on: true }
+  // where the truck is in cycle time c: its centre and the way its cab faces
+  function truckPose(c) {
+    const L = TRUCK.len
+    pose.on = true
+    if (c < T_DRIVE) {
+      // nose-first up the road, cab toward -z
+      const cabZ = Z_FAR - braked(c, T_DRIVE, inLen, 6)
+      Object.assign(pose, { hx: 0, hz: -1, x: ROAD_X, z: cabZ + L / 2 })
+    } else if (c < T_IN) {
+      // backing round into the bay: the rear edge follows BACK, the cab trails
+      backPath.at(ease(Math.max(0, c - T_DRIVE - 0.4) / T_BACK) * backPath.total, at)
+      Object.assign(pose, { hx: -at.dx, hz: -at.dz, x: at.x - (at.dx * L) / 2, z: at.z - (at.dz * L) / 2 })
+    } else if (c < T_LEAVE) {
+      Object.assign(pose, { hx: 1, hz: 0, x: DOCK.x + L / 2, z: DOCK.z })
+    } else if (c < T_LEAVE + 5.5) {
+      // pulling out nose-first: the cab follows OUT; launch is braking played backwards
+      const T = 5.5
+      const d = outPath.total - braked(T - (c - T_LEAVE), T, outPath.total, 6)
+      outPath.at(Math.max(0, d), at)
+      Object.assign(pose, { hx: at.dx, hz: at.dz, x: at.x - (at.dx * L) / 2, z: at.z - (at.dz * L) / 2 })
+    } else pose.on = false
+    return pose
   }
   const doorOpen = (c) => smooth(T_IN, T_IN + T_DOOR, c) * (1 - smooth(T_LEAVE - 0.8, T_LEAVE, c))
 
@@ -724,7 +795,9 @@ export function createFactory({ ink }) {
       const z = lerp(st.e[1], st.drop[1], kLift)
       const y = lerp(BELT.h, 0, kLift) + Math.sin(kLift * Math.PI) * 0.18
       const sy = 1 - kFlat * 0.9
-      target.put(slot, place(x, y, z, by, 1 + kFlat * 0.3, sy, 1))
+      // sealed until the flaps lift; from then on the open box, its lid gone
+      if (kOpen > 0) opened.put(st.i, place(x, y, z, by, 1 + kFlat * 0.3, sy, 1))
+      else target.put(slot, place(x, y, z, by, 1 + kFlat * 0.3, sy, 1))
       if (kOpen > 0 && kFlat < 0.5) {
         // the two flaps swing up and out on the box's top edges
         const top = y + BOX.h * sy
@@ -761,15 +834,19 @@ export function createFactory({ ink }) {
     const c = t - cyc * CYCLE
 
     /* the truck */
-    const away = truckAway(c)
-    // It reverses in from out of frame, easing to a stop at the bay, and later pulls
-    // away the same road until it is out of frame again; there it waits unseen.
-    const tx = lerp(DOCK.x, OUTSIDE, away) // its rear edge; it parks with the cab toward the gate
-    T.group.position.set(tx + TRUCK.len / 2, 0, DOCK.z)
-    T.group.visible = away < 1
-    // the barrier arm lifts as the truck comes near the gate and drops once it is clear
-    const cab = tx + TRUCK.len
-    const gap = Math.max(0, tx - EDGE, EDGE - cab)
+    const tp = truckPose(c)
+    T.group.position.set(tp.x, 0, tp.z)
+    T.group.rotation.y = Math.atan2(-tp.hz, tp.hx)
+    T.group.visible = tp.on
+    // the barrier arm lifts as the truck comes near the gate and drops once it is clear:
+    // the gap is from the gate to the nearest point of the truck's centre line
+    let gap = Infinity
+    if (tp.on) {
+      const ax = tp.x - (tp.hx * TRUCK.len) / 2
+      const az = tp.z - (tp.hz * TRUCK.len) / 2
+      const k = Math.max(0, Math.min(TRUCK.len, (GATE[0] - ax) * tp.hx + (GATE[1] - az) * tp.hz))
+      gap = Math.hypot(GATE[0] - (ax + tp.hx * k), GATE[1] - (az + tp.hz * k))
+    }
     arm.rotation.x = -1.35 * (1 - smooth(0.25, 1.6, gap))
     const open = doorOpen(c)
     // it rolls up into the roof: the top edge stays put, the panel shortens
@@ -797,10 +874,14 @@ export function createFactory({ ink }) {
         const target = focus === st.id ? hot : boxes
         if (t < pick) {
           // still in the truck
-          if (back === 0 && away < 0.97) {
+          if (back === 0 && tp.on) {
             const row = Math.floor(st.k / 3)
             const col = (st.k % 3) - 1
-            boxes.put(slot, place(tx + 0.17 + row * 0.28, 0.3, DOCK.z + col * 0.27, Math.PI / 2))
+            // in the load bed, carried along with the truck
+            const lx = -TRUCK.len / 2 + 0.17 + row * 0.28
+            const lz = col * 0.27
+            const yaw = Math.atan2(-tp.hz, tp.hx)
+            boxes.put(slot, place(tp.x + lx * tp.hx - lz * tp.hz, 0.3, tp.z + lx * tp.hz + lz * tp.hx, Math.PI / 2 + yaw))
           }
         } else if (t < put) {
           // in a carrier's hands
