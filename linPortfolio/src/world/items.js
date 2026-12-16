@@ -79,19 +79,6 @@ function pinboard() {
   })
 }
 
-function carpet() {
-  const tex = textTexture(128, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#d9dee5'
-    ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = '#cfd5dd'
-    ctx.fillRect(0, 0, 64, 64)
-    ctx.fillRect(64, 64, 64, 64)
-  })
-  tex.wrapS = tex.wrapT = RepeatWrapping
-  tex.repeat.set(4, 3.5)
-  return tex
-}
-
 // Henry's cubicle, the main office in the middle of the floor. Built at worker
 // scale, then scaled up so Henry and his office read as the centre of the world.
 // Cut away like a model: partitions on the back and left only.
@@ -101,11 +88,11 @@ function henry() {
   const post = clay(0x5d656e)
   const dark = clay(0x3a4048)
   const top = clay(0xd5dbe1)
-  const drawer = paint(0x8ea3cf)
+  const drawer = clay(0x9aa4b0)
   const FW = 1.36
   const FD = 1.18
   const PH = 0.33 // partition height
-  g.add(mesh(new BoxGeometry(FW, 0.02, FD), textured(carpet()), { pos: [0, 0.01, 0], shadow: false }))
+  g.add(box(FW, 0.02, FD, clay(0xe9ecf0), { pos: [0, 0.01, 0], shadow: false }))
   // partitions: panels between posts, a rail along the top
   const wall = (x0, z0, x1, z1, n) => {
     const len = Math.hypot(x1 - x0, z1 - z0)
@@ -148,7 +135,7 @@ function henry() {
   g.add(box(0.16, 0.008, 0.05, clay(0x50565e), { pos: [mx, DH + 0.011, bz + 0.23] }))
   g.add(box(0.03, 0.008, 0.04, clay(0x50565e), { pos: [mx + 0.13, DH + 0.011, bz + 0.23] }))
   g.add(box(0.08, 0.03, 0.06, dark, { pos: [mx + 0.34, DH + 0.02, bz + 0.12], rot: [0, -0.3, 0] }))
-  g.add(cyl(0.018, 0.016, 0.04, paint(ACCENT), { pos: [mx + 0.24, DH + 0.027, bz + 0.22] }, 14))
+  g.add(cyl(0.018, 0.016, 0.04, clay(0xf2f4f7), { pos: [mx + 0.24, DH + 0.027, bz + 0.22] }, 14))
   g.add(cyl(0.025, 0.03, 0.01, dark, { pos: [mx - 0.3, DH + 0.012, bz + 0.07] }, 12))
   g.add(box(0.008, 0.11, 0.008, dark, { pos: [mx - 0.3, DH + 0.065, bz + 0.07], rot: [0, 0, 0.2] }))
   g.add(cyl(0.012, 0.035, 0.04, paint(0xf2f4f7), { pos: [mx - 0.28, DH + 0.13, bz + 0.09], rot: [0.5, 0, -0.6] }, 14))
@@ -166,7 +153,7 @@ function henry() {
   const chair = new Group()
   chair.userData.live = true
   chair.position.set(mx, 0.02, bz + 0.42)
-  const seat = paint(ACCENT)
+  const seat = clay(0x3a4048)
   chair.add(box(0.13, 0.018, 0.12, seat, { pos: [0, 0.075, 0] }))
   chair.add(box(0.12, 0.12, 0.016, seat, { pos: [0, 0.16, 0.065], rot: [-0.12, 0, 0] }))
   chair.add(cyl(0.01, 0.01, 0.07, dark, { pos: [0, 0.035, 0] }, 8))
@@ -235,6 +222,7 @@ function work() {
   return {
     group: g,
     size: [2.1, 1.0],
+    label: [0.2, -0.35, 0.5],
     workers: [
       { role: 'hammer', pos: [-0.18, 0, 0.22], rot: Math.PI },
       { role: 'point', pos: [0.3, 0, 0.45], rot: Math.PI * 0.9 },
@@ -331,7 +319,7 @@ function thesis() {
   g.add(l)
   // marker tray
   g.add(box(1.2, 0.03, 0.08, frame, { pos: [0.4, 0.3, 0.06] }))
-  g.add(cyl(0.018, 0.018, 0.14, paint(ACCENT), { pos: [0.3, 0.33, 0.07], rot: [0, 0, Math.PI / 2] }, 8))
+  g.add(cyl(0.018, 0.018, 0.14, clay(0x3a4048), { pos: [0.3, 0.33, 0.07], rot: [0, 0, Math.PI / 2] }, 8))
   return {
     group: g,
     size: [3.0, 1.3],
@@ -487,7 +475,7 @@ function blockchain() {
   const flags = [false, true, false, false, true, false, false]
   flags.forEach((f, i) => {
     const k = crate(f ? 0x1f4fd1 : 0xc9b48f, 0.2)
-    if (f) k.material = paint(0x5b7fe0)
+    if (f) k.material = clay(0x5d656e)
     k.position.set(-1.1 + i * 0.36, 0.12, 0)
     k.userData.keep = true // each one moves on its own
     crates.add(k)
@@ -536,7 +524,8 @@ function homelab() {
   const leds = new InstancedMesh(new BoxGeometry(0.03, 0.03, 0.01), new MeshBasicMaterial({ toneMapped: false }), spots.length)
   leds.userData.live = true
   const m4 = new Matrix4()
-  const base = new Color(ACCENT)
+  const base = new Color(0xf2f4f7) // white status lights, with one blue
+  const blue = new Color(ACCENT)
   const off = new Color(0x2a3038)
   const phases = spots.map(() => [Math.random() * 10, 1 + Math.random() * 4])
   spots.forEach(([x, yy], i) => {
@@ -546,7 +535,7 @@ function homelab() {
   g.add(leds)
   // cable down to a patch box on the floor
   g.add(box(0.3, 0.16, 0.24, clay(0x5d656e), { pos: [0.75, 0.08, 0.35] }))
-  g.add(cyl(0.015, 0.015, 0.8, paint(0x1b4f8a), { pos: [0.6, 0.4, 0.38], rot: [0, 0, 0.55] }, 8))
+  g.add(cyl(0.015, 0.015, 0.8, clay(0x3a4048), { pos: [0.6, 0.4, 0.38], rot: [0, 0, 0.55] }, 8))
   const l = ladder(1.5, { lean: 0.15 })
   l.position.set(-0.68, 0, 0.45)
   l.rotation.y = 0.5
@@ -561,7 +550,7 @@ function homelab() {
     ],
     live(t) {
       phases.forEach(([ph, rate], i) => {
-        leds.setColorAt(i, tmp.copy(Math.sin(t * rate + ph) > -0.2 ? base : off))
+        leds.setColorAt(i, tmp.copy(Math.sin(t * rate + ph) > -0.2 ? (i === 3 ? blue : base) : off))
       })
       leds.instanceColor.needsUpdate = true
     },
@@ -589,7 +578,7 @@ function printer() {
   gantry.add(box(W - 0.1, 0.06, 0.08, light, { pos: [0, 0, 0] }))
   const head = new Group()
   head.userData.live = true
-  head.add(box(0.18, 0.18, 0.16, paint(ACCENT), { pos: [0, -0.04, 0] }))
+  head.add(box(0.18, 0.18, 0.16, clay(0x5d656e), { pos: [0, -0.04, 0] }))
   head.add(cyl(0.01, 0.025, 0.08, m, { pos: [0, -0.17, 0] }, 8))
   gantry.add(head)
   gantry.position.y = 1.05
@@ -597,7 +586,7 @@ function printer() {
   // the print: a vase that grows, then starts again
   const print = new Group()
   print.userData.live = true
-  const vase = cyl(0.2, 0.28, 0.5, paint(0x7f9ce8), { pos: [0, 0.25, 0] }, 20)
+  const vase = cyl(0.2, 0.28, 0.5, clay(0xc2c8cf), { pos: [0, 0.25, 0] }, 20)
   print.add(vase)
   print.position.set(0, 0.42, 0)
   g.add(print)
@@ -605,7 +594,7 @@ function printer() {
   const spool = new Group()
   spool.add(cyl(0.22, 0.22, 0.04, m, { pos: [0, 0, -0.07], rot: [Math.PI / 2, 0, 0] }, 24))
   spool.add(cyl(0.22, 0.22, 0.04, m, { pos: [0, 0, 0.07], rot: [Math.PI / 2, 0, 0] }, 24))
-  spool.add(cyl(0.17, 0.17, 0.12, paint(0x7f9ce8), { rot: [Math.PI / 2, 0, 0] }, 24))
+  spool.add(cyl(0.17, 0.17, 0.12, clay(0x9aa4b0), { rot: [Math.PI / 2, 0, 0] }, 24))
   spool.position.set(W / 2 + 0.05, 1.4, 0)
   spool.rotation.y = Math.PI / 2
   g.add(spool)
@@ -639,9 +628,9 @@ function digicam() {
   g.add(rbox(W, Hc, D, 0.12, body, { pos: [0, Hc / 2, 0] }))
   g.add(cyl(0.36, 0.38, 0.14, body, { pos: [0.2, Hc / 2, D / 2 + 0.07], rot: [Math.PI / 2, 0, 0] }, 36))
   g.add(cyl(0.28, 0.28, 0.16, dark, { pos: [0.2, Hc / 2, D / 2 + 0.09], rot: [Math.PI / 2, 0, 0] }, 36))
-  g.add(cyl(0.16, 0.16, 0.02, paint(0x3e5aa8), { pos: [0.2, Hc / 2, D / 2 + 0.17], rot: [Math.PI / 2, 0, 0] }, 28))
+  g.add(cyl(0.16, 0.16, 0.02, clay(0x5d656e), { pos: [0.2, Hc / 2, D / 2 + 0.17], rot: [Math.PI / 2, 0, 0] }, 28))
   g.add(box(0.34, 0.14, 0.03, paint(0xf3f5f8), { pos: [-0.55, Hc - 0.18, D / 2 + 0.01] })) // flash
-  g.add(cyl(0.07, 0.07, 0.06, paint(ACCENT), { pos: [0.6, Hc + 0.03, 0] }, 18)) // shutter
+  g.add(cyl(0.07, 0.07, 0.06, clay(0x3a4048), { pos: [0.6, Hc + 0.03, 0] }, 18)) // shutter
   g.add(box(0.22, 0.03, 0.12, dark, { pos: [0.25, Hc + 0.015, 0] }))
   g.add(box(0.05, 0.55, 0.05, dark, { pos: [-W / 2 - 0.02, 0.3, 0.1], rot: [0, 0, 0.35] })) // strap
   return {
@@ -670,6 +659,7 @@ function lifting() {
   return {
     group: g,
     size: [2.5, 1.2],
+    label: [1.1, -0.1, 0.45],
     workers: [
       { role: 'push', pos: [0, 0, 0], path: [[-1.0, 0.55], [-0.2, 0.55]], rot: 0 },
       { role: 'lift', pos: [0.4, 0, 0.6], rot: Math.PI * 0.85 },
@@ -688,7 +678,7 @@ function controller() {
   for (const s of [-1, 1]) g.add(rbox(0.16, 0.12, 0.34, 0.06, shell, { pos: [s * 0.26, 0.06, 0.1], rot: [0, s * 0.25, 0] }))
   const cols = [0x34a36b, 0xd65c5c, 0x5b7fe0, 0xd9a43a]
   ;[[0, -0.05], [0.05, 0], [-0.05, 0], [0, 0.05]].forEach(([dx, dz], i) =>
-    g.add(cyl(0.022, 0.022, 0.02, paint(cols[i]), { pos: [0.18 + dx, 0.135, -0.02 + dz] }, 10)),
+    g.add(cyl(0.022, 0.022, 0.02, clay(cols[i]), { pos: [0.18 + dx, 0.135, -0.02 + dz] }, 10)),
   )
   g.add(box(0.11, 0.02, 0.035, dark, { pos: [-0.18, 0.135, -0.02] }))
   g.add(box(0.035, 0.02, 0.11, dark, { pos: [-0.18, 0.135, -0.02] }))

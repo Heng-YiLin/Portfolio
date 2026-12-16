@@ -50,7 +50,7 @@ const CYCLE = 28
 const T_IN = 4 // reversing in
 const T_DOOR = 0.8
 const T_OPEN = T_IN + T_DOOR // unloading starts
-const GAP = 1.8 // between boxes put on the line
+const GAP = 1.6 // between boxes put on the line
 const WALK = 1.1 // a carrier's trip from the truck to the line, each way
 const UNPACK = 5.6
 const HEAD = 0.1 // where on the line a box is set down
@@ -147,11 +147,11 @@ function polyPath(pts, r = 0) {
 
 function treadTexture() {
   const tex = textTexture(32, 32, (ctx, w, h) => {
-    ctx.fillStyle = '#3d444c'
+    ctx.fillStyle = '#9aa2ab'
     ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = '#262b31'
+    ctx.fillStyle = '#7f8892'
     ctx.fillRect(0, 0, 6, h) // the gap between two slats
-    ctx.fillStyle = 'rgba(255,255,255,0.07)'
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'
     ctx.fillRect(7, 0, 2, h)
   })
   tex.wrapS = tex.wrapT = RepeatWrapping
@@ -160,9 +160,9 @@ function treadTexture() {
 
 function hubTexture() {
   return textTexture(128, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#5a626b'
+    ctx.fillStyle = '#a3abb4'
     ctx.fillRect(0, 0, w, h)
-    ctx.strokeStyle = '#3d444c'
+    ctx.strokeStyle = '#838c96'
     ctx.lineWidth = 2
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2
@@ -171,7 +171,7 @@ function hubTexture() {
       ctx.lineTo(w / 2 + Math.cos(a) * 64, h / 2 + Math.sin(a) * 64)
       ctx.stroke()
     }
-    ctx.fillStyle = '#8c949e'
+    ctx.fillStyle = '#7f8892'
     ctx.beginPath()
     ctx.arc(w / 2, h / 2, 14, 0, Math.PI * 2)
     ctx.fill()
@@ -179,7 +179,7 @@ function hubTexture() {
 }
 
 const rail = clay(0x9aa2ab)
-const under = clay(0x5d656e)
+const under = clay(0x8c949e)
 const leg = clay(0x6f7780)
 const trim = clay(0x2f343b) // the dark strip along every rail
 const frameMat = clay(0x7a828c)
@@ -237,7 +237,7 @@ function turntable(r) {
   const disc = new Group()
   disc.userData.live = true
   disc.position.y = BELT.h - 0.06
-  const top = mesh(new CircleGeometry(Rr, 40), hubMat, { pos: [0, 0.061, 0], rot: [-Math.PI / 2, 0, 0], shadow: false })
+  const top = mesh(new CircleGeometry(Rr, 24), hubMat, { pos: [0, 0.061, 0], rot: [-Math.PI / 2, 0, 0], shadow: false })
   top.userData.noEdges = true
   disc.add(top)
   disc.add(cyl(Rr, Rr, 0.06, under, { pos: [0, 0.03, 0] }, 40))
@@ -395,7 +395,7 @@ function returnsCage() {
 
 /* ------------------------------------------------------------ the truck */
 
-const TRUCK = { len: 1.75, w: 0.86, bed: 1.2 }
+const TRUCK = { len: 1.6, w: 0.86, bed: 1.08 }
 function truck() {
   const g = new Group() // built along +x with the cab at +x and the rear door at -x
   g.userData.live = true
@@ -434,25 +434,26 @@ function truck() {
 
 /* ------------------------------------------------------------ the plan */
 
-// The main line's centre line, from the dock round the office and back.
+// The main line's centre line, from the dock on the right edge, round the office,
+// to a stop at the back where the mail is collected.
 const MAIN = [
-  [2.0, -3.2],
-  [2.0, -2.6],
+  [5.3, -2.6],
   [3.9, -2.6],
   [3.9, 2.9],
   [-3.9, 2.9],
   [-3.9, -2.6],
-  [-0.15, -2.6],
+  [2.45, -2.6],
 ]
-const DOCK = { x: 2.0, z: -4.12 } // where the truck's rear edge stops
-const ROAD_END = -15
+const DOCK = { x: 6.1, z: -2.6 } // where the truck's rear edge stops; it parks along +x
+const EDGE = 8 // the plate's right edge, where the road meets the gate
+const OUTSIDE = 10.2 // the truck's rear edge when it is out of sight past the gate
 
 // Per station, as offsets from the item's layout position (so moving an item moves
 // its station): where the spur leaves the main line and where it ends, where the
 // worker stands, where the box is set down and opened, where the part goes (with
 // its height), which part, and where the returns cage stands.
 const STATIONS = [
-  { id: 'blockchain', branch: [-1.0, 1.6], end: [-1.0, 0.95], worker: [-0.6, 0.85], drop: [-0.6, 1.25], load: [-0.25, 0.45, 0.75], part: 'coin', cage: [-1.4, 0.95] },
+  { id: 'blockchain', branch: [0.0, 1.6], end: [0.0, 0.95], worker: [-0.45, 0.85], drop: [-0.5, 1.22], load: [-0.25, 0.45, 0.75], part: 'coin', cage: [0.55, 0.98] },
   { id: 'work', branch: [-1.8, 0], end: [-1.15, 0], worker: [-1.0, 0.5], drop: [-0.6, 0.6], load: [-0.25, 0.7, 0.04], part: 'card', cage: [-1.3, -0.55] },
   { id: 'printer', branch: [-1.55, 0], end: [-1.15, 0], worker: [-0.95, 0.6], drop: [-0.95, 1.05], load: [-0.62, 0.9, 0.25], part: 'spool', cage: [-1.0, -0.75] },
   { id: 'console', branch: [-0.3, -2.0], end: [-0.3, -1.2], worker: [0.15, -1.1], drop: [0.55, -1.35], load: [0.0, 0.5, -0.4], part: 'cartridge', cage: [-0.85, -1.35] },
@@ -463,8 +464,8 @@ const STATIONS = [
   { id: 'fortus', branch: [-0.4, 1.9], end: [-0.4, 0.75], worker: [0.15, 0.6], drop: [0.5, 0.95], load: [0.0, 1.05, 0.1], part: 'panel', cage: [-0.95, 0.55] },
 ]
 
-// The mail walker's route, from the truck to Henry's desk.
-const MAIL_ROUTE = [[1.45, -3.85], [1.2, -3.3], [1.2, -1.9], [1.95, -1.5], [1.95, 0.55], [0.85, 0.4]]
+// The mail rides the line to its end; a walker takes it from there to Henry's desk.
+const MAIL_ROUTE = [[2.35, -2.17], [1.95, -1.6], [1.95, 0.55], [0.85, 0.4]]
 const MAIL_SPEED = 0.62
 const MAIL_DESK = [0.55, 0.44, -0.5]
 
@@ -498,8 +499,8 @@ export function createFactory({ ink }) {
   const last = MAIN[MAIN.length - 1]
   add(along(bumper(), last[0] + 0.03, last[1], 1, 0))
 
-  // the check-in arch, just past the first corner
-  const scanAt = [2.8, -2.6]
+  // the check-in arch, just after the head of the line
+  const scanAt = [4.85, -2.6]
   const sScan = main.sAt(...scanAt)
   const scan = scanner()
   add(along(scan.group, scanAt[0], scanAt[1], 1, 0))
@@ -551,38 +552,51 @@ export function createFactory({ ink }) {
   const order = [...stations].sort((a, b) => a.sB - b.sB)
   order.forEach((st, k) => (st.k = k))
 
-  /* the road and the dock */
+  /* the road in from the right edge, its gate, and the dock */
   const road = new Group()
-  const roadLen = -ROAD_END - 7
-  road.add(box(1.25, 0.06, roadLen, clay(0x8c949e), { pos: [0, -0.03, 0] }))
-  for (let z = -roadLen / 2 + 0.3; z < roadLen / 2; z += 0.8) {
-    const dash = box(0.05, 0.004, 0.36, paint(0xf2f4f7), { pos: [0, 0.002, z], shadow: false })
+  const roadLen = EDGE - DOCK.x + 0.1
+  const roadTop = box(roadLen, 0.006, 1.2, clay(0xc2c8cf), { pos: [0, 0.003, 0], shadow: false })
+  road.add(roadTop)
+  for (let x = -roadLen / 2 + 0.25; x < roadLen / 2 - 0.2; x += 0.55) {
+    const dash = box(0.28, 0.004, 0.04, clay(0xf2f4f7), { pos: [x, 0.008, 0], shadow: false })
     dash.userData.noEdges = true
     road.add(dash)
   }
-  add(road, DOCK.x, -7 - roadLen / 2)
+  add(road, DOCK.x + roadLen / 2 - 0.05, DOCK.z)
+  const gate = new Group()
+  gate.add(box(0.12, 0.42, 0.12, frameMat, { pos: [0, 0.21, -0.72] }))
+  gate.add(box(0.12, 0.42, 0.12, frameMat, { pos: [0, 0.21, 0.72] }))
+  gate.add(box(0.16, 0.06, 0.16, darkMat, { pos: [0, 0.45, -0.72] }))
+  const arm = new Group()
+  arm.userData.live = true
+  arm.position.set(0, 0.36, -0.72)
+  for (let i = 0; i < 6; i++) arm.add(box(0.04, 0.04, 0.24, i % 2 ? trim : clay(0xf2f4f7), { pos: [0, 0, 0.14 + i * 0.24] }))
+  gate.add(arm)
+  add(gate, EDGE - 0.12, DOCK.z)
   const dock = new Group()
-  dock.add(box(1.3, 0.05, 0.5, clay(0x9aa2ab), { pos: [0, 0.025, 0] }))
+  dock.add(box(0.5, 0.05, 1.3, clay(0x9aa2ab), { pos: [0, 0.025, 0] }))
   for (const s of [-1, 1]) {
-    dock.add(box(0.08, 0.14, 0.08, darkMat, { pos: [s * 0.55, 0.12, -0.26] })) // dock bumpers
-    dock.add(cyl(0.04, 0.04, 0.42, trim, { pos: [s * 0.72, 0.21, -0.2] }, 10)) // bollards
+    dock.add(box(0.08, 0.14, 0.08, darkMat, { pos: [0.26, 0.12, s * 0.55] })) // dock bumpers
+    dock.add(cyl(0.04, 0.04, 0.42, trim, { pos: [0.2, 0.21, s * 0.72] }, 10)) // bollards
   }
-  add(dock, DOCK.x, DOCK.z + 0.27)
+  add(dock, DOCK.x - 0.27, DOCK.z)
   const T = truck()
   add(T.group)
 
   /* who moves the boxes and the mail */
-  const carriers = [-0.17, 0.17].map((ox) => {
-    const wk = createWorker({ role: 'haul', pos: [DOCK.x + ox, 0, DOCK.z + 0.2] })
+  const carriers = [-0.17, 0.17].map((oz) => {
+    const wk = createWorker({ role: 'haul', pos: [DOCK.x - 0.2, 0, DOCK.z + oz] })
     workers.push(wk)
-    return { wk, ox }
+    return { wk, oz }
   })
   const head = main.at(HEAD)
-  const zA = DOCK.z + 0.18 // a carrier at the truck
-  const zB = head.z - 0.22 // a carrier at the line head
-  const mailer = createWorker({ role: 'haul', pos: [...MAIL_ROUTE[0].slice(0, 1), 0, MAIL_ROUTE[0][1]] })
+  const xA = DOCK.x - 0.18 // a carrier at the truck
+  const xB = head.x + 0.24 // a carrier at the line head
+  const mailer = createWorker({ role: 'haul', pos: [MAIL_ROUTE[0][0], 0, MAIL_ROUTE[0][1]] })
   workers.push(mailer)
-  const mail = polyPath(MAIL_ROUTE, 0)
+  const mailPath = polyPath(MAIL_ROUTE, 0)
+  // the mail is the last thing off the truck and rides to the end of the line
+  const mail = { k: STATIONS.length, route: main.total - HEAD - 0.12 }
 
   /* what is drawn each frame */
   const boxes = batch(parcelGeo(clay(0x6f6250)), vcMat, N * 3, ink)
@@ -590,7 +604,7 @@ export function createFactory({ ink }) {
   const flaps = batch(flapGeo, parcelMat, N * 2, ink)
   const flats = batch(flatGeo, clay(0xb9a48a), N * 5, ink)
   const blocks = batch(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), clay(0xe3e7ec), N + 1, ink)
-  const rounds = batch(new CylinderGeometry(1, 1, 1, 20).translate(0, 0.5, 0), clay(0x7f8a98), N, ink)
+  const rounds = batch(new CylinderGeometry(1, 1, 1, 14).translate(0, 0.5, 0), clay(0x7f8a98), N, ink)
   const paddles = batch(paddleGeo, vcMat, N, ink)
   const batches = [boxes, hot, flaps, flats, blocks, rounds, paddles]
   batches.forEach((b) => add(b.group))
@@ -602,7 +616,7 @@ export function createFactory({ ink }) {
   const truckAway = (c) => {
     if (c < T_IN) return 1 - easeOut(c / T_IN)
     if (c < CYCLE - 6.6) return 0
-    if (c < CYCLE - 2.6) return easeIn((c - (CYCLE - 6.6)) / 4)
+    if (c < CYCLE - 3.1) return easeIn((c - (CYCLE - 6.6)) / 3.5)
     return 1
   }
   const doorOpen = (c) => smooth(T_IN, T_IN + T_DOOR, c) * (1 - smooth(CYCLE - 7.4, CYCLE - 6.6, c))
@@ -695,10 +709,14 @@ export function createFactory({ ink }) {
 
     /* the truck */
     const away = truckAway(c)
-    const tz = lerp(DOCK.z, ROAD_END + 2, away) // its rear edge
-    T.group.position.set(DOCK.x, 0, tz - TRUCK.len / 2)
-    T.group.rotation.y = -Math.PI / 2 // cab toward -z, door toward the dock
-    T.group.scale.setScalar(away > 0.97 ? Math.max(0.0001, (1 - away) / 0.03) : 1)
+    const tx = lerp(DOCK.x, OUTSIDE, away) // its rear edge; it parks with the cab toward the gate
+    T.group.position.set(tx + TRUCK.len / 2, 0, DOCK.z)
+    // past the gate it shrinks away into the edge, as if driving off the model
+    const past = tx + TRUCK.len * 0.5 - EDGE
+    T.group.scale.setScalar(past > 0 ? Math.max(0.0001, 1 - past / 1.2) : 1)
+    // the barrier arm lifts while the truck is passing through the gate
+    const cab = tx + TRUCK.len
+    arm.rotation.x = -1.35 * smooth(EDGE - 0.15, EDGE + 0.1, cab) * (1 - smooth(EDGE, EDGE + 0.5, tx))
     const open = doorOpen(c)
     T.door.position.y = T.y0 + T.H / 2 + open * (T.H - 0.12)
     T.door.scale.y = 1 - open * 0.85
@@ -722,12 +740,12 @@ export function createFactory({ ink }) {
           if (back === 0 && away < 0.97) {
             const row = Math.floor(st.k / 3)
             const col = (st.k % 3) - 1
-            boxes.put(slot, place(DOCK.x + col * 0.27, 0.3, tz - 0.17 - row * 0.28, 0))
+            boxes.put(slot, place(tx + 0.17 + row * 0.28, 0.3, DOCK.z + col * 0.27, Math.PI / 2))
           }
         } else if (t < put) {
           // in a carrier's hands
           const u = ease((t - pick) / WALK)
-          target.put(slot, place(DOCK.x + carriers[st.k % 2].ox, 0.12, lerp(zA, zB, u) + 0.12, 0))
+          target.put(slot, place(lerp(xA, xB, u) - 0.12, 0.12, DOCK.z + carriers[st.k % 2].oz, Math.PI / 2))
         } else if (t < arrive) {
           const p = onRoute(st, HEAD + (t - put) * SPEED)
           target.put(slot, place(p.x, BELT.h, p.z, p.yaw))
@@ -739,7 +757,6 @@ export function createFactory({ ink }) {
         }
       }
     }
-    scan.set(scanK)
 
     /* pushers sweep across as their box is shoved, then draw back */
     for (const st of stations) {
@@ -757,7 +774,7 @@ export function createFactory({ ink }) {
     carriers.forEach((cr, j) => {
       let u = -1
       let carrying = false
-      for (const st of order) {
+      for (const st of [...order, mail]) {
         if (st.k % 2 !== j) continue
         const pick = T_OPEN + st.k * GAP
         if (c >= pick && c < pick + WALK) {
@@ -766,47 +783,71 @@ export function createFactory({ ink }) {
         } else if (c >= pick + WALK && c < pick + 2 * WALK) u = 1 - ease((c - pick - WALK) / WALK)
       }
       const moving = u >= 0
-      cr.wk.group.position.set(DOCK.x + cr.ox, 0.05 * (1 - smooth(zA + 0.25, zA + 0.35, moving ? lerp(zA, zB, u) : zA)), moving ? lerp(zA, zB, u) : zA)
-      cr.wk.group.rotation.y = carrying ? 0 : Math.PI
+      const x = moving ? lerp(xA, xB, u) : xA
+      cr.wk.group.position.set(x, 0.05 * smooth(DOCK.x - 0.6, DOCK.x - 0.5, x), DOCK.z + cr.oz) // up on the dock plate
+      cr.wk.group.rotation.y = carrying ? -Math.PI / 2 : Math.PI / 2
       cr.wk.state.moving = moving
       cr.wk.state.carrying = carrying
     })
 
-    /* the mail: one letter per truck, walked to Henry's desk */
+    /* the mail: off the truck last, along the whole line, then walked to Henry */
     {
-      const L = mail.total
+      const L = mailPath.total
       const walk = L / MAIL_SPEED
-      const m0 = T_OPEN + 0.4
       let dist = 0
       let moving = false
       let carrying = false
       let returning = false
-      if (c >= m0 && c < m0 + walk) {
-        dist = (c - m0) * MAIL_SPEED
-        moving = carrying = true
-      } else if (c >= m0 + walk && c < m0 + walk + 0.9) dist = L
-      else if (c >= m0 + walk + 0.9 && c < m0 + 2 * walk + 0.9) {
-        dist = L - (c - m0 - walk - 0.9) * MAIL_SPEED
-        moving = returning = true
+      let letter = null // where the letter is drawn, if anywhere
+      for (let back = 1; back >= 0; back--) {
+        const cy = cyc - back
+        if (cy < 0) continue
+        const pick = cy * CYCLE + T_OPEN + mail.k * GAP
+        const put = pick + WALK
+        const arrive = put + mail.route / SPEED
+        if (t >= pick && t < put) {
+          const u = ease((t - pick) / WALK)
+          letter = [lerp(xA, xB, u) - 0.12, 0.18, DOCK.z + carriers[mail.k % 2].oz, Math.PI / 2]
+        } else if (t >= put && t < arrive) {
+          main.at(HEAD + (t - put) * SPEED, at)
+          letter = [at.x, BELT.h, at.z, yawOf(at.dx, at.dz)]
+          scanK = Math.max(scanK, 1 - smooth(0.04, 0.22, Math.abs(HEAD + (t - put) * SPEED - sScan)))
+        } else if (t >= arrive) {
+          const lt = t - arrive
+          const tUp = 0.6
+          if (lt < tUp) {
+            // picked up off the end of the line
+            main.at(HEAD + mail.route, at)
+            const k = ease(lt / tUp)
+            letter = [lerp(at.x, MAIL_ROUTE[0][0] - 0.02, k), lerp(BELT.h, 0.2, k), lerp(at.z, MAIL_ROUTE[0][1] - 0.11, k), 0]
+            mailer.state.reach = 1
+          } else if (lt < tUp + walk) {
+            dist = (lt - tUp) * MAIL_SPEED
+            moving = carrying = true
+          } else if (lt < tUp + walk + 0.9) {
+            dist = L
+            const k = ease((lt - tUp - walk) / 0.6)
+            mailPath.at(L, at)
+            letter = [lerp(at.x - 0.11, MAIL_DESK[0], k), lerp(0.2, MAIL_DESK[1], k) + Math.sin(k * Math.PI) * 0.08, lerp(at.z, MAIL_DESK[2], k), 0.3]
+          } else if (lt < tUp + 2 * walk + 0.9) {
+            dist = L - (lt - tUp - walk - 0.9) * MAIL_SPEED
+            moving = returning = true
+          }
+          if (lt >= tUp + walk + 0.6 && lt < tUp + walk + 9) letter = [MAIL_DESK[0], MAIL_DESK[1], MAIL_DESK[2], 0.3]
+        }
       }
-      mail.at(dist, at)
+      mailPath.at(dist, at)
       mailer.group.position.set(at.x, 0, at.z)
       let yaw = yawOf(at.dx, at.dz) + (returning ? Math.PI : 0)
-      if (!moving && dist >= L) yaw = yawOf(MAIL_DESK[0] - at.x, MAIL_DESK[2] - at.z)
+      if (!moving) yaw = dist >= L ? yawOf(MAIL_DESK[0] - at.x, MAIL_DESK[2] - at.z) : Math.PI // waiting, facing the line's end
       mailer.group.rotation.y = yaw
       mailer.state.moving = moving
       mailer.state.carrying = carrying
-      const lt = c - (m0 + walk)
-      if (carrying) {
-        blocks.put(N, place(at.x + Math.sin(yaw) * 0.11, 0.2, at.z + Math.cos(yaw) * 0.11, yaw, 0.13, 0.012, 0.09))
-      } else if (lt >= 0 && lt < 8) {
-        const k = ease(lt / 0.6)
-        const x = lerp(at.x + Math.sin(yaw) * 0.11, MAIL_DESK[0], k)
-        const z = lerp(at.z + Math.cos(yaw) * 0.11, MAIL_DESK[2], k)
-        const y = lerp(0.2, MAIL_DESK[1], k) + Math.sin(k * Math.PI) * 0.08
-        blocks.put(N, place(x, y, z, 0.3, 0.13, 0.012, 0.09))
-      }
+      if (carrying) letter = [at.x + Math.sin(yaw) * 0.11, 0.2, at.z + Math.cos(yaw) * 0.11, yaw]
+      if (letter) blocks.put(N, place(letter[0], letter[1], letter[2], letter[3], 0.16, 0.014, 0.11))
     }
+
+    scan.set(scanK)
 
     /* returns cages: one more flat for each box unpacked, up to four */
     for (const st of stations) {

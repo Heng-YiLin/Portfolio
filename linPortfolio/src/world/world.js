@@ -29,6 +29,12 @@ import { createFactory } from './factory.js'
 import { createWorker, workerMeshes } from './workers.js'
 
 const PLATE = { w: 16, d: 14 }
+
+// In dev, ?motion ignores prefers-reduced-motion, for reviewing the animation on a
+// machine that has it turned on.
+const forceMotion = import.meta.env.DEV && new URLSearchParams(location.search).has('motion')
+const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)')
+const motion = { get matches() { return !forceMotion && reducedQuery.matches } }
 const YAW = Math.PI / 4
 const PITCH = (33 * Math.PI) / 180
 const DIR = new Vector3(Math.cos(PITCH) * Math.sin(YAW), Math.sin(PITCH), Math.cos(PITCH) * Math.cos(YAW))
@@ -131,7 +137,9 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     })
     scene.add(root)
     const bounds = new Box3().setFromObject(root)
-    entries.push({ id: item.id, root, ink, bounds, anchor: new Vector3(x, bounds.max.y + 0.25, z), hover: 0, rest: 0 })
+    // the label hangs over the object's top, or over a point the builder names to keep it off the belts
+    const [lx, ly, lz] = built.label ?? [0, 0, 0]
+    entries.push({ id: item.id, root, ink, bounds, anchor: new Vector3(x + lx, bounds.max.y + 0.25 + ly, z + lz), hover: 0, rest: 0 })
   }
   const floorParts = [] // things that grow out of the plate in the intro, besides the objects
   for (const t of TRAFFIC) {
@@ -212,7 +220,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   // ends it for good. Never with reduced motion.
   const look = new Vector3()
   const driftOff = new Vector3()
-  const drift = { on: !matchMedia('(prefers-reduced-motion: reduce)').matches, w: 0, t: 0 }
+  const drift = { on: !motion.matches, w: 0, t: 0 }
   function stopDrift() {
     if (!drift.on) return
     drift.on = false
@@ -257,7 +265,6 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   }
 
   /* ---- motion ---- */
-  const motion = matchMedia('(prefers-reduced-motion: reduce)')
   let tween = null
   let focused = null
   const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
@@ -525,5 +532,15 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     },
     // dev checks: draw calls, clock
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, t, still: motion.matches, intro: introT }),
+    heavy: () => {
+      const out = []
+      scene.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return
+        const g = o.geometry
+        const tris = (g.index ? g.index.count : g.attributes.position.count) / 3
+        out.push([Math.round(tris * (o.count ?? 1)), o.castShadow, o.parent?.type, o.userData.itemId ?? ''])
+      })
+      return out.sort((a, b) => b[0] - a[0]).slice(0, 25)
+    },
   }
 }

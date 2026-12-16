@@ -12,10 +12,10 @@ export const SIZE = 0.36 // worker height in world units
 const TORSO_Y = 0.56
 
 const geo = {
-  head: new SphereGeometry(0.1, 24, 16),
-  torso: new CapsuleGeometry(0.11, 0.22, 8, 20),
-  arm: new CapsuleGeometry(0.045, 0.26, 6, 12),
-  leg: new CapsuleGeometry(0.05, 0.26, 6, 12),
+  head: new SphereGeometry(0.1, 14, 9),
+  torso: new CapsuleGeometry(0.11, 0.22, 3, 12),
+  arm: new CapsuleGeometry(0.045, 0.26, 3, 8),
+  leg: new CapsuleGeometry(0.05, 0.26, 3, 8),
   crate: new BoxGeometry(0.34, 0.24, 0.26),
   tool: new BoxGeometry(0.05, 0.22, 0.05),
 }

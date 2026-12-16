@@ -83,9 +83,15 @@ export function mesh(geometry, mat, { pos = [0, 0, 0], rot = [0, 0, 0], scale, s
   return m
 }
 export const box = (w, h, d, mat, opts) => mesh(new BoxGeometry(w, h, d), mat, opts)
-export const rbox = (w, h, d, r, mat, opts) => mesh(new RoundedBoxGeometry(w, h, d, 3, r), mat, opts)
-export const cyl = (rt, rb, h, mat, opts, seg = 24) => mesh(new CylinderGeometry(rt, rb, h, seg), mat, opts)
-export const sphere = (r, mat, opts, seg = 16) => mesh(new SphereGeometry(r, seg, Math.max(8, seg * 0.66)), mat, opts)
+export const rbox = (w, h, d, r, mat, opts) => mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat, opts)
+// Segments scale with size: small parts need few, but never under 12, or the
+// 35 deg edge lines start drawing every facet of a cylinder.
+const segs = (r, max) => (max <= 8 ? max : Math.max(12, Math.min(max, Math.round(10 + r * 30)))) // <= 8 is a deliberate polygon
+export const cyl = (rt, rb, h, mat, opts, seg = 24) => mesh(new CylinderGeometry(rt, rb, h, segs(Math.max(rt, rb), seg)), mat, opts)
+export const sphere = (r, mat, opts, seg = 16) => {
+  const n = Math.min(seg, 12)
+  return mesh(new SphereGeometry(r, n, Math.max(6, Math.round(n * 0.6))), mat, opts)
+}
 
 // Draw onto a canvas and use it as a texture (screens, boards, cards).
 export function textTexture(width, height, draw) {
