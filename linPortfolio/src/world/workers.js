@@ -9,13 +9,20 @@ import { INK, paint } from './kit.js'
 
 const H = 1 // figure is built 1 unit tall, then scaled by SIZE
 export const SIZE = 0.36 // worker height in world units
-const TORSO_Y = 0.56
+const TORSO_Y = 0.56 // the torso spans 0.34 to 0.78
+// Joints sit inside the torso, and each limb's round top cap is centred on its
+// pivot, so however far a limb swings its end stays a circle inside the body: one
+// shape, never a gap. Only the head floats (the pictogram look).
+const SHOULDER = { x: 0.098, y: 0.665 }
+const HIP = { x: 0.056, y: 0.44 }
+const ARM = { r: 0.045, l: 0.26 } // capsule radius and straight length
+const LEG = { r: 0.05, l: HIP.y - 0.05 } // the foot's cap just touches the floor
 
 const geo = {
   head: new SphereGeometry(0.1, 14, 9),
   torso: new CapsuleGeometry(0.11, 0.22, 3, 12),
-  arm: new CapsuleGeometry(0.045, 0.26, 3, 8),
-  leg: new CapsuleGeometry(0.05, 0.26, 3, 8),
+  arm: new CapsuleGeometry(ARM.r, ARM.l, 3, 8),
+  leg: new CapsuleGeometry(LEG.r, LEG.l, 3, 8),
   crate: new BoxGeometry(0.34, 0.24, 0.26),
   tool: new BoxGeometry(0.05, 0.22, 0.05),
 }
@@ -39,17 +46,19 @@ function figure() {
   const head = new Group()
   head.position.set(0, 0.92, 0)
   head.add(part('head'))
-  const limb = (kind, x, y, drop) => {
+  const limb = (kind, x, y, l, splay) => {
     const pivot = new Group()
     pivot.position.set(x, y, 0)
-    pivot.add(part(kind, [0, -drop, 0]))
+    pivot.rotation.z = splay
+    pivot.add(part(kind, [0, -l / 2, 0])) // its top cap's centre on the pivot
     root.add(pivot)
     return pivot
   }
-  const armL = limb('arm', -0.175, 0.72, 0.17)
-  const armR = limb('arm', 0.175, 0.72, 0.17)
-  const legL = limb('leg', -0.06, 0.36, 0.18)
-  const legR = limb('leg', 0.06, 0.36, 0.18)
+  // arms hang a touch out from the body so they read beside it
+  const armL = limb('arm', -SHOULDER.x, SHOULDER.y, ARM.l, -0.14)
+  const armR = limb('arm', SHOULDER.x, SHOULDER.y, ARM.l, 0.14)
+  const legL = limb('leg', -HIP.x, HIP.y, LEG.l, 0)
+  const legR = limb('leg', HIP.x, HIP.y, LEG.l, 0)
   root.add(body, head)
   return { root, body, head, armL, armR, legL, legR }
 }
@@ -105,12 +114,12 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     f.root.add(crate)
   }
   if (role === 'hammer') {
-    f.armR.add(part('tool', [0, -0.32, 0.06], [Math.PI / 2, 0, 0]))
+    f.armR.add(part('tool', [0, -0.3, 0.06], [Math.PI / 2, 0, 0]))
   }
   if (role === 'sit' || role === 'type') {
     // seated: thighs forward, body a little lower
     f.legL.rotation.x = f.legR.rotation.x = -1.45
-    f.root.position.y = -0.18 // keeps the hips at seat height
+    f.root.position.y = 0.18 - HIP.y // keeps the hips at seat height
   }
 
   const state = {} // set from outside for the haul and station roles

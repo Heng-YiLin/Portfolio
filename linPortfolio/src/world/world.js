@@ -553,6 +553,13 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     // dev checks: draw calls, clock
     // dev: jump the clock, e.g. to look at a moment of the truck's cycle
     seek: (to) => void (t = to),
+    // dev: put the camera anywhere, past the zoom limits, e.g. to inspect a figure
+    look: (x, z, half) => {
+      tween = null
+      view.target.set(x, 0.15, z)
+      view.half = half
+      apply()
+    },
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, t, still: motion.matches, intro: introT }),
   }
 }
