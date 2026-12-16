@@ -46,8 +46,9 @@ const TILE = 0.12 // tread slat pitch
 const R = 0.3 // corner radius on the main line
 
 /* the timetable, in seconds within one truck cycle */
-const CYCLE = 28
-const T_IN = 4 // reversing in
+const CYCLE = 32
+const T_IN = 6 // reversing in from out of frame, easing to a stop
+const T_LEAVE = CYCLE - 9.5 // pulling away; out of frame 5.5 s later, then it waits unseen
 const T_DOOR = 0.8
 const T_OPEN = T_IN + T_DOOR // unloading starts
 const GAP = 1.6 // between boxes put on the line
@@ -446,7 +447,11 @@ const MAIN = [
 ]
 const DOCK = { x: 6.1, z: -2.6 } // where the truck's rear edge stops; it parks along +x
 export const EDGE = 8 // the gate: the road runs on past it to the plate edge
-const OUTSIDE = 10.2 // the truck's rear edge when it is out of sight past the gate
+export const ROAD_END = 22 // the plate's right edge (world.js PLATE.x1)
+// The truck's rear edge when it is out of the frame: past the right of the view at
+// every size (the overview frames the content, which ends at the gate), yet with
+// its cab still on the floor.
+const OUTSIDE = 20
 
 // Per station, as offsets from the item's layout position (so moving an item moves
 // its station): where the spur leaves the main line and where it ends, where the
@@ -554,7 +559,7 @@ export function createFactory({ ink }) {
 
   /* the road in from the right edge, its gate, and the dock */
   const road = new Group()
-  const roadLen = EDGE - DOCK.x + 0.1
+  const roadLen = ROAD_END - DOCK.x - 0.05
   const roadTop = box(roadLen, 0.006, 1.2, clay(0xc2c8cf), { pos: [0, 0.003, 0], shadow: false })
   road.add(roadTop)
   for (let x = -roadLen / 2 + 0.25; x < roadLen / 2 - 0.2; x += 0.55) {
@@ -615,11 +620,11 @@ export function createFactory({ ink }) {
   // how far the truck is from the dock within a cycle: 0 docked, 1 at the road's end
   const truckAway = (c) => {
     if (c < T_IN) return 1 - easeOut(c / T_IN)
-    if (c < CYCLE - 6.6) return 0
-    if (c < CYCLE - 3.1) return easeIn((c - (CYCLE - 6.6)) / 3.5)
+    if (c < T_LEAVE) return 0
+    if (c < T_LEAVE + 5.5) return easeIn((c - T_LEAVE) / 5.5)
     return 1
   }
-  const doorOpen = (c) => smooth(T_IN, T_IN + T_DOOR, c) * (1 - smooth(CYCLE - 7.4, CYCLE - 6.6, c))
+  const doorOpen = (c) => smooth(T_IN, T_IN + T_DOOR, c) * (1 - smooth(T_LEAVE - 0.8, T_LEAVE, c))
 
   // a box's place on its route, dist units after the head of the line
   function onRoute(st, dist) {
@@ -710,14 +715,15 @@ export function createFactory({ ink }) {
 
     /* the truck */
     const away = truckAway(c)
+    // It reverses in from out of frame, easing to a stop at the bay, and later pulls
+    // away the same road until it is out of frame again; there it waits unseen.
     const tx = lerp(DOCK.x, OUTSIDE, away) // its rear edge; it parks with the cab toward the gate
     T.group.position.set(tx + TRUCK.len / 2, 0, DOCK.z)
-    // past the gate it shrinks away into the edge, as if driving off the model
-    const past = tx + TRUCK.len * 0.5 - EDGE
-    T.group.scale.setScalar(past > 0 ? Math.max(0.0001, 1 - past / 1.2) : 1)
-    // the barrier arm lifts while the truck is passing through the gate
+    T.group.visible = away < 1
+    // the barrier arm lifts as the truck comes near the gate and drops once it is clear
     const cab = tx + TRUCK.len
-    arm.rotation.x = -1.35 * smooth(EDGE - 0.15, EDGE + 0.1, cab) * (1 - smooth(EDGE, EDGE + 0.5, tx))
+    const gap = Math.max(0, tx - EDGE, EDGE - cab)
+    arm.rotation.x = -1.35 * (1 - smooth(0.25, 1.6, gap))
     const open = doorOpen(c)
     // it rolls up into the roof: the top edge stays put, the panel shortens
     const sy = Math.max(0.0001, 1 - open * 0.92)
@@ -813,7 +819,7 @@ export function createFactory({ ink }) {
       let carrying = false
       let returning = false
       let letter = null // where the letter is drawn, if anywhere
-      for (let back = 1; back >= 0; back--) {
+      for (let back = 2; back >= 0; back--) {
         const cy = cyc - back
         if (cy < 0) continue
         const pick = cy * CYCLE + T_OPEN + mail.k * GAP
@@ -874,7 +880,7 @@ export function createFactory({ ink }) {
   }
 
   // reduced motion: freeze on a frame where most spurs have a box being unpacked
-  const STILL_T = CYCLE * 3 + T_OPEN + 30
+  const STILL_T = CYCLE * 4 + T_OPEN + 2 // the truck parked, its door open
   live(STILL_T)
   return {
     parts,

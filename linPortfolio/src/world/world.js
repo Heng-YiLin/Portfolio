@@ -23,14 +23,14 @@ import {
 } from 'three'
 import { ACCENT, CSS, INK, PAPER, clay, mergeStatic, mesh, rbox, textTexture } from './kit.js'
 import { builders, layout } from './items.js'
-import { EDGE, createFactory } from './factory.js'
+import { EDGE, ROAD_END, createFactory } from './factory.js'
 import { createWorker, workerMeshes } from './workers.js'
 
 // the build plate: a big floor round the content, so its edges run off screen; the
 // overview frames the content, not this. The right side is longest: the truck's
 // road runs out that way and the truck leaves the frame while still on the floor.
 // Even bounds keep the 2-unit grid lines on whole world coordinates.
-export const PLATE = { x0: -12, x1: 16, z0: -10, z1: 10 }
+export const PLATE = { x0: -12, x1: ROAD_END, z0: -10, z1: 10 }
 PLATE.w = PLATE.x1 - PLATE.x0
 PLATE.d = PLATE.z1 - PLATE.z0
 PLATE.cx = (PLATE.x0 + PLATE.x1) / 2
@@ -79,7 +79,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   sun.position.set(-6, 12, 7)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 })
+  Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 60 }) // reaches the truck on the road
   sun.shadow.bias = -0.0005
   sun.shadow.normalBias = 0.03
   scene.add(sun, sun.target)
@@ -559,6 +559,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       return focused
     },
     // dev checks: draw calls, clock
+    // dev: jump the clock, e.g. to look at a moment of the truck's cycle
+    seek: (to) => void (t = to),
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, t, still: motion.matches, intro: introT }),
   }
 }
