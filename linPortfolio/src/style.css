@@ -1002,6 +1002,10 @@ button {
   transition: opacity var(--in) var(--ease-out);
 }
 
+[data-shot] .hint,
+[data-shot] .hud-actions {
+  display: none;
+}
 .noscript {
   position: relative;
   z-index: 30;

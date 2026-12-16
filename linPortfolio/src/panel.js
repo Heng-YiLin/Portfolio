@@ -25,6 +25,12 @@ try {
 } catch {}
 hideBtn?.addEventListener('click', hideIntro)
 
+// ?shot: a clean frame for the share image (no intro card, no hint)
+if (new URLSearchParams(location.search).has('shot')) {
+  body.dataset.intro = 'off'
+  body.dataset.shot = ''
+}
+
 // Once someone starts exploring (a real drag on the world), the card gets out of the way.
 let down = null
 const canvas = document.getElementById('world')

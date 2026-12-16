@@ -15,7 +15,7 @@ Prune finished items; history lives in git. Items marked (Henry) need his input.
 - [ ] Turn on OS reduced motion and check that workers freeze and camera moves jump. (Checked by reading the code, not emulated.)
 - [ ] 3D chunk is ~569 KB (145 KB gzip), lazy-loaded behind a loader. Check load time on mobile after deploy.
 - [ ] Labels overlap a little on phones at the starting zoom; consider hiding hobby labels until zoomed in.
-- [ ] (Henry) og:image (a 1200x630 screenshot) and canonical URL, once the domain is known
+- [ ] (Henry) Canonical URL and an absolute og:image URL once the domain is known. `public/og.png` is made with headless Chrome at 1200x630 from `/?shot` (see the commit that added it).
 
 ## Phase 3: ship
 - [ ] (Henry) Choose host (Vercel / Netlify / GitHub Pages); set root dir to `linPortfolio`
