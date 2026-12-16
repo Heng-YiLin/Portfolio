@@ -5,11 +5,9 @@ import {
   Box3,
   Color,
   DirectionalLight,
-  EdgesGeometry,
   Group,
   HemisphereLight,
   LineBasicMaterial,
-  LineSegments,
   MeshBasicMaterial,
   OrthographicCamera,
   PCFShadowMap,
@@ -560,28 +558,5 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     },
     // dev checks: draw calls, clock
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, t, still: motion.matches, intro: introT }),
-    census: () => {
-      const out = { mesh: 0, cast: 0, lines: 0, inst: 0 }
-      scene.traverse((o) => {
-        if (!o.visible) return
-        if (o.isLineSegments) out.lines++
-        else if (o.isMesh) {
-          out.mesh++
-          if (o.castShadow) out.cast++
-          if (o.isInstancedMesh) out.inst++
-        }
-      })
-      return out
-    },
-    heavy: () => {
-      const out = []
-      scene.traverse((o) => {
-        if (!o.isMesh || !o.geometry) return
-        const g = o.geometry
-        const tris = (g.index ? g.index.count : g.attributes.position.count) / 3
-        out.push([Math.round(tris * (o.count ?? 1)), o.castShadow, o.parent?.type, o.userData.itemId ?? ''])
-      })
-      return out.sort((a, b) => b[0] - a[0]).slice(0, 25)
-    },
   }
 }

@@ -3,7 +3,7 @@
 Prune finished items; history lives in git. Items marked (Henry) need his input.
 
 ## Phase 1: content
-- [ ] (Henry) Check the workshop world on branch `feature/project-world`: objects, worker jobs and layout (`src/world/items.js`).
+- [ ] (Henry) Check the workshop world on branch `feature/project-world`: objects, worker jobs and layout (`src/world/items.js`), and the factory story (`src/world/factory.js`): the truck at the right edge, the line round the office, one part per machine, and each machine's move when its part goes in.
 - [ ] (Henry) Copy in `src/content.js` marked DRAFT: the 3D printer and console text. Check the rest is your voice, including the About text on the `henry` item and the Fortus stack (React Native, Expo, Victory Native, TypeScript: is that right?).
 - [ ] (Henry) Intro card copy in `index.html` (#intro, marked DRAFT): the h1 line reuses your About sentence; check the rest is your voice.
 - [ ] (Henry) Project details: screenshots, links (repos, demos), one outcome each, for the thesis, Fortus and Blockchain Buster. Add Buddy as an object once it has a card.
@@ -12,9 +12,8 @@ Prune finished items; history lives in git. Items marked (Henry) need his input.
 
 ## Phase 2: quality and performance
 - [ ] Test on a real phone: pan, pinch zoom, tapping labels, the bottom sheet, dragging thesis diagram variables. (Only checked in a 390 px iframe.)
-- [ ] Turn on OS reduced motion and check that workers freeze and camera moves jump. (Checked by reading the code, not emulated.)
-- [ ] 3D chunk is ~569 KB (145 KB gzip), lazy-loaded behind a loader. Check load time on mobile after deploy.
-- [ ] Labels overlap a little on phones at the starting zoom; consider hiding hobby labels until zoomed in.
+- [ ] Turn on OS reduced motion on a real device and check the still frame and that camera moves jump. (Checked in emulated headless Chrome; in dev, `?motion` ignores the setting.)
+- [ ] 3D chunk is ~593 KB (155 KB gzip), lazy-loaded behind a loader. Check load time on mobile after deploy. A frame is ~149 draw calls and ~105k triangles (`__world.stats()` in dev).
 - [ ] (Henry) Canonical URL and an absolute og:image URL once the domain is known. `public/og.png` is made with headless Chrome at 1200x630 from `/?shot` (see the commit that added it).
 
 ## Phase 3: ship
