@@ -9,6 +9,18 @@ import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, tex
 
 const screenMat = (tex) => paint(0xffffff, { map: tex })
 
+// Machines answer their deliveries: `ld` is { since, n } from factory.loads, the
+// seconds since the latest part went in and how many have. cue() is a slow
+// ease-in-out that starts `start` s after the part goes in; pulse() goes out and
+// back. Before the first part, since is Infinity and every move rests at its end.
+const cue = (ld, start, dur) => {
+  const x = (ld.since - start) / dur
+  return x <= 0 ? 0 : x >= 1 ? 1 : 0.5 - 0.5 * Math.cos(Math.PI * x)
+}
+// 0 at rest, 1 while a timed run is going, easing in and out over 0.4 s
+const smoothRun = (ld, start, dur) => cue(ld, start, 0.4) * (1 - cue(ld, start + dur - 0.4, 0.4))
+const pulse = (ld, start, up, hold, down) => cue(ld, start, up) * (1 - cue(ld, start + up + hold, down))
+
 /* ------------------------------------------------------------ helpers */
 
 function ladder(height, { width = 0.22, lean = 0.22 } = {}) {
@@ -491,11 +503,16 @@ function blockchain() {
       { role: 'point', pos: [1.35, 0, 0.35], rot: -Math.PI / 2 },
       { role: 'idle', pos: [-1.35, 0, 0.5], rot: Math.PI / 2 },
     ],
-    live(t) {
-      coin.rotation.z = -t * 0.35 // rolling slowly on its cradle
-      beam.position.x = Math.sin(t * 0.9) * 0.9
-      crates.children.forEach((k, i) => {
-        k.position.x = wrap(-1.1 + i * 0.36 + t * 0.18)
+    live(t, still, ld) {
+      // each new coin delivered: the big coin turns a quarter, the scan beam
+      // sweeps across once, and the crates step on by one
+      const k = cue(ld, 0.3, 2.4)
+      const n = ld.n + k
+      coin.rotation.z = -n * (Math.PI / 2)
+      const sweep = cue(ld, 0.8, 2.2)
+      beam.position.x = (ld.n % 2 ? 1 : -1) * (0.9 - 1.8 * sweep)
+      crates.children.forEach((c, i) => {
+        c.position.x = wrap(-1.1 + i * 0.36 + n * 0.36)
       })
     },
   }
@@ -515,12 +532,18 @@ function homelab() {
   const units = [0.18, 0.28, 0.18, 0.12, 0.28, 0.18, 0.12]
   let y = 0.12
   const spots = []
+  // one server is on rails: it slides out when a new blade arrives
+  const tray = new Group()
+  tray.userData.live = true
   units.forEach((h, i) => {
-    g.add(rbox(W - 0.1, h - 0.03, D - 0.08, 0.01, clay(i % 2 ? 0x4b525a : 0x3b4148), { pos: [0, y + h / 2, 0] }))
+    const u = rbox(W - 0.1, h - 0.03, D - 0.08, 0.01, clay(i % 2 ? 0x4b525a : 0x3b4148), { pos: [0, y + h / 2, 0], shadow: i !== 4 })
+    if (i === 4) tray.add(u)
+    else g.add(u)
     const n = h > 0.2 ? 6 : 4
-    for (let p = 0; p < n; p++) spots.push([-W / 2 + 0.12 + p * 0.06, y + h / 2])
+    for (let p = 0; p < n; p++) spots.push([-W / 2 + 0.12 + p * 0.06, y + h / 2, i === 4])
     y += h + 0.04
   })
+  g.add(tray)
   const leds = new InstancedMesh(new BoxGeometry(0.03, 0.03, 0.01), new MeshBasicMaterial({ toneMapped: false }), spots.length)
   leds.userData.live = true
   const m4 = new Matrix4()
@@ -548,7 +571,12 @@ function homelab() {
       { role: 'climb', pos: [-0.72, 0.1, 0.52], rot: Math.PI + 0.5, climb: { from: 0.05, to: 0.8 } },
       { role: 'type', pos: [0.75, 0.16, 0.6], rot: Math.PI },
     ],
-    live(t) {
+    live(t, still, ld) {
+      tray.position.z = 0.42 * pulse(ld, 0.2, 1.4, 2.4, 1.4)
+      spots.forEach(([x, yy, onTray], i) => {
+        if (onTray) leds.setMatrixAt(i, m4.makeTranslation(x, yy, D / 2 - 0.035 + tray.position.z))
+      })
+      leds.instanceMatrix.needsUpdate = true
       phases.forEach(([ph, rate], i) => {
         leds.setColorAt(i, tmp.copy(Math.sin(t * rate + ph) > -0.2 ? (i === 3 ? blue : base) : off))
       })
@@ -595,6 +623,7 @@ function printer() {
   spool.add(cyl(0.22, 0.22, 0.04, m, { pos: [0, 0, -0.07], rot: [Math.PI / 2, 0, 0] }, 24))
   spool.add(cyl(0.22, 0.22, 0.04, m, { pos: [0, 0, 0.07], rot: [Math.PI / 2, 0, 0] }, 24))
   spool.add(cyl(0.17, 0.17, 0.12, clay(0x9aa4b0), { rot: [Math.PI / 2, 0, 0] }, 24))
+  spool.userData.live = true
   spool.position.set(W / 2 + 0.05, 1.4, 0)
   spool.rotation.y = Math.PI / 2
   g.add(spool)
@@ -604,14 +633,22 @@ function printer() {
     size: [2.2, 1.9],
     workers: [
       { role: 'point', pos: [-0.35, 0, D / 2 + 0.3], rot: Math.PI },
-      { role: 'carry', pos: [0, 0, -1.15], path: [[-0.9, -1.15], [0.95, -1.15]] },
+      { role: 'point', pos: [0.4, 0, -1.0], rot: 0.2 },
       { role: 'idle', pos: [0.95, 0, 0.55], rot: -Math.PI / 2 },
     ],
-    live(t) {
-      const c = (t % 24) / 24
-      gantry.position.y = 0.5 + 0.5 * c + 0.05
-      head.position.x = Math.sin(t * 2.3) * 0.26
-      gantry.position.z = Math.cos(t * 2.3) * 0.26
+    live(t, still, ld) {
+      // every spool delivered prints a quarter of the vase: the head runs its
+      // layers for five seconds, then parks; the fourth clears the bed
+      const phase = ld.n % 4
+      const k = cue(ld, 0.4, 5)
+      const run = k > 0 && k < 1 ? 1 : 0
+      const clear = phase === 0 ? 1 - cue(ld, 0, 0.5) : 0
+      const c = phase === 0 && ld.since < 0.5 ? clear : (phase + k) / 4
+      gantry.position.y = 0.55 + 0.5 * Math.max(0.05, c)
+      const w = smoothRun(ld, 0.4, 5)
+      head.position.x = Math.sin(t * 2.3) * 0.26 * w
+      gantry.position.z = Math.cos(t * 2.3) * 0.26 * w
+      spool.rotation.x = -t * 1.4 * run
       print.scale.set(1, Math.max(0.02, c), 1)
     },
   }
@@ -628,8 +665,14 @@ function digicam() {
   const D = 0.5
   g.add(rbox(W, Hc, D, 0.12, body, { pos: [0, Hc / 2, 0] }))
   g.add(cyl(0.36, 0.38, 0.14, body, { pos: [0.2, Hc / 2, D / 2 + 0.07], rot: [Math.PI / 2, 0, 0] }, 36))
-  g.add(cyl(0.28, 0.28, 0.16, dark, { pos: [0.2, Hc / 2, D / 2 + 0.09], rot: [Math.PI / 2, 0, 0] }, 36))
-  g.add(cyl(0.16, 0.16, 0.02, clay(0x5d656e), { pos: [0.2, Hc / 2, D / 2 + 0.17], rot: [Math.PI / 2, 0, 0] }, 28))
+  // the lens barrel: with a fresh battery in, it extends, holds, and draws back
+  const lens = new Group()
+  lens.userData.live = true
+  lens.add(cyl(0.28, 0.28, 0.16, dark, { pos: [0, 0, 0.09], rot: [Math.PI / 2, 0, 0], shadow: false }, 36))
+  lens.add(cyl(0.22, 0.22, 0.2, body, { pos: [0, 0, 0.0], rot: [Math.PI / 2, 0, 0], shadow: false }, 32))
+  lens.add(cyl(0.16, 0.16, 0.02, clay(0x5d656e), { pos: [0, 0, 0.17], rot: [Math.PI / 2, 0, 0], shadow: false }, 28))
+  lens.position.set(0.2, Hc / 2, D / 2)
+  g.add(lens)
   g.add(box(0.34, 0.14, 0.03, paint(0xf3f5f8), { pos: [-0.55, Hc - 0.18, D / 2 + 0.01] })) // flash
   g.add(cyl(0.07, 0.07, 0.06, clay(0x3a4048), { pos: [0.6, Hc + 0.03, 0] }, 18)) // shutter
   g.add(box(0.22, 0.03, 0.12, dark, { pos: [0.25, Hc + 0.015, 0] }))
@@ -640,8 +683,11 @@ function digicam() {
     workers: [
       { role: 'hammer', pos: [0.6, Hc, -0.05], rot: Math.PI * 0.9, speed: 0.7 },
       { role: 'point', pos: [-0.25, 0, D / 2 + 0.45], rot: Math.PI * 0.85 },
-      { role: 'walk', pos: [0, 0, 1], path: [[-0.9, 0.95], [0.9, 0.95]] },
+      { role: 'idle', pos: [0.75, 0, 0.95], rot: Math.PI * 1.15 },
     ],
+    live(t, still, ld) {
+      lens.position.z = D / 2 + 0.2 * pulse(ld, 0.3, 1.2, 3.0, 1.2)
+    },
   }
 }
 
@@ -694,8 +740,13 @@ function consoleBox() {
   const Hc = 0.42
   const D = 1.35
   g.add(rbox(W, Hc, D, 0.05, shell, { pos: [0, Hc / 2, 0] }))
-  g.add(cyl(0.5, 0.5, 0.04, clay(0xa9aeb5), { pos: [-0.2, Hc + 0.01, -0.05] }, 40)) // lid
-  g.add(cyl(0.06, 0.06, 0.03, dark, { pos: [-0.2, Hc + 0.04, -0.05] }, 16))
+  // the lid swings up on its back hinge when a new cartridge goes in
+  const lid = new Group()
+  lid.userData.live = true
+  lid.position.set(-0.2, Hc + 0.01, -0.55)
+  lid.add(cyl(0.5, 0.5, 0.04, clay(0xa9aeb5), { pos: [0, 0, 0.5] }, 40))
+  lid.add(cyl(0.06, 0.06, 0.03, dark, { pos: [0, 0.03, 0.5] }, 16))
+  g.add(lid)
   for (let i = 0; i < 3; i++) g.add(cyl(0.06, 0.06, 0.04, dark, { pos: [0.45 + i * 0.17, Hc + 0.015, 0.35] }, 16))
   g.add(box(0.5, 0.06, 0.02, dark, { pos: [-0.3, 0.2, D / 2 + 0.01] }))
   // a disc leaning on the side, being pushed along
@@ -713,9 +764,11 @@ function consoleBox() {
     size: [2.5, 2.2],
     workers: [
       { role: 'sit', pos: [-0.2, 0.16, D / 2 + 0.58], rot: Math.PI },
-      { role: 'push', pos: [0, 0, 0], path: [[W / 2 + 0.35, -0.35], [W / 2 + 0.35, 0.0]] },
-      { role: 'idle', pos: [-0.5, Hc, -0.1], rot: Math.PI * 0.75 },
+      { role: 'point', pos: [W / 2 + 0.4, 0, -0.3], rot: -Math.PI * 0.6 },
     ],
+    live(t, still, ld) {
+      lid.rotation.x = -1.1 * pulse(ld, 0.2, 1.3, 2.6, 1.3)
+    },
   }
 }
 

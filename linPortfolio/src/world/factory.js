@@ -641,6 +641,7 @@ export function createFactory({ ink }) {
   /* The unpack, tau seconds after the box reached the end of its spur: reach, lift
      it off and set it down, open the flaps, take the part out, turn and load it into
      the station, turn back, flatten the box, drop it in the cage. */
+  const LOAD_AT = 3.3 // the end of kLoad below
   function unpack(st, tau, slot, target, t) {
     const wk = st.wk
     const toEnd = yawOf(st.e[0] - st.wp[0], st.e[1] - st.wp[1])
@@ -724,6 +725,10 @@ export function createFactory({ ink }) {
     T.door.position.y = T.y0 + T.H - 0.02 - (sy * (T.H - 0.04)) / 2
 
     /* every box of this cycle and the two before it */
+    for (const st of stations) {
+      st.since = Infinity
+      st.n = 0
+    }
     let scanK = 0
     const kicks = new Float32Array(N)
     const busy = new Uint8Array(N)
@@ -753,7 +758,14 @@ export function createFactory({ ink }) {
           target.put(slot, place(p.x, BELT.h, p.z, p.yaw))
           scanK = Math.max(scanK, 1 - smooth(0.04, 0.22, Math.abs(HEAD + (t - put) * SPEED - sScan)))
           kicks[st.i] = Math.max(kicks[st.i], p.kick)
-        } else if (t - arrive < UNPACK) {
+        }
+        // the part goes into the machine LOAD_AT s into the unpack: the machine's cue
+        const load = arrive + LOAD_AT
+        if (t >= load) {
+          st.since = t - load
+          st.n = cy
+        }
+        if (t >= arrive && t - arrive < UNPACK) {
           busy[st.i] = 1
           unpack(st, t - arrive, slot, target, t)
         }
@@ -868,6 +880,12 @@ export function createFactory({ ink }) {
     parts,
     workers,
     live: (t, still) => live(still ? STILL_T : t + CYCLE * 3), // start mid-flow, with boxes already out
+    // seconds since the latest part went into an item's machine, and a count of
+    // parts so far, for the machines to answer each delivery
+    loads(id) {
+      const st = stations.find((x) => x.id === id)
+      return st ? { since: st.since, n: st.n } : { since: Infinity, n: 0 }
+    },
     setFocus(id) {
       focus = id
     },

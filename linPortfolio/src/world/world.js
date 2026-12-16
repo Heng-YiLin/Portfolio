@@ -48,7 +48,6 @@ const DIR = new Vector3(Math.cos(PITCH) * Math.sin(YAW), Math.sin(PITCH), Math.c
 // a few workers crossing the floor on the open lanes between the loop and the stations
 const TRAFFIC = [
   { role: 'walk', path: [[-7.1, -2.4], [-7.1, 2.6]], speed: 0.8 },
-  { role: 'carry', path: [[7.3, -3.2], [7.3, 0.4]], speed: 0.9 },
 ]
 
 function floorTexture() {
@@ -135,7 +134,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       root.add(wk.group)
       workers.push(wk)
     }
-    if (built.live) lives.push(built.live)
+    // a machine's live(t, still, load) can answer its deliveries (factory.loads)
+    if (built.live) lives.push((t, still) => built.live(t, still, factory.loads(item.id)))
     const ink = inkFor()
     mergeStatic(root, ink)
     root.traverse((o) => {
