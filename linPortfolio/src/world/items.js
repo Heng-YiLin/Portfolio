@@ -448,6 +448,12 @@ function coinFace() {
   })
 }
 
+const LAMP = [1.05] // on the arch's right-hand post
+const LAMP_OFF = new Color(0x8c949e)
+const LAMP_OK = new Color(0x2f9e5b)
+const LAMP_BAD = new Color(0xd64545)
+const rejected = (n) => n % 4 === 2
+
 function blockchain() {
   const g = new Group()
   const R = 0.82
@@ -479,6 +485,23 @@ function blockchain() {
   beam.add(plane)
   beam.add(box(0.12, 0.08, 0.2, paint(ACCENT), { pos: [0, 1.96, 0] }))
   g.add(beam)
+  // the verdict lamp on top of the arch: dim while idle, then green (valid) or red
+  // (rejected) once each scan is done
+  g.add(box(0.14, 0.06, 0.14, clay(0x3a4048), { pos: [LAMP[0], 2.13, 0] }))
+  const lamp = new Group()
+  lamp.userData.live = true
+  const lens = new MeshBasicMaterial({ color: LAMP_OFF })
+  const bulb = sphere(0.06, lens, { pos: [0, 0.03, 0], shadow: false })
+  bulb.userData.noEdges = true
+  lamp.add(bulb)
+  // a soft halo, a flat disc turned to face the iso camera
+  const haloMat = new MeshBasicMaterial({ color: LAMP_OK, transparent: true, opacity: 0, depthWrite: false })
+  const halo = mesh(new CircleGeometry(0.17, 24), haloMat, { pos: [0, 0.03, 0], shadow: false })
+  halo.userData.noEdges = true
+  halo.lookAt(1, 1.03, 1)
+  lamp.add(halo)
+  lamp.position.set(LAMP[0], 2.16, 0)
+  g.add(lamp)
   // conveyor of crates in front, flagged ones in blue
   const belt = new Group()
   belt.add(box(2.4, 0.12, 0.34, clay(0x3a4048), { pos: [0, 0.06, 0] }))
@@ -511,6 +534,14 @@ function blockchain() {
       coin.rotation.z = -n * (Math.PI / 2)
       const sweep = cue(ld, 0.8, 2.2)
       beam.position.x = (ld.n % 2 ? 1 : -1) * (0.9 - 1.8 * sweep)
+      // the verdict, once the sweep ends: held 1.5 s, then fading back. Every
+      // fourth coin (by delivery count, so it is seekable) is rejected.
+      const lit = pulse(ld, 3.0, 0.15, 1.5, 0.6)
+      const on = rejected(ld.n) ? LAMP_BAD : LAMP_OK
+      lens.color.copy(LAMP_OFF).lerp(on, lit)
+      haloMat.color.copy(on)
+      haloMat.opacity = 0.35 * lit
+      halo.visible = lit > 0.01
       crates.children.forEach((c, i) => {
         c.position.x = wrap(-1.1 + i * 0.36 + n * 0.36)
       })
