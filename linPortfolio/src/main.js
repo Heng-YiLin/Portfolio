@@ -87,7 +87,9 @@ indexMenu.querySelector('ul').innerHTML = items
 const tags = items.map((item) => {
   const b = document.createElement('button')
   b.type = 'button'
-  b.className = `tag tag-${item.kind}`
+  // projects (and Henry) are the primary call-outs; interests are quieter
+  const major = item.kind !== 'hobby' || item.id === 'printer'
+  b.className = `tag tag-${item.kind} ${major ? 'tag-major' : 'tag-minor'}`
   b.dataset.id = item.id
   b.innerHTML = `<span class="tag-text">${esc(item.kind === 'about' ? item.tag : item.title)}</span><span class="tag-line" aria-hidden="true"></span>`
   b.setAttribute('aria-label', `${item.title}: ${item.tag}`)
@@ -244,7 +246,15 @@ function viewArea(kind) {
   return { x: 0, y: HUD, w: W - panel, h: H - HUD }
 }
 
+let zoomed = null
 function placeTags(labels) {
+  // zoomed in past the overview: the quieter labels come back on phones
+  const z = labels.zoom > 1.4
+  if (z !== zoomed) {
+    zoomed = z
+    if (z) tagsEl.dataset.zoomed = ''
+    else delete tagsEl.dataset.zoomed
+  }
   for (const l of labels) {
     const t = tagById[l.id]
     if (t) t.style.transform = `translate3d(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px, 0)`

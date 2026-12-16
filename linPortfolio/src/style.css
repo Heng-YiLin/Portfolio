@@ -1020,12 +1020,12 @@ button {
   padding: 0 0.55rem;
   font-size: 0.78rem;
   font-weight: 450;
-  border-color: var(--line-strong, #8a96a3);
+  border-color: var(--line-strong);
   color: var(--ink);
 }
 .tag-minor .tag-line,
 .tag-minor .tag-line::after {
-  background: var(--line-strong, #8a96a3);
+  background: var(--line-strong);
 }
 .tag.hover,
 .tag:focus-visible {
@@ -1035,6 +1035,9 @@ button {
   .tags:not([data-zoomed]) .tag-minor {
     opacity: 0;
     pointer-events: none;
+  }
+  .tags:not([data-zoomed]) .tag-minor:focus-visible {
+    opacity: 1;
   }
   .tag-minor {
     transition: opacity var(--in) var(--ease-out);

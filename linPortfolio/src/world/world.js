@@ -163,6 +163,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const rings = new Map()
   for (const part of factory.parts) {
     if (part.userData.live) {
+      mergeStatic(part, decorInk) // the truck, gate and turntables move whole: merge inside them
       scene.add(part)
       const far = part.position.lengthSq() < 0.01 // batches live at the origin: show them last
       floorParts.push({ o: part, pop: true, at: far ? 7 : undefined })
@@ -188,6 +189,20 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   // every figure, drawn instanced
   const figures = workerMeshes()
   figures.meshes.forEach((m) => scene.add(m))
+  // Small parts don't cast shadows: each caster is a second draw call, and at this
+  // scale their shadows are a few pixels. The figures keep theirs.
+  {
+    const figs = new Set(figures.meshes)
+    const sc = new Vector3()
+    scene.updateMatrixWorld(true)
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.castShadow || figs.has(o)) return
+      if (o.isInstancedMesh) return void (o.castShadow = false) // boxes, paddles, lights
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere()
+      o.getWorldScale(sc)
+      if (o.geometry.boundingSphere.radius * Math.max(sc.x, sc.y, sc.z) < 0.3) o.castShadow = false
+    })
+  }
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
   // the overview fits the content (objects, belts, the truck at the dock), not the
   // whole plate; the plate's corners may run a little off screen
@@ -212,51 +227,30 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   let overview = { target: new Vector3(), half: 8 } // the resting view
   let full = overview // the whole plate in view: pan and zoom limits are relative to it
 
+  // with reduced motion nothing moves on its own, so a frame is drawn only when
+  // something changed: the view, a hover, the size
+  let dirty = true
+  reducedQuery.addEventListener('change', () => (dirty = true))
   function apply() {
+    dirty = true
     const a = size.w / size.h
-    const half = view.half * driftZoom.k
+    const half = view.half
     camera.top = half
     camera.bottom = -half
     camera.left = -half * a
     camera.right = half * a
-    look.copy(view.target).add(driftOff)
+    look.copy(view.target)
     camera.position.copy(look).addScaledVector(DIR, 40)
     camera.lookAt(look)
     camera.updateProjectionMatrix()
   }
 
-  // Idle drift: a few px of slow pan while nobody has touched anything, like a
-  // camera on a slow dolly. The first interaction bakes it into the view and
-  // ends it for good. Never with reduced motion.
+  // set by the first drag, wheel or pinch: after that the overview is theirs and
+  // nothing reframes it on its own (the life is in the workers and belts)
+  let moved = false
   const look = new Vector3()
-  const driftOff = new Vector3()
-  const drift = { on: !motion.matches, w: 0, t: 0 }
-  function stopDrift() {
-    if (!drift.on) return
-    drift.on = false
-    view.target.add(driftOff)
-    view.half *= driftZoom.k
-    driftOff.set(0, 0, 0)
-    driftZoom.k = 1
-    apply()
-  }
-  const driftZoom = { k: 1 }
-  function stepDrift(dt) {
-    if (!drift.on) return
-    drift.t += dt
-    drift.w = Math.min(1, drift.w + dt * 0.2)
-    // a slow sideways dolly (40 s there and back, about 6 px/s at its fastest)
-    // with a gentle breathing push-in; it eases in from rest after the settle
-    const px = (view.half * 2) / size.h // world units per px
-    const k = drift.w * drift.w * (3 - 2 * drift.w)
-    const amp = Math.min(40, size.w * 0.03)
-    driftOff
-      .set(0, 0, 0)
-      .addScaledVector(right, Math.sin((drift.t * Math.PI * 2) / 40) * amp * px * k)
-      .addScaledVector(up, Math.sin((drift.t * Math.PI * 2) / 56 + 0.6) * amp * 0.3 * px * k)
-    driftZoom.k = 1 - 0.025 * k * (0.5 - 0.5 * Math.cos((drift.t * Math.PI * 2) / 24))
-    apply()
-  }
+  const markMoved = () => (moved = true)
+
 
   // the view that fits a box inside a screen rectangle (CSS px)
   const corner = new Vector3()
@@ -333,7 +327,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
 
   canvas.addEventListener('pointerdown', (e) => {
     endIntro()
-    stopDrift()
+    markMoved()
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, local(e))
     tween = null
@@ -390,7 +384,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       if (focused) return
       e.preventDefault()
       endIntro()
-      stopDrift()
+      markMoved()
       tween = null
       const [x, y] = local(e)
       zoomAt(x, y, Math.exp(e.deltaY * 0.0012))
@@ -502,12 +496,18 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       apply()
     }
     stepIntro(dt)
-    if (!tween && !focused) stepDrift(dt)
+    if (still) {
+      for (const e of entries) {
+        const on = e.id === hovered || e.id === focused ? 1 : 0
+        if (e.hover !== on) dirty = true
+      }
+      if (!dirty) return
+    }
     for (const wk of workers) wk.update(still ? 0 : t)
     for (const live of lives) live(still ? 0 : t, still)
     for (const e of entries) {
       const on = e.id === hovered || e.id === focused ? 1 : 0
-      e.hover += (on - e.hover) * Math.min(1, dt * 12)
+      e.hover = still ? on : e.hover + (on - e.hover) * Math.min(1, dt * 12)
       e.ink.color.copy(inkColor).lerp(accentColor, e.hover)
       e.ink.opacity = 0.7 + e.hover * 0.3
     }
@@ -518,8 +518,10 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       l.x = (proj.x * 0.5 + 0.5) * size.w
       l.y = (-proj.y * 0.5 + 0.5) * size.h
     })
+    labels.zoom = overview.half / view.half // 1 at the overview
     onFrame?.(labels)
     renderer.render(scene, camera)
+    dirty = false
   }
 
   resize()
@@ -536,7 +538,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     focus(id) {
       if (!byId[id]) return
       endIntro()
-      stopDrift()
+      markMoved()
       factory.setFocus(id)
       focused = id
       goTo(fit(byId[id].bounds, viewArea('focus'), 1.65), 1.3, easeInOutQuint)
@@ -550,17 +552,27 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     // the free screen area changed (the intro card went away): reframe the
     // overview, and glide to it if nobody has moved the camera yet
     refit() {
-      const moved = !drift.on
-      const prev = view.half
       resizeLimits()
       if (!focused && !moved) goTo(overview, 0.9)
-      void prev
     },
     get focused() {
       return focused
     },
     // dev checks: draw calls, clock
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, t, still: motion.matches, intro: introT }),
+    census: () => {
+      const out = { mesh: 0, cast: 0, lines: 0, inst: 0 }
+      scene.traverse((o) => {
+        if (!o.visible) return
+        if (o.isLineSegments) out.lines++
+        else if (o.isMesh) {
+          out.mesh++
+          if (o.castShadow) out.cast++
+          if (o.isInstancedMesh) out.inst++
+        }
+      })
+      return out
+    },
     heavy: () => {
       const out = []
       scene.traverse((o) => {
