@@ -497,7 +497,7 @@ const MAIN = [
 ]
 const DOCK = { x: 6.1, z: -2.6 } // where the truck's rear edge stops; it parks along +x
 export const EDGE = 8 // the gate: the road runs on past it to the plate edge
-export const ROAD_END = 22 // the plate's right edge (world.js PLATE.x1)
+export const ROAD_END = 60 // the road runs on past any view; the floor is endless
 // The truck's rear edge when it is out of the frame: past the right of the view at
 // every size (the overview frames the content, which ends at the gate), yet with
 // its cab still on the floor.

@@ -1,4 +1,4 @@
-// The world: a floating isometric build plate with one big object per item and
+// The world: an endless isometric workshop floor with one big object per item and
 // little workers busy around them. Orthographic camera; drag to pan, wheel or
 // pinch to zoom, click an object to fly to it. Built from primitives only.
 import {
@@ -23,18 +23,12 @@ import {
 } from 'three'
 import { ACCENT, CSS, INK, PAPER, clay, mergeStatic, mesh, rbox, textTexture } from './kit.js'
 import { builders, layout } from './items.js'
-import { EDGE, ROAD_END, createFactory } from './factory.js'
+import { EDGE, createFactory } from './factory.js'
 import { createWorker, workerMeshes } from './workers.js'
 
-// the build plate: a big floor round the content, so its edges run off screen; the
-// overview frames the content, not this. The right side is longest: the truck's
-// road runs out that way and the truck leaves the frame while still on the floor.
-// Even bounds keep the 2-unit grid lines on whole world coordinates.
-export const PLATE = { x0: -12, x1: ROAD_END, z0: -10, z1: 10 }
-PLATE.w = PLATE.x1 - PLATE.x0
-PLATE.d = PLATE.z1 - PLATE.z0
-PLATE.cx = (PLATE.x0 + PLATE.x1) / 2
-PLATE.cz = (PLATE.z0 + PLATE.z1) / 2
+// The floor runs on forever: one plane far bigger than any view (pan is clamped to
+// the content and zoom-out to 1.15x the overview), so no edge is ever on screen.
+const FLOOR = 400
 
 // In dev, ?motion ignores prefers-reduced-motion, for reviewing the animation on a
 // machine that has it turned on.
@@ -62,7 +56,7 @@ function floorTexture() {
     }
   })
   tex.wrapS = tex.wrapT = RepeatWrapping
-  tex.repeat.set(PLATE.w / 2, PLATE.d / 2)
+  tex.repeat.set(FLOOR / 2, FLOOR / 2)
   return tex
 }
 
@@ -84,20 +78,19 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   sun.shadow.normalBias = 0.03
   scene.add(sun, sun.target)
 
-  /* ---- the plate ---- */
-  const plate = new Group()
-  plate.add(rbox(PLATE.w, 0.5, PLATE.d, 0.08, clay(0xd5dbe1), { pos: [PLATE.cx, -0.25, PLATE.cz], shadow: false }))
-  const top = mesh(new PlaneGeometry(PLATE.w - 0.1, PLATE.d - 0.1), new MeshBasicMaterial({ map: floorTexture() }), {
-    pos: [PLATE.cx, 0.002, PLATE.cz],
+  /* ---- the floor ---- */
+  const floorTex = floorTexture()
+  floorTex.anisotropy = renderer.capabilities.getMaxAnisotropy()
+  const floor = mesh(new PlaneGeometry(FLOOR, FLOOR), new MeshBasicMaterial({ map: floorTex }), {
+    pos: [0, 0.002, 0],
     rot: [-Math.PI / 2, 0, 0],
     shadow: false,
   })
-  top.userData.noEdges = true
-  plate.add(top)
-  scene.add(plate)
+  floor.userData.noEdges = true
+  scene.add(floor)
   // the grid is unlit, so shadows land on a shadow-only layer just above it
-  const catcher = mesh(new PlaneGeometry(PLATE.w, PLATE.d), new ShadowMaterial({ opacity: 0.16 }), {
-    pos: [PLATE.cx, 0.004, PLATE.cz],
+  const catcher = mesh(new PlaneGeometry(FLOOR, FLOOR), new ShadowMaterial({ opacity: 0.16 }), {
+    pos: [0, 0.004, 0],
     rot: [-Math.PI / 2, 0, 0],
     shadow: false,
   })
@@ -147,7 +140,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     const [lx, ly, lz] = built.label ?? [0, 0, 0]
     entries.push({ id: item.id, root, ink, bounds, anchor: new Vector3(x + lx, bounds.max.y + 0.25 + ly, z + lz), hover: 0, rest: 0 })
   }
-  const floorParts = [] // things that grow out of the plate in the intro, besides the objects
+  const floorParts = [] // things that grow out of the floor in the intro, besides the objects
   for (const t of TRAFFIC) {
     const wk = createWorker({ ...t, pos: [t.path[0][0], 0, t.path[0][1]] })
     scene.add(wk.group)
@@ -205,7 +198,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   }
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
   // the overview fits the content (objects, belts, the truck at the dock), not the
-  // whole plate; the plate's corners may run a little off screen
+  // whole floor
   const worldBox = new Box3()
   entries.forEach((e) => worldBox.union(e.bounds))
   for (const ring of rings.values()) worldBox.union(new Box3().setFromObject(ring))
@@ -225,7 +218,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const size = { w: 1, h: 1 }
   const view = { target: new Vector3(), half: 8 } // half = half the frustum height, world units
   let overview = { target: new Vector3(), half: 8 } // the resting view
-  let full = overview // the whole plate in view: pan and zoom limits are relative to it
+  let full = overview // the whole content in view: pan and zoom limits are relative to it
 
   // with reduced motion nothing moves on its own, so a frame is drawn only when
   // something changed: the view, a hover, the size
@@ -357,7 +350,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       canvas.style.cursor = 'grabbing'
     }
     if (drag.moved) {
-      // 1:1: the plate stays under the pointer
+      // 1:1: the floor stays under the pointer
       const s = (view.half * 2) / size.h
       view.target.addScaledVector(right, -(p[0] - drag.last[0]) * s).addScaledVector(up, (p[1] - drag.last[1]) * s)
       clampView()
@@ -430,13 +423,13 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   }
   function resizeLimits() {
     full = fit(worldBox, viewArea('overview'), 1.0)
-    // portrait phones: the plate is wide, so start zoomed in on the middle and let people pan
+    // portrait phones: the content is wide, so start zoomed in on the middle and let people pan
     const narrow = size.w < 760 && size.w / size.h < 0.8
     overview = narrow ? { target: full.target.clone(), half: full.half * 0.5 } : full
   }
   new ResizeObserver(resize).observe(canvas)
 
-  /* ---- intro: the plate rises, then everything grows up out of it ---- */
+  /* ---- intro: everything grows up out of the floor ---- */
   // Like a model being built: objects extrude from the floor in a ripple out from
   // Henry's office, then the workers appear. About 2.5 s; any input skips it.
   const builds = [...entries.map((e) => ({ o: e.root, pop: false })), ...floorParts]
@@ -455,9 +448,6 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   function stepIntro(dt) {
     if (introT >= introEnd && builds.done) return
     introT = Math.min(introEnd, introT + dt)
-    const pk = easeOut(Math.min(1, introT / 0.7))
-    plate.position.y = (1 - pk) * -0.7
-    catcher.position.y = 0.004 + plate.position.y
     for (const b of builds) {
       const k = Math.min(1, Math.max(0, (introT - b.delay) / b.dur))
       const e = Math.max(0.0001, back(k))
