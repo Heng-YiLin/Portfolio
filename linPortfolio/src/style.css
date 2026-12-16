@@ -254,10 +254,14 @@ button {
   font-size: 0.85rem;
   transition: opacity var(--out) var(--ease-in);
 }
+/* gone the moment the world takes over: the plate builds up where the text sat,
+   so a cross-fade would show the words through the first frames of the intro */
 [data-mode='world'] .loader,
 [data-mode='list'] .loader {
+  visibility: hidden;
   opacity: 0;
   pointer-events: none;
+  transition: none;
 }
 .loader-bar {
   width: 10rem;
@@ -1005,3 +1009,35 @@ button {
   margin: 6rem auto 0;
   padding: 0 1.25rem;
 }
+
+/* label hierarchy: projects are full chips, interests are smaller and quieter
+   until hovered or focused, and on phones they wait until you zoom in */
+.tag-minor {
+  --lift: 16px;
+}
+.tag-minor .tag-text {
+  min-height: 26px;
+  padding: 0 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 450;
+  border-color: var(--line-strong, #8a96a3);
+  color: var(--ink);
+}
+.tag-minor .tag-line,
+.tag-minor .tag-line::after {
+  background: var(--line-strong, #8a96a3);
+}
+.tag.hover,
+.tag:focus-visible {
+  z-index: 2;
+}
+@media (max-width: 760px) {
+  .tags:not([data-zoomed]) .tag-minor {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .tag-minor {
+    transition: opacity var(--in) var(--ease-out);
+  }
+}
+
