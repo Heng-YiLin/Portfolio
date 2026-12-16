@@ -154,7 +154,9 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   // static parts are merged in rings out from the middle, so the intro can still
   // grow them ring by ring at a handful of draw calls a ring
   const rings = new Map()
+  const framed = new Box3() // what the overview fits: every factory part but the road out
   for (const part of factory.parts) {
+    if (!part.userData.noFrame) framed.union(new Box3().setFromObject(part))
     if (part.userData.live) {
       mergeStatic(part, decorInk) // the truck, gate and turntables move whole: merge inside them
       scene.add(part)
@@ -201,7 +203,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   // whole floor
   const worldBox = new Box3()
   entries.forEach((e) => worldBox.union(e.bounds))
-  for (const ring of rings.values()) worldBox.union(new Box3().setFromObject(ring))
+  worldBox.union(framed)
   worldBox.max.x = Math.min(worldBox.max.x, EDGE + 0.3) // the gate; the road beyond it is just floor
 
   /* ---- camera ---- */
