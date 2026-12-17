@@ -5,7 +5,8 @@
 // clock, so any moment can be drawn (seek), and the reduced-motion still has no
 // fire. Flames, smoke, spray and the extinguishers are one instanced mesh with a
 // colour per instance: one draw call, no shadows.
-import { Color, Group, InstancedMesh, LatheGeometry, Matrix4, MeshBasicMaterial, Quaternion, Euler, Vector2, Vector3 } from 'three'
+import { BoxGeometry, BufferAttribute, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Quaternion, Euler, Vector2, Vector3 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { box, clay } from './kit.js'
 
 const smooth = (a, b, x) => {
@@ -99,6 +100,24 @@ const DROP = new LatheGeometry(
   ].map(([x, y]) => new Vector2(x, y)),
   10,
 )
+// The extinguisher, upright with its base at the origin: a red bottle with a
+// rounded shoulder, a dark valve head with its lever, and a dark hose down the
+// front. One merged, vertex-coloured geometry, drawn by one instanced mesh. Its
+// silhouette is what matters: it should read as an extinguisher, not a drop.
+const tint = (g, hex) => {
+  g = g.index ? g.toNonIndexed() : g
+  for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a)
+  const c = new Color(hex)
+  g.setAttribute('color', new BufferAttribute(new Float32Array(g.attributes.position.count * 3).map((_, i) => [c.r, c.g, c.b][i % 3]), 3))
+  return g
+}
+const BOTTLE = mergeGeometries([
+  tint(new LatheGeometry([[0, 0], [0.028, 0], [0.028, 0.105], [0.022, 0.122], [0.01, 0.13]].map(([x, y]) => new Vector2(x, y)), 12), 0xd64545),
+  tint(new CylinderGeometry(0.011, 0.011, 0.025, 8).translate(0, 0.14, 0), 0x2f343b), // the valve head
+  tint(new BoxGeometry(0.05, 0.008, 0.014).translate(-0.012, 0.156, 0).rotateZ(0.12), 0x2f343b), // its lever
+  tint(new CylinderGeometry(0.006, 0.006, 0.1, 6).rotateX(0.32).translate(0, 0.095, 0.034), 0x2f343b), // the hose, down the front
+])
+
 const COL = {
   red: new Color(0xd64545),
   orange: new Color(0xf08a24),
@@ -106,8 +125,6 @@ const COL = {
   smoke: new Color(0xa3abb4),
   cloud: new Color(0xeef1f4), // the extinguisher's cloud: paper white,
   cloudDk: new Color(0xd9dee4), // and a shade darker for its depth
-  bottle: new Color(0xd64545),
-  cap: new Color(0x2f343b),
 }
 
 /**
@@ -169,6 +186,13 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
   }
 
   const fx = new InstancedMesh(DROP, new MeshBasicMaterial({ color: 0xffffff }), 160)
+  const ext = new InstancedMesh(BOTTLE, new MeshLambertMaterial({ vertexColors: true }), drills.length + 1)
+  ext.castShadow = false // small: no shadow
+  ext.receiveShadow = true
+  ext.frustumCulled = false
+  ext.userData.noEdges = true
+  ext.raycast = () => {}
+  let ne = 0
   fx.castShadow = fx.receiveShadow = false
   fx.frustumCulled = false
   fx.userData.noEdges = true
@@ -194,8 +218,8 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
     const ax = Math.sin(yaw) * Math.sin(tilt)
     const ay = Math.cos(tilt)
     const az = Math.cos(yaw) * Math.sin(tilt)
-    put(x, y, z, 0.055, 0.13, 0.055, COL.bottle, tilt, 0, yaw)
-    put(x + ax * 0.12, y + ay * 0.12, z + az * 0.12, 0.022, 0.03, 0.022, COL.cap, tilt, 0, yaw)
+    M.compose(P.set(x, y, z), Q.setFromEuler(E.set(tilt, yaw, 0, 'YXZ')), S.set(1, 1, 1))
+    if (ne < ext.instanceMatrix.count) ext.setMatrixAt(ne++, M)
     return NOZ.set(x + ax * 0.15, y + ay * 0.15, z + az * 0.15)
   }
 
@@ -370,6 +394,7 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
   // after the world matrices: the flames, smoke, spray and extinguishers
   function draw(t, still) {
     n = 0
+    ne = 0
     const on = cur.dr && !still ? cur : null
     for (const dr of drills) {
       const held = on && on.dr === dr && dr.wk.state.act?.carry
@@ -417,6 +442,8 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
       }
     }
     fx.count = n
+    ext.count = ne
+    ext.instanceMatrix.needsUpdate = true
     fx.instanceMatrix.needsUpdate = true
     if (fx.instanceColor) fx.instanceColor.needsUpdate = true
   }
@@ -453,5 +480,7 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
     return false
   }
 
-  return { parts, mesh: fx, pre, post, draw, schedule, drills, busy }
+  const group = new Group()
+  group.add(fx, ext)
+  return { parts, mesh: group, pre, post, draw, schedule, drills, busy }
 }
