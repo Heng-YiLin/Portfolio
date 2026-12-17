@@ -327,6 +327,8 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         f.head.rotation.x = 0.1 + r * 0.25 - (state.look ?? 0) * 0.55 // look: 0..1, up at something overhead
         f.body.rotation.x = r * 0.12
         f.body.position.y = TORSO_Y + Math.sin(p * 1.5) * 0.006
+        // walking: a carry station's worker taking the part to the machine (factory.js)
+        legs(state.step ?? 0, 0.4 * (state.walking ?? 0))
         // wave: 0..1, the right arm up and waving from the shoulder (the drone pad)
         const w = state.wave ?? 0
         if (w > 0) {

@@ -864,7 +864,9 @@ const STATIONS = [
   { id: 'homelab', branch: [1.85, 0], end: [0.95, 0], worker: [1.1, -0.5], drop: [1.1, -0.95], load: [0.0, 0.62, 0.42], part: 'blade', cage: [1.3, 0.75] },
   { id: 'thesis', branch: [1.0, 1.8], end: [1.0, 0.75], worker: [1.45, 0.73], drop: [1.75, 0.95], load: [0.6, 1.05, 0.06], part: 'card', cage: [0.45, 0.95] },
   { id: 'fortus', branch: [-0.4, 1.9], end: [-0.4, 0.75], worker: [0.15, 0.6], drop: [0.5, 0.95], load: [0.0, 1.05, 0.1], part: 'panel', cage: [-0.95, 0.93] },
-  { id: 'boeing', branch: [2.6, 0.75], end: [1.25, 0.75], worker: [1.78, 0.22], drop: [1.45, 0.36], load: [0.75, 0.42, 0.2], part: 'avionics', cage: [1.9, 1.75] },
+  // the hangar's part is carried in: the unpacker walks it to the hatch by the nose
+  // (carry: where they stand to put it in), then walks back
+  { id: 'boeing', branch: [2.6, 0.75], end: [1.25, 0.75], worker: [1.5, 0.05], drop: [1.62, 0.42], load: [0.6, 0.44, 0.16], carry: [0.86, 0.25], part: 'avionics', cage: [1.9, 1.75] },
 ]
 
 // The mail rides the line to its end; a walker takes it from there to Henry's desk.
@@ -968,6 +970,7 @@ export function createFactory({ ink }) {
       wk,
       wp,
       drop: w(st.drop),
+      carry: st.carry && w(st.carry),
       load: [ix + st.load[0], st.load[1], iz + st.load[2]],
       cage,
       hx,
@@ -1206,6 +1209,10 @@ export function createFactory({ ink }) {
   const LOAD_AT = 3.3 // the end of kLoad below
   function unpack(st, tau, slot, target, t) {
     const wk = st.wk
+    // a carry station's worker walks the part to the machine and back (2.0-4.15 s),
+    // so the box is flattened and caged half a second later
+    const C = st.carry
+    const late = C ? 0.5 : 0
     const toEnd = yawOf(st.e[0] - st.wp[0], st.e[1] - st.wp[1])
     const toDrop = yawOf(st.drop[0] - st.wp[0], st.drop[1] - st.wp[1])
     const toLoad = yawOf(st.load[0] - st.wp[0], st.load[2] - st.wp[1])
@@ -1213,19 +1220,37 @@ export function createFactory({ ink }) {
     const kLift = ease((tau - 0.35) / 0.7)
     const kOpen = ease((tau - 1.15) / 0.45)
     const kOut = ease((tau - 1.65) / 0.45)
-    const kLoad = ease((tau - 2.2) / 1.1)
-    const kFlat = ease((tau - 3.7) / 0.5)
-    const kCage = ease((tau - 4.4) / 0.8)
+    const kLoad = C ? ease((tau - 2.85) / 0.45) : ease((tau - 2.2) / 1.1)
+    const kFlat = ease((tau - 3.7 - late) / 0.5)
+    const kCage = ease((tau - 4.4 - late) / 0.8)
     let yaw = turnTo(toEnd, toDrop, kLift)
-    yaw = turnTo(yaw, toLoad, ease((tau - 2.2) / 0.5))
-    yaw = turnTo(yaw, toDrop, ease((tau - 3.35) / 0.35))
-    yaw = turnTo(yaw, toCage, ease((tau - 4.4) / 0.4))
-    yaw = turnTo(yaw, toEnd, ease((tau - 5.2) / 0.4))
+    if (C) {
+      const out = ease((tau - 2.0) / 0.8)
+      const back = ease((tau - 3.35) / 0.8)
+      const k = out * (1 - back)
+      wk.group.position.x = lerp(st.wp[0], C[0], k)
+      wk.group.position.z = lerp(st.wp[1], C[1], k)
+      const there = yawOf(C[0] - st.wp[0], C[1] - st.wp[1])
+      const atLoad = yawOf(st.load[0] - C[0], st.load[2] - C[1])
+      yaw = turnTo(yaw, there, ease((tau - 1.9) / 0.3))
+      yaw = turnTo(yaw, atLoad, ease((tau - 2.75) / 0.25))
+      yaw = turnTo(yaw, there + Math.PI, ease((tau - 3.3) / 0.25))
+      yaw = turnTo(yaw, toDrop, ease((tau - 4.1) / 0.35))
+      // walking: out and back, the legs swinging with the distance covered
+      const moving = (tau > 2.0 && tau < 2.8) || (tau > 3.35 && tau < 4.15)
+      wk.state.walking = moving ? 1 : 0
+      wk.state.step = (out + back) * 9
+    } else {
+      yaw = turnTo(yaw, toLoad, ease((tau - 2.2) / 0.5))
+      yaw = turnTo(yaw, toDrop, ease((tau - 3.35) / 0.35))
+    }
+    yaw = turnTo(yaw, toCage, ease((tau - 4.4 - late) / 0.4))
+    yaw = turnTo(yaw, toEnd, ease((tau - 5.2 - late * 0.4) / 0.4))
     wk.group.rotation.y = yaw
     wk.state.reach = Math.max(
       smooth(0, 0.35, tau) * (1 - smooth(1.05, 1.3, tau)),
       smooth(1.55, 1.75, tau) * (1 - smooth(3.2, 3.4, tau)),
-      smooth(3.6, 3.8, tau) * (1 - smooth(5.0, 5.3, tau)),
+      smooth(3.6 + late, 3.8 + late, tau) * (1 - smooth(5.0 + late * 0.6, 5.3 + late * 0.6, tau)),
     )
     const by = yawOf(st.d[0], st.d[1])
     if (kFlat < 1) {
@@ -1255,9 +1280,21 @@ export function createFactory({ ink }) {
     // the part rises out of the box, flies into the station and settles there
     if (kOut > 0 && tau < 3.6) {
       const p = PARTS[st.part]
-      const x = lerp(st.drop[0], st.load[0], kLoad)
-      const z = lerp(st.drop[1], st.load[2], kLoad)
-      const y = lerp(0.1 + kOut * 0.25, st.load[1], kLoad) + Math.sin(kLoad * Math.PI) * 0.22
+      let x, y, z
+      if (C) {
+        // out of the box into the hands (in front of the chest), carried, then in
+        const g = wk.group
+        const hx = g.position.x + Math.sin(g.rotation.y) * 0.17
+        const hz = g.position.z + Math.cos(g.rotation.y) * 0.17
+        const kHand = ease((tau - 1.65) / 0.4)
+        x = lerp(lerp(st.drop[0], hx, kHand), st.load[0], kLoad)
+        z = lerp(lerp(st.drop[1], hz, kHand), st.load[2], kLoad)
+        y = lerp(lerp(0.1 + kOut * 0.25, 0.34, kHand), st.load[1], kLoad)
+      } else {
+        x = lerp(st.drop[0], st.load[0], kLoad)
+        z = lerp(st.drop[1], st.load[2], kLoad)
+        y = lerp(0.1 + kOut * 0.25, st.load[1], kLoad) + Math.sin(kLoad * Math.PI) * 0.22
+      }
       const k = 1 - smooth(3.3, 3.6, tau)
       const b = p.kind === 'block' ? blocks : rounds
       b.put(st.i, place(x, y, z, lerp(by, toLoad, kLoad), p.s[0] * k, p.s[1] * k, p.s[2] * k))
@@ -1507,6 +1544,12 @@ export function createFactory({ ink }) {
       if (!busy[st.i]) {
         st.wk.state.reach = 0
         st.wk.group.rotation.y = yawOf(st.e[0] - st.wp[0], st.e[1] - st.wp[1])
+        if (st.carry) {
+          // back at the spur's end between deliveries (and after a seek)
+          st.wk.group.position.x = st.wp[0]
+          st.wk.group.position.z = st.wp[1]
+          st.wk.state.walking = 0
+        }
       }
     }
 
