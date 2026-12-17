@@ -771,7 +771,7 @@ const MAIN = [
 ]
 const DOCK = { x: 6.1, z: -2.6 } // where the truck's rear edge stops; it parks along +x
 export const EDGE = 8 // the right edge of the framed content; the road and gate lie past it
-const ROAD_X = 9.2 // the road runs along z here, in from the front of the floor
+const ROAD_X = 9.9 // the road runs along z here, in from the front of the floor
 // Where vehicles come into and leave the main road: out of frame at every size and
 // zoom (the floor is endless).
 export const X_FAR = 34
