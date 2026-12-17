@@ -29,32 +29,67 @@ const profile = (pts, depth) => new ExtrudeGeometry(new Shape(pts.map(([x, y]) =
 // a plan shape (x, z points) extruded up from y = 0 by the thickness
 const plan = (pts, depth) => new ExtrudeGeometry(new Shape(pts.map(([x, z]) => new Vector2(x, -z))), { depth, bevelEnabled: false }).rotateX(-Math.PI / 2)
 
-// A faceted body lofted through stations along x. Each station is [x, w, chine
-// y, top y, bottom y]: a six-sided section with a flat top and bottom and a sharp
-// chine either side at half-width w. A station with w = 0 is a point. The tail
-// end is capped. Faces are flat-shaded, so the chines read as hard edges.
+// A body lofted through stations along x. Each station is [x, w, chine y, top y,
+// bottom y]: a smooth rounded top arching from a sharp chine either side (at
+// half-width w) up to the spine (top y), and a flat-sided, flat-bottomed belly
+// under the chines. A station with w = 0 is a point. The top is smooth-shaded and
+// split finely enough that no ink line crosses it; the chines and the belly stay
+// flat-shaded, so they read as hard edges. The tail end is capped.
+const FACETS = 10 // facets across the top, chine to chine
 function loft(stations) {
-  const ring = ([x, w, yc, top, bot]) => [
-    [x, top, -w * 0.5], [x, top, w * 0.5], [x, yc, w], [x, bot, w * 0.55], [x, bot, -w * 0.55], [x, yc, -w],
-  ]
-  const rings = stations.map(ring)
-  const pos = []
-  const tri = (a, b, c) => pos.push(...a, ...b, ...c)
-  for (let s = 0; s < rings.length - 1; s++) {
-    const A = rings[s]
-    const B = rings[s + 1]
-    for (let i = 0; i < 6; i++) {
-      const j = (i + 1) % 6
+  const top = (st) => {
+    const [x, w, yc, ty] = st
+    const pts = []
+    for (let k = 0; k <= FACETS; k++) {
+      const a = Math.PI * (1 - k / FACETS) // -z chine, over the spine, to the +z chine
+      const c = Math.cos(a)
+      // a superellipse: a full shoulder, so the top reads broad and rounded
+      pts.push([x, yc + (ty - yc) * Math.pow(Math.sin(a), 0.6), w * Math.sign(c) * Math.pow(Math.abs(c), 0.85)])
+    }
+    return pts
+  }
+  const belly = ([x, w, yc, , bot]) => [[x, yc, w], [x, bot, w * 0.55], [x, bot, -w * 0.55], [x, yc, -w]]
+  // the top: indexed, so its normals are shared and it shades smooth
+  const tops = stations.map(top)
+  const up = new BufferGeometry()
+  up.setAttribute('position', new Float32BufferAttribute(tops.flat(2), 3))
+  const idx = []
+  const N = FACETS + 1
+  for (let s = 0; s < tops.length - 1; s++) {
+    for (let k = 0; k < FACETS; k++) {
+      const a = s * N + k
+      const b = (s + 1) * N + k
       // stations run nose (+x) to tail, so this winding faces out
-      tri(A[i], B[i], B[j])
-      tri(A[i], B[j], A[j])
+      idx.push(a, b, b + 1, a, b + 1, a + 1)
     }
   }
-  const T = rings[rings.length - 1]
-  for (let i = 1; i < 5; i++) tri(T[0], T[i + 1], T[i])
+  up.setIndex(idx)
+  up.computeVertexNormals()
+  const smooth = up.toNonIndexed()
+  // the belly and the tail cap: flat
+  const pos = []
+  const tri = (p, q, r) => pos.push(...p, ...q, ...r)
+  const bel = stations.map(belly)
+  for (let s = 0; s < bel.length - 1; s++) {
+    for (let i = 0; i < 3; i++) {
+      tri(bel[s][i], bel[s + 1][i], bel[s + 1][i + 1])
+      tri(bel[s][i], bel[s + 1][i + 1], bel[s][i + 1])
+    }
+  }
+  const last = stations[stations.length - 1]
+  const rim = [...tops[tops.length - 1], ...bel[bel.length - 1].slice(1, 3)]
+  const mid = [last[0], (last[2] + last[3]) / 2, 0]
+  for (let i = 0; i < rim.length; i++) tri(mid, rim[(i + 1) % rim.length], rim[i])
+  const flat = new BufferGeometry()
+  flat.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  flat.computeVertexNormals()
+  // one geometry: the smooth top's normals and the flat parts' face normals
   const g = new BufferGeometry()
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3))
-  g.computeVertexNormals()
+  const P = smooth.getAttribute('position').array
+  const Q = flat.getAttribute('position').array
+  const join = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o }
+  g.setAttribute('position', new Float32BufferAttribute(join(P, Q), 3))
+  g.setAttribute('normal', new Float32BufferAttribute(join(smooth.getAttribute('normal').array, flat.getAttribute('normal').array), 3))
   return g
 }
 
@@ -113,10 +148,19 @@ export function mq28() {
     g.add(cant)
     rudders.push(rudder)
   }
-  // the gear: a slim nose leg and two mains under the wing roots
-  for (const [x, z, h] of [[0.56, 0, 0.27], [-0.22, 0.17, 0.26], [-0.22, -0.17, 0.26]]) {
-    g.add(box(0.02, h - 0.06, 0.02, dark, { pos: [x, 0.04 + (h - 0.06) / 2, z] }))
-    g.add(cyl(0.04, 0.04, 0.04, dark, { pos: [x, 0.04, z], rot: [Math.PI / 2, 0, 0] }, 12))
+  // the gear: a slim nose leg and two mains under the wing roots, each a live leg
+  // hinged inside the body that folds up into it after lift-off (gear: 0 down,
+  // 1 up; setGear). The nose leg folds back, the mains fold in towards the spine.
+  const legs = []
+  for (const [x, z, hy, fold] of [[0.56, 0, 0.35, [0, 0, -1]], [-0.22, 0.17, 0.33, [1, 0, 0]], [-0.22, -0.17, 0.33, [-1, 0, 0]]]) {
+    const leg = new Group()
+    leg.userData.live = true
+    leg.position.set(x, hy, z)
+    leg.add(box(0.02, hy - 0.06, 0.02, dark, { pos: [0, -(hy - 0.06) / 2, 0] }))
+    leg.add(cyl(0.04, 0.04, 0.04, dark, { pos: [0, 0.04 - hy, 0], rot: [Math.PI / 2, 0, 0] }, 12))
+    leg.userData.fold = fold
+    g.add(leg)
+    legs.push(leg)
   }
   // the payload hatch: the swappable nose section's side panel on the near side,
   // a live panel hinged at its top edge, where the delivered part goes in
@@ -128,7 +172,15 @@ export function mq28() {
   panel.add(box(0.18, 0.08, 0.01, skin, { pos: [0, -0.04, 0.005] }))
   hatch.add(panel)
   g.add(hatch)
-  return { group: g, hatch, rudder: rudders[0], rudders }
+  return { group: g, hatch, rudder: rudders[0], rudders, legs }
+}
+
+// the gear's fold, 0 (down) to 1 (stowed in the body)
+export function setGear(plane, k) {
+  for (const leg of plane.legs) {
+    const [fx, , fz] = leg.userData.fold
+    leg.rotation.set(fx * k * Math.PI / 2, 0, fz * k * Math.PI / 2)
+  }
 }
 
 // A small search radar: a pedestal and a short mast, and on top the turning head
@@ -283,6 +335,8 @@ export function launchPose(s, out = {}) {
   out.on = true
   out.pitch = 0
   out.y = 0
+  // the gear folds up once it is clear of the runway
+  out.gear = s > L.lift ? ease(clamp01((s - L.lift - 0.7) / 1.4)) : 0
   if (s < L.back) {
     out.x = 0
     out.z = 0
