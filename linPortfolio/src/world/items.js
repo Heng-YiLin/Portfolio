@@ -4,7 +4,7 @@
 //   workers: worker configs (see workers.js), in the same local space
 //   live:    optional (t) => void for moving parts, which are marked userData.live
 // Ids match `items` in src/content.js.
-import { BoxGeometry, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry } from 'three'
+import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, TubeGeometry, Vector3 } from 'three'
 import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
 
 const screenMat = (tex) => paint(0xffffff, { map: tex })
@@ -625,40 +625,100 @@ function printer() {
   const W = 1.5
   const D = 1.3
   const Hp = 1.7
-  g.add(box(W, 0.32, D, m, { pos: [0, 0.16, 0] }))
-  g.add(box(0.5, 0.18, 0.02, paint(0x9fb6ef), { pos: [0.35, 0.18, D / 2 + 0.01] })) // display
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.07, Hp, 0.07, m, { pos: [sx * (W / 2 - 0.04), 0.32 + Hp / 2, sz * (D / 2 - 0.04)] }))
-  for (const sz of [-1, 1]) g.add(box(W, 0.07, 0.07, m, { pos: [0, 0.32 + Hp, sz * (D / 2 - 0.04)] }))
-  for (const sx of [-1, 1]) g.add(box(0.07, 0.07, D, m, { pos: [sx * (W / 2 - 0.04), 0.32 + Hp, 0] }))
-  g.add(box(W - 0.3, 0.04, D - 0.3, light, { pos: [0, 0.4, 0] })) // bed
-  // gantry: beam moves in z, head moves in x
-  const gantry = new Group()
-  gantry.userData.live = true
-  gantry.add(box(W - 0.1, 0.06, 0.08, light, { pos: [0, 0, 0] }))
+  const BASE = 0.32 // the base's top
+  const PX = W / 2 - 0.04 // the posts' centres
+  const PZ = D / 2 - 0.04
+  g.add(box(W, BASE, D, m, { pos: [0, BASE / 2, 0] }))
+  g.add(box(0.5, 0.18, 0.02, paint(0x9fb6ef), { pos: [0.35, 0.18, D / 2 + 0.01] })) // display, flush on the front
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.07, Hp, 0.07, m, { pos: [sx * PX, BASE + Hp / 2, sz * PZ] }))
+  // the top frame, its bars' tops level with the posts' tops
+  const TOP = BASE + Hp - 0.035
+  for (const sz of [-1, 1]) g.add(box(W, 0.07, 0.07, m, { pos: [0, TOP, sz * PZ] }))
+  for (const sx of [-1, 1]) g.add(box(0.07, 0.07, D, m, { pos: [sx * PX, TOP, 0] }))
+  const BED = BASE + 0.04 // the bed's top: a plate lying on the base
+  g.add(box(W - 0.3, 0.04, D - 0.3, light, { pos: [0, BASE + 0.02, 0] }))
+  // the spool holder: a bar between the right-hand posts, above the gantry's
+  // highest point, with an axle out to the side for the spool
+  const SY = 1.75
+  const SX = PX + 0.035 + 0.11 // the spool's centre, clear outside the frame
+  g.add(box(0.07, 0.07, D - 0.08, m, { pos: [PX, SY, 0] }))
+  g.add(cyl(0.022, 0.022, SX + 0.13 - PX, light, { pos: [(PX + SX + 0.13) / 2, SY, 0], rot: [0, 0, Math.PI / 2] }, 12))
+  g.add(cyl(0.04, 0.04, 0.03, m, { pos: [SX + 0.13, SY, 0], rot: [0, 0, Math.PI / 2] }, 12)) // the axle's end cap
+
+  // Z: the gantry rides up and down the posts. Two Y rails run front to back,
+  // each between collars round its side's posts.
+  const zStage = new Group()
+  zStage.userData.live = true
+  for (const sx of [-1, 1]) {
+    zStage.add(box(0.05, 0.05, 2 * PZ, light, { pos: [sx * PX, 0, 0] }))
+    for (const sz of [-1, 1]) zStage.add(box(0.11, 0.1, 0.11, m, { pos: [sx * PX, 0, sz * PZ] }))
+  }
+  g.add(zStage)
+  // Y: the X bar, sat on a carriage on each rail
+  const yCar = new Group()
+  yCar.userData.live = true
+  for (const sx of [-1, 1]) yCar.add(box(0.1, 0.08, 0.14, m, { pos: [sx * PX, 0.045, 0] }))
+  yCar.add(box(2 * PX, 0.05, 0.06, light, { pos: [0, 0.06, 0] }))
+  zStage.add(yCar)
+  // X: the head, on a carriage wrapping the bar, its nozzle pointing down
   const head = new Group()
   head.userData.live = true
-  head.add(box(0.18, 0.18, 0.16, clay(0x5d656e), { pos: [0, -0.04, 0] }))
-  head.add(cyl(0.01, 0.025, 0.08, m, { pos: [0, -0.17, 0] }, 8))
-  gantry.add(head)
-  gantry.position.y = 1.05
-  g.add(gantry)
+  head.add(box(0.16, 0.11, 0.12, clay(0x5d656e), { pos: [0, 0.06, 0] })) // round the bar
+  head.add(box(0.11, 0.1, 0.1, clay(0x5d656e), { pos: [0, -0.04, 0] })) // the hot end
+  head.add(cyl(0.012, 0.03, 0.06, m, { pos: [0, -0.12, 0] }, 8))
+  const TIP = -0.15 // the nozzle's tip, below the stage
+  const HEAD_TOP = 0.115
+  yCar.add(head)
+
   // the print: a vase that grows, then starts again
   const print = new Group()
   print.userData.live = true
-  const vase = cyl(0.2, 0.28, 0.5, clay(0xc2c8cf), { pos: [0, 0.25, 0] }, 20)
+  const VASE = 0.5
+  const vase = cyl(0.2, 0.28, VASE, paint(ACCENT), { pos: [0, VASE / 2, 0] }, 20)
   print.add(vase)
-  print.position.set(0, 0.42, 0)
+  print.position.set(0, BED, 0)
   g.add(print)
-  // spool on the side
+  // the spool, turning on its axle as it feeds; wound with the same filament
   const spool = new Group()
-  spool.add(cyl(0.22, 0.22, 0.04, m, { pos: [0, 0, -0.07], rot: [Math.PI / 2, 0, 0] }, 24))
-  spool.add(cyl(0.22, 0.22, 0.04, m, { pos: [0, 0, 0.07], rot: [Math.PI / 2, 0, 0] }, 24))
-  spool.add(cyl(0.17, 0.17, 0.12, clay(0x9aa4b0), { rot: [Math.PI / 2, 0, 0] }, 24))
   spool.userData.live = true
-  spool.position.set(W / 2 + 0.05, 1.4, 0)
-  spool.rotation.y = Math.PI / 2
+  for (const s of [-1, 1]) spool.add(cyl(0.22, 0.22, 0.03, m, { pos: [0, s * 0.075, 0] }, 24))
+  spool.add(cyl(0.17, 0.17, 0.12, paint(ACCENT), {}, 24))
+  spool.add(cyl(0.045, 0.045, 0.18, light, {}, 12)) // the hub, on the axle
+  spool.rotation.z = Math.PI / 2 // its axis along x
+  spool.position.set(SX, SY, 0)
   g.add(spool)
-  g.add(cyl(0.025, 0.025, 0.3, m, { pos: [W / 2 + 0.02, 1.4, 0], rot: [0, 0, Math.PI / 2] }, 12)) // its axle, into the frame
+
+  // the filament: off the spool's front, in through the open side of the frame
+  // between the holder and the rails, and down into the head's top
+  const curve = new CatmullRomCurve3([new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()])
+  const pts = curve.points
+  pts[0].set(SX, SY - 0.06, 0.168)
+  pts[1].set(SX - 0.02, SY - 0.3, 0.3)
+  pts[2].set(PX - 0.2, SY - 0.42, 0.3)
+  const strandMat = paint(ACCENT)
+  const strand = mesh(new BufferGeometry(), strandMat, { shadow: false })
+  strand.userData.noEdges = true
+  strand.userData.live = true
+  g.add(strand)
+  let laid = ''
+  function feed(hx, hy, hz) {
+    const key = `${hx.toFixed(3)},${hy.toFixed(3)},${hz.toFixed(3)}`
+    if (key === laid) return
+    laid = key
+    pts[3].set(hx, Math.max(hy + 0.3, (hy + pts[2].y) / 2), hz)
+    pts[4].set(hx, hy, hz)
+    const next = new TubeGeometry(curve, 28, 0.009, 5, false)
+    strand.geometry.dispose()
+    strand.geometry = next
+  }
+  // nozzle 5 mm over the print's top, whatever its height
+  const place = (c) => {
+    const top = BED + VASE * c
+    zStage.position.y = top + 0.005 - TIP
+  }
+  place(0.05)
+  feed(0, zStage.position.y + HEAD_TOP, 0)
+
   return {
     group: g,
     size: [2.2, 1.9],
@@ -669,18 +729,20 @@ function printer() {
     ],
     live(t, still, ld) {
       // every spool delivered prints a quarter of the vase: the head runs its
-      // layers for five seconds, then parks; the fourth clears the bed
+      // layers round the vase's wall for five seconds, then parks; the fourth
+      // clears the bed
       const phase = ld.n % 4
       const k = cue(ld, 0.4, 5)
       const run = k > 0 && k < 1 ? 1 : 0
       const clear = phase === 0 ? 1 - cue(ld, 0, 0.5) : 0
-      const c = phase === 0 && ld.since < 0.5 ? clear : (phase + k) / 4
-      gantry.position.y = 0.55 + 0.5 * Math.max(0.05, c)
+      const c = Math.max(0.02, phase === 0 && ld.since < 0.5 ? clear : (phase + k) / 4)
+      place(c)
       const w = smoothRun(ld, 0.4, 5)
-      head.position.x = Math.sin(t * 2.3) * 0.26 * w
-      gantry.position.z = Math.cos(t * 2.3) * 0.26 * w
+      head.position.x = Math.sin(t * 2.3) * 0.2 * w
+      yCar.position.z = Math.cos(t * 2.3) * 0.2 * w
       spool.rotation.x = -t * 1.4 * run
-      print.scale.set(1, Math.max(0.02, c), 1)
+      print.scale.set(1, c, 1)
+      feed(head.position.x, zStage.position.y + HEAD_TOP, yCar.position.z)
     },
   }
 }
