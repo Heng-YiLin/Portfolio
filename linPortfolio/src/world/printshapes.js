@@ -9,6 +9,7 @@
 //   mesh  the print, rebuilt only when its shape or height changes
 //   lines its ink: the profile's creases and the fresh layer's rim, in a fixed
 //         buffer (DynamicDrawUsage) that ink.js copies each frame
+// printedGeometry(shape): a finished print's geometry, for the out-shelf's copies
 //   wallAt the nozzle's distance from the axis at height h, heading a (round
 //         the wall for the round ones, the square's sides for the box)
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineBasicMaterial, LineSegments, Mesh } from 'three'
@@ -188,6 +189,9 @@ function inkLines(p, sides, buf) {
   }
   buf.fill(0, k)
 }
+
+// a finished print, whole: the out-shelf's static copies (items.js)
+export const printedGeometry = (shape) => revolve(cut(SHAPES[shape].profile, SHAPES[shape].top), SHAPES[shape].sides)
 
 export function createPrint(material) {
   const mesh = new Mesh(new BufferGeometry(), material)

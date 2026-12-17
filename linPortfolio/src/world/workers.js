@@ -518,12 +518,14 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         break
       }
       case 'tinker': {
-        // the printer's tech (state.ld is the printer's): stands back to watch each
-        // print, and between prints steps in to work a screwdriver into the base's
-        // side panel
+        // the printer's tech (state.ld is the printer's): at each delivery reaches
+        // up over the bed and slides the last print off onto the out-shelf
+        // (items.js, 0-1.6 s), stands back to watch the next one print, and between
+        // prints steps in to work a screwdriver into the base's side panel
         const ld = state.ld
-        const watch = cue(ld, 0, 0.8) * (1 - cue(ld, 6.0, 1.2))
-        const s = 1 - watch
+        const reach = state.still ? 0 : cue(ld, 0, 0.5) * (1 - cue(ld, 1.4, 0.5))
+        const watch = cue(ld, 1.8, 0.8) * (1 - cue(ld, 7.6, 1.2)) * (1 - reach)
+        const s = (1 - watch) * (1 - reach)
         g.position.set(base.x + watch * 0.12 * Math.sin(rot + Math.PI), base.y, base.z + watch * 0.12 * Math.cos(rot + Math.PI))
         legs(0, 0)
         // square on to the panel, both hands at it: the screwdriver hand twists
@@ -536,6 +538,17 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         f.armL.rotation.z = lerp(-0.14, 0.14, s)
         f.body.rotation.x = 0.06 * s
         f.head.rotation.x = lerp(-0.45, 0.15, s) // up at the head while it prints
+        if (reach > 0) {
+          // leaning in ~13 deg, both arms up and forward at the bed's top: a push,
+          // then the hands drawing the print out along the lane
+          const pull = Math.sin(smooth(0.6, 1.4, ld.since) * Math.PI) * 0.25
+          f.armR.rotation.x = lerp(f.armR.rotation.x, -2.1 + pull, reach)
+          f.armL.rotation.x = lerp(f.armL.rotation.x, -2.1 + pull, reach)
+          f.armR.rotation.z = lerp(f.armR.rotation.z, -0.08, reach)
+          f.armL.rotation.z = lerp(f.armL.rotation.z, 0.08, reach)
+          f.head.rotation.x = lerp(f.head.rotation.x, -0.35, reach)
+          f.body.rotation.x = lerp(f.body.rotation.x, 0.22, reach)
+        }
         break
       }
       case 'ladder': {
