@@ -720,6 +720,29 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const TRI_BUDGET = 150000 // triangles a frame, both passes (see CLAUDE.md)
   let triPeak = 0
   let peak = 0
+  // On touch screens (coarse pointer) the shadow map is redrawn every
+  // SHADOW_EVERY frames, and on any frame the view moves or zooms, rather than
+  // every frame: it is the costliest part of a close-up frame on a slow phone.
+  // Mouse screens and the reduced-motion still are unchanged (every render).
+  const coarse = matchMedia('(pointer: coarse)')
+  const SHADOW_EVERY = (import.meta.env.DEV && +new URLSearchParams(location.search).get('shadowEvery')) || 2
+  const lastView = { x: NaN, z: NaN, half: NaN }
+  let shadowN = 0
+  function shadowCadence(still) {
+    const sm = renderer.shadowMap
+    if (still || !coarse.matches) {
+      sm.autoUpdate = true
+      return
+    }
+    sm.autoUpdate = false
+    const moved = view.target.x !== lastView.x || view.target.z !== lastView.z || view.half !== lastView.half
+    lastView.x = view.target.x
+    lastView.z = view.target.z
+    lastView.half = view.half
+    shadowN = moved ? 0 : shadowN + 1
+    sm.needsUpdate = moved || shadowN % SHADOW_EVERY === 0
+  }
+
   function frame() {
     requestAnimationFrame(frame)
     timer.update()
@@ -772,6 +795,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     })
     labels.zoom = overview.half / view.half // 1 at the overview
     onFrame?.(labels)
+    shadowCadence(still)
     renderer.render(scene, camera)
     dirty = false
     // dev: the draw-call budget (shadow pass included); warn on each new peak over it
@@ -872,7 +896,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       sm.needsUpdate = false
       renderer.render(scene, camera)
       const main = renderer.info.render.calls
-      sm.autoUpdate = true
+      sm.autoUpdate = true // the next frame's shadowCadence sets it again
       let casters = 0
       scene.traverseVisible((o) => {
         if ((o.isMesh || o.isInstancedMesh) && o.castShadow) casters++
