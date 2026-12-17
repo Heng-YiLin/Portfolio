@@ -244,10 +244,17 @@ function boardCards() {
 
 function work() {
   const g = new Group()
-  const frame = clay(0x6f7780)
-  for (const s of [-1, 1]) g.add(box(0.04, 0.95, 0.04, frame, { pos: [s * 0.5, 0.475, 0] }))
-  g.add(box(1.04, 0.66, 0.04, frame, { pos: [0, 0.6, 0] }))
-  g.add(mesh(new PlaneGeometry(0.98, 0.62), screenMat(boardCards()), { pos: [0, 0.6, 0.022], shadow: false }))
+  // a bold frame so the board holds its own beside the printer: painted deep grey
+  // (clay() would lift it to the floor's pale tone), a wide border round the
+  // cards, a cap rail, and square posts on feet. The cards themselves unchanged.
+  const frame = paint(0x7f8892) // the tread slats' grey, as the print bin's mouth
+  for (const s of [-1, 1]) {
+    g.add(box(0.06, 1.02, 0.06, frame, { pos: [s * 0.57, 0.51, 0] }))
+    g.add(box(0.08, 0.03, 0.3, frame, { pos: [s * 0.57, 0.015, 0] })) // a foot
+  }
+  g.add(box(1.14, 0.74, 0.05, frame, { pos: [0, 0.6, 0] }))
+  g.add(box(1.22, 0.05, 0.09, frame, { pos: [0, 0.995, 0] })) // the cap rail
+  g.add(mesh(new PlaneGeometry(0.98, 0.62), screenMat(boardCards()), { pos: [0, 0.6, 0.027], shadow: false }))
   // filing cabinet
   const cab = new Group()
   cab.add(box(0.36, 0.62, 0.42, clay(0x8c949e), { pos: [0, 0.31, 0] }))
