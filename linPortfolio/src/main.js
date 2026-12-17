@@ -36,7 +36,7 @@ function extras(item) {
   }
   if (item.experienceId) {
     const job = experience.find((e) => e.id === item.experienceId)
-    if (job) html += `<ul class="job-points">${job.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
+    if (job?.points.length) html += `<ul class="job-points">${job.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
   }
   if (item.id === 'thesis') html += document.getElementById('loop-template').innerHTML
   if (item.id === 'henry') {

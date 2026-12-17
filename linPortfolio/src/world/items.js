@@ -201,24 +201,35 @@ function boardCards() {
   return textTexture(512, 340, (ctx, w, h) => {
     ctx.fillStyle = '#d8c9ad'
     ctx.fillRect(0, 0, w, h)
+    // five cards in two columns, pinned a little unevenly; the newest job is the
+    // highlighted one. Text shrinks to fit its card.
+    const W = 226
+    const H = 92
     const cards = [
-      [30, 30, 'Fortus', 'Full Stack React Dev', true],
-      [270, 40, 'Just Keep It Fresh', 'Detailer, team lead', false],
-      [40, 190, 'UQ', 'B.Eng (Software) Hons', false],
-      [280, 190, 'UQ', 'Student Staff Partner', false],
+      [22, 16, 'Boeing Australia', 'Graduate Software Engineer', true],
+      [264, 26, 'UQ', 'B.Eng (Software) Hons', false],
+      [22, 124, 'Fortus', 'Full Stack React Dev', false],
+      [264, 134, 'UQ', 'Student Staff Partner', false],
+      [22, 232, 'Just Keep It Fresh', 'Detailer, team lead', false],
     ]
+    const fit = (text, weight, size, room = W - 28) => {
+      for (; size > 12; size--) {
+        ctx.font = `${weight} ${size}px ${FONT}`
+        if (ctx.measureText(text).width <= room) break
+      }
+    }
     for (const [x, y, t, s, hot] of cards) {
       ctx.fillStyle = hot ? '#e7edfb' : CSS.surface
-      ctx.fillRect(x, y, 200, 110)
+      ctx.fillRect(x, y, W, H)
       ctx.fillStyle = hot ? CSS.accent : CSS.ink
-      ctx.font = `600 26px ${FONT}`
-      ctx.fillText(t, x + 16, y + 44)
+      fit(t, 600, 24, W - 48) // the title keeps clear of the pin
+      ctx.fillText(t, x + 14, y + 40)
       ctx.fillStyle = CSS.muted
-      ctx.font = `400 19px ${FONT}`
-      ctx.fillText(s, x + 16, y + 78)
+      fit(s, 400, 18)
+      ctx.fillText(s, x + 14, y + 70)
       ctx.fillStyle = CSS.accent
       ctx.beginPath()
-      ctx.arc(x + 100, y + 8, 7, 0, Math.PI * 2)
+      ctx.arc(x + W - 16, y + 14, 7, 0, Math.PI * 2) // the pin, in the corner clear of the text
       ctx.fill()
     }
   })
@@ -1008,8 +1019,125 @@ function consoleBox() {
   }
 }
 
+/* --------------------------------------------------------------- boeing */
+
+// Boeing Australia: an unmarked jet in a hangar bay. No branding of any kind, and
+// not modelled on any real aircraft. PLACEHOLDER: hangar() and jet() are the seams
+// where the final models go; keep their returns ({ group } and { group, hatch,
+// rudder }) and the plinth size, and the delivery cue in live() keeps working.
+// Built along +x (the jet's nose and the hangar's mouth face the line, +x) with
+// the open sides toward the camera (+x, +z) and the walls at the back (-x, -z).
+const HANGAR = { w: 2.4, d: 1.8, h: 1.25, ridge: 1.5 }
+
+function hangar() {
+  const g = new Group()
+  const steel = clay(0x7a828c)
+  const wall = clay(0xc9ced4)
+  const { w, d, h, ridge } = HANGAR
+  const X = w / 2 - 0.05
+  const Z = d / 2 - 0.05
+  // the back walls, -z and -x
+  g.add(box(w - 0.1, h, 0.04, wall, { pos: [0, h / 2, -Z] }))
+  g.add(box(0.04, h, d - 0.1, wall, { pos: [-X, h / 2, 0] }))
+  // posts at the open corners, and eaves beams along the top of both open sides
+  for (const [x, z] of [[X, Z], [X, -Z], [-X, Z]]) g.add(box(0.06, h, 0.06, steel, { pos: [x, h / 2, z] }))
+  g.add(box(w - 0.1, 0.06, 0.06, steel, { pos: [0, h, Z] }))
+  g.add(box(0.06, 0.06, d - 0.1, steel, { pos: [X, h, 0] }))
+  // the roof: open trusses across z, a ridge along x, so the jet shows from above
+  const rise = ridge - h
+  const half = Math.hypot(Z, rise)
+  const tilt = Math.atan2(rise, Z)
+  for (let i = 0; i < 5; i++) {
+    const x = -X + (i * 2 * X) / 4
+    g.add(box(0.04, 0.04, d - 0.1, steel, { pos: [x, h, 0] }))
+    for (const sz of [-1, 1]) g.add(box(0.04, 0.04, half, steel, { pos: [x, h + rise / 2, (sz * Z) / 2], rot: [sz * tilt, 0, 0] }))
+    g.add(box(0.03, rise, 0.03, steel, { pos: [x, h + rise / 2, 0] }))
+  }
+  g.add(box(w - 0.1, 0.05, 0.05, steel, { pos: [0, ridge, 0] }))
+  // a painted stand line on the floor, where the nose wheel stops
+  g.add(box(1.7, 0.004, 0.04, clay(0xf2f4f7), { pos: [0.05, 0.002, 0], shadow: false }))
+  return { group: g }
+}
+
+function jet() {
+  const g = new Group()
+  const skin = clay(0xd5dae0)
+  const dark = clay(0x3b4148)
+  const R = 0.13 // the fuselage's radius
+  const Y = 0.38 // its centreline
+  const along = [0, 0, Math.PI / 2] // a cylinder turned to lie along x
+  g.add(cyl(R, R, 1.4, skin, { pos: [-0.05, Y, 0], rot: along }, 16))
+  g.add(cyl(0.02, R, 0.32, skin, { pos: [0.81, Y, 0], rot: [0, 0, -Math.PI / 2] }, 16)) // the nose
+  g.add(cyl(R, 0.04, 0.3, skin, { pos: [-0.9, Y + 0.03, 0], rot: along }, 16)) // the tail cone
+  g.add(box(0.012, 0.05, 0.16, paint(0x2c3542), { pos: [0.74, Y + 0.07, 0], rot: [0, 0, -0.5] })) // the flight-deck windows
+  g.add(box(0.34, 0.03, 1.2, skin, { pos: [-0.1, Y - 0.07, 0] })) // the wings
+  for (const s of [-1, 1]) g.add(cyl(0.06, 0.06, 0.26, dark, { pos: [0.0, Y - 0.16, s * 0.34], rot: along }, 12)) // the engines
+  g.add(box(0.18, 0.02, 0.5, skin, { pos: [-0.95, Y + 0.08, 0] })) // the tailplane
+  g.add(box(0.22, 0.32, 0.02, skin, { pos: [-0.93, Y + 0.24, 0] })) // the fin
+  // the rudder: a live panel hinged on the fin's trailing edge
+  const rudder = new Group()
+  rudder.userData.live = true
+  rudder.position.set(-1.04, Y + 0.24, 0)
+  rudder.add(box(0.08, 0.28, 0.016, skin, { pos: [-0.04, 0, 0] }))
+  g.add(rudder)
+  // the gear: a nose leg and two mains, each a strut and a wheel
+  for (const [x, z] of [[0.55, 0], [-0.15, 0.17], [-0.15, -0.17]]) {
+    g.add(box(0.025, Y - R - 0.05, 0.025, dark, { pos: [x, (Y - R + 0.05) / 2, z] }))
+    g.add(cyl(0.05, 0.05, 0.05, dark, { pos: [x, 0.05, z], rot: [Math.PI / 2, 0, 0] }, 12))
+  }
+  // the access hatch on the near side by the nose: a live panel hinged at its top
+  // edge, where the delivered part goes in
+  const hatch = new Group()
+  hatch.userData.live = true
+  hatch.position.set(0.55, Y + 0.06, R - 0.005)
+  hatch.add(box(0.16, 0.12, 0.012, skin, { pos: [0, -0.06, 0.006] }))
+  g.add(hatch)
+  return { group: g, hatch, rudder }
+}
+
+function boeing() {
+  const g = new Group()
+  const bay = hangar()
+  const plane = jet()
+  g.add(bay.group)
+  g.add(plane.group)
+  const { hatch, rudder } = plane
+  // the wing worker's access stand: a small platform with two steps, at the near
+  // wing's leading edge
+  const stand = new Group()
+  const st = clay(0x8c949e)
+  stand.add(box(0.24, 0.03, 0.22, st, { pos: [0, 0.16, 0] }))
+  for (const [x, z] of [[-0.1, -0.09], [0.1, -0.09], [-0.1, 0.09], [0.1, 0.09]]) stand.add(box(0.025, 0.16, 0.025, st, { pos: [x, 0.08, z] }))
+  stand.add(box(0.1, 0.02, 0.2, st, { pos: [0.17, 0.08, 0] }))
+  stand.position.set(0.28, 0, 0.42)
+  g.add(stand)
+  return {
+    group: g,
+    size: [HANGAR.w, HANGAR.d],
+    workers: [
+      // the inspector walks round the nose and down the near side with a clipboard
+      { role: 'patrol', pos: [1.02, 0, -0.5], path: [[1.02, -0.5], [1.02, 0.72], [-0.5, 0.72]], stops: [[0, -Math.PI / 2], [2, Math.PI]], hat: true, phase: 12 },
+      // up on the stand at the wing with a wrench
+      { role: 'ladder', pos: [0.26, 0.18, 0.42], rot: -Math.PI / 2, climb: { from: 0.02, to: 0.18 }, hat: true, phase: 4 },
+    ],
+    live(t, still, ld) {
+      if (still) {
+        hatch.rotation.x = 0
+        rudder.rotation.y = 0
+        return
+      }
+      // the hatch stands open; the part goes in, it swings shut, and once the part
+      // is fitted the rudder is moved through a check, then the hatch opens again
+      const shut = pulse(ld, 0.2, 0.9, 5.5, 1.0)
+      hatch.rotation.x = -1.25 * (1 - shut)
+      rudder.rotation.y = 0.4 * Math.sin((ld.since - 2.4) * 3.2) * pulse(ld, 2.4, 0.3, 2.0, 0.4)
+    },
+  }
+}
+
 export const builders = {
   henry,
+  boeing,
   work,
   thesis,
   fortus,
@@ -1033,4 +1161,5 @@ export const layout = {
   digicam: [-3.3, 4.9],
   lifting: [-0.3, 5.0],
   console: [2.9, 4.9],
+  boeing: [-6.5, -2.9], // the hangar: 2.4 x 1.8, open toward the line (+x) and the camera (+z)
 }

@@ -64,7 +64,7 @@ const T_IN = T_DRIVE + T_PAUSE + T_BACK
 const T_LEAVE = CYCLE - 6.4 // pulls out forward and drives off, by the main road
 const T_DOOR = 0.8
 const T_OPEN = T_IN + T_DOOR // unloading starts
-const GAP = 1.5 // between boxes put on the line
+const GAP = 1.35 // between boxes put on the line: eleven a cycle (ten stations and the mail) all off before the door shuts
 const WALK = 1.1 // a carrier's trip from the truck to the line, each way
 const UNPACK = 5.6
 const HEAD = 0.1 // where on the line a box is set down
@@ -442,6 +442,7 @@ const PARTS = {
   cartridge: { kind: 'block', s: [0.16, 0.1, 0.03] },
   panel: { kind: 'block', s: [0.22, 0.3, 0.02] }, // a screen panel
   coin: { kind: 'round', s: [0.1, 0.03, 0.1] }, // a coin segment
+  avionics: { kind: 'block', s: [0.16, 0.08, 0.12] }, // a unit for the jet
 }
 
 /* ------------------------------------------------------------ machines */
@@ -863,6 +864,7 @@ const STATIONS = [
   { id: 'homelab', branch: [1.85, 0], end: [0.95, 0], worker: [1.1, -0.5], drop: [1.1, -0.95], load: [0.0, 0.62, 0.42], part: 'blade', cage: [1.3, 0.75] },
   { id: 'thesis', branch: [1.0, 1.8], end: [1.0, 0.75], worker: [1.45, 0.73], drop: [1.75, 0.95], load: [0.6, 1.05, 0.06], part: 'card', cage: [0.45, 0.95] },
   { id: 'fortus', branch: [-0.4, 1.9], end: [-0.4, 0.75], worker: [0.15, 0.6], drop: [0.5, 0.95], load: [0.0, 1.05, 0.1], part: 'panel', cage: [-0.95, 0.93] },
+  { id: 'boeing', branch: [2.6, 0.75], end: [1.25, 0.75], worker: [1.78, 0.22], drop: [1.45, 0.36], load: [0.75, 0.42, 0.2], part: 'avionics', cage: [1.9, 1.75] },
 ]
 
 // The mail rides the line to its end; a walker takes it from there to Henry's desk.
