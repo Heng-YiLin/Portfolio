@@ -236,8 +236,9 @@ function work() {
     size: [2.1, 1.0],
     label: [0.2, -0.35, 0.5],
     workers: [
-      { role: 'hammer', pos: [-0.18, 0, 0.22], rot: Math.PI },
-      { role: 'point', pos: [0.3, 0, 0.45], rot: Math.PI * 0.9 },
+      // two chatting by the board: one points at it now and then, the other nods
+      { role: 'talk', pos: [-0.2, 0, 0.2], rot: 1.13 },
+      { role: 'listen', pos: [0.3, 0, 0.44], rot: 1.13 - Math.PI },
     ],
   }
 }
@@ -600,7 +601,7 @@ function homelab() {
     group: g,
     size: [1.9, 1.5],
     workers: [
-      { role: 'climb', pos: [-0.72, 0.1, 0.52], rot: Math.PI + 0.5, climb: { from: 0.05, to: 0.8 } },
+      { role: 'ladder', pos: [-0.72, 0.1, 0.52], rot: Math.PI + 0.5, climb: { from: 0.05, to: 0.8 }, hat: true, phase: 8 },
       { role: 'type', pos: [0.75, 0.16, 0.6], rot: Math.PI },
     ],
     live(t, still, ld) {

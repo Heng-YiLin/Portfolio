@@ -42,6 +42,17 @@ const DIR = new Vector3(Math.cos(PITCH) * Math.sin(YAW), Math.sin(PITCH), Math.c
 // a few workers crossing the floor on the open lanes between the loop and the stations
 const TRAFFIC = [
   { role: 'walk', path: [[-7.1, -2.4], [-7.1, 2.6]], speed: 0.8 },
+  // the floor walker: a slow round inside the main line, in a hard hat with a
+  // clipboard, stopping to look at the console, lifting and the homelab
+  {
+    role: 'patrol',
+    path: [[3.3, 2.2], [0.4, 2.2], [-3.2, 2.2], [-3.2, 0.9]],
+    stops: [[0, -0.15], [1, 0], [3, -Math.PI / 2]],
+    hat: true,
+    phase: 30,
+  },
+  // the belt tech, kneeling at a leg of the line's front run with a wrench
+  { role: 'fix', pos: [1.2, 0, 3.42], rot: Math.PI, hat: true, phase: 3 },
 ]
 
 function floorTexture() {
