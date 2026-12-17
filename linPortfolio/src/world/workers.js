@@ -5,7 +5,7 @@
 // role is a small procedural loop. Figures are drawn instanced: each body part of
 // every worker is one InstancedMesh (see workerMeshes), fed from the placeholder
 // objects in each figure's hierarchy, so 50 workers cost a handful of draw calls.
-import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, InstancedMesh, MeshBasicMaterial, Object3D, SphereGeometry, Vector3 } from 'three'
+import { BoxGeometry, CapsuleGeometry, Color, CylinderGeometry, Group, InstancedMesh, MeshBasicMaterial, Object3D, SphereGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { INK, clay, paint } from './kit.js'
 
@@ -60,8 +60,9 @@ const PROPS = new Set(['hat', 'board', 'wrench', 'toolbox']) // small: no shadow
 // every placed part, by kind; workerMeshes() turns them into instanced meshes
 const noSlots = () => Object.fromEntries(Object.keys(geo).map((k) => [k, []]))
 let slots = noSlots()
-function part(kind, pos = [0, 0, 0], rot = [0, 0, 0], scale = 1) {
+function part(kind, pos = [0, 0, 0], rot = [0, 0, 0], scale = 1, tint = null) {
   const o = new Object3D()
+  if (tint !== null) o.userData.tint = tint // a colour of its own (an instance colour)
   o.position.set(...pos)
   o.rotation.set(...rot)
   o.scale.setScalar(scale)
@@ -106,6 +107,20 @@ export function workerMeshes() {
       im.frustumCulled = false // the instances move about
       im.userData.noEdges = true
       im.raycast = () => {}
+      // a part with a tint (the stop paddles' boards) gets it as an instance
+      // colour: the material's colour times this, so the rest stay white (x1)
+      if (list.some((o) => o.userData.tint !== undefined)) {
+        const base = im.material.color
+        const c = new Color()
+        list.forEach((o, i) => {
+          if (o.userData.tint === undefined) c.setRGB(1, 1, 1)
+          else {
+            c.set(o.userData.tint)
+            c.setRGB(c.r / base.r, c.g / base.g, c.b / base.b)
+          }
+          im.setColorAt(i, c)
+        })
+      }
       return { im, list }
     })
   slots = noSlots()
@@ -250,7 +265,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     paddlePivot.position.set(0, -0.3, 0.02)
     paddlePivot.add(part('tool', [0, -0.12, 0]))
     paddlePivot.add(part('tool', [0, 0.1, 0]))
-    paddlePivot.add(part('board', [0, 0.3, 0.012], [0, 0, 0], 0.95))
+    paddlePivot.add(part('board', [0, 0.3, 0.012], [0, 0, 0], 0.95, 0xd64545)) // the extinguishers' red: reads as STOP
     f.armR.add(paddlePivot)
   }
   if (role === 'ladder') f.armR.add(part('wrench', [0, -0.3, 0.01], [0.2, 0, 0]))
