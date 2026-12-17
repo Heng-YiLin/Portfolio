@@ -735,6 +735,12 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       return
     }
     roleUpdate(t)
+    // the reduced-motion still: nobody frozen mid-stride. Walking legs come
+    // together, and arms that were swinging with them (equal and opposite) hang
+    if (state.still && !perched && Math.abs(f.legL.rotation.x) > 0.01 && Math.abs(f.legL.rotation.x + f.legR.rotation.x) < 0.01) {
+      legs(0, 0)
+      if (Math.abs(f.armL.rotation.x + f.armR.rotation.x) < 0.05) f.armL.rotation.x = f.armR.rotation.x = 0
+    }
     if (paddlePivot) paddlePivot.rotation.set(-f.armR.rotation.x, 0, -f.armR.rotation.z)
     const al = state.alarm
     if (al && al.k > 0) {

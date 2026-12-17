@@ -560,8 +560,9 @@ function blockchain() {
       beam.position.x = (ld.n % 2 ? 1 : -1) * (0.9 - 1.8 * sweep)
       // the verdict, once the sweep ends: held 1.5 s, then fading back. Every
       // fourth coin (by delivery count, so it is seekable) is rejected.
-      const lit = pulse(ld, 3.0, 0.15, 1.5, 0.6)
-      const on = rejected(ld.n) ? LAMP_BAD : LAMP_OK
+      // reduced motion: a coin just passed, the lamp lit green
+      const lit = still ? 1 : pulse(ld, 3.0, 0.15, 1.5, 0.6)
+      const on = !still && rejected(ld.n) ? LAMP_BAD : LAMP_OK
       lens.color.copy(LAMP_OFF).lerp(on, lit)
       haloMat.color.copy(on)
       haloMat.opacity = 0.35 * lit
@@ -929,10 +930,10 @@ function digicam() {
     ],
     live(t, still, ld) {
       if (still) {
-        // reduced motion: closed and drawn in
-        lens.position.z = D / 2 + 0.08
-        inner.position.z = 0
-        setIris(0)
+        // reduced motion: out, with the iris open, as it is for a shot
+        lens.position.z = D / 2 + 0.08 + 0.12
+        inner.position.z = 0.16
+        setIris(1)
         return
       }
       // out over 0.8 s, the outer ring leading; the iris opens; a shot at 2.9 s; it
