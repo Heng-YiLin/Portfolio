@@ -5,7 +5,7 @@
 //   live:    optional (t) => void for moving parts, which are marked userData.live
 // Ids match `items` in src/content.js.
 import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, TubeGeometry, Vector3 } from 'three'
-import { BAY, KIT, L, LAUNCH_EVERY, bench, comms, launchPose, mq28, radar, smallRack } from './airfield.js'
+import { BAY, KIT, L, LAUNCH_EVERY, bench, comms, launchPose, mq28, radar, setGear, smallRack } from './airfield.js'
 import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
 
 const screenMat = (tex) => paint(0xffffff, { map: tex })
@@ -1132,6 +1132,7 @@ function boeing() {
         place(planes[0], parked)
         planes[1].group.visible = false
         planes[0].hatch.rotation.x = 0
+        setGear(planes[0], 0)
         for (const r of planes[0].rudders) r.rotation.y = 0
         return
       }
@@ -1145,13 +1146,16 @@ function boeing() {
         // this delivery's aircraft goes; the next one rises in as it rolls
         worked = pick(base)
         place(worked, launchPose(s, pose))
+        setGear(worked, pose.gear)
         const fresh = pick(base + 1)
         place(fresh, parked, s < L.fresh ? 0 : smooth(0, 1, (s - L.fresh) / (L.freshUp * 1.5))) // a lift: eased both ends
         fresh.hatch.rotation.x = -1.25
+        setGear(fresh, 0)
         for (const r of fresh.rudders) r.rotation.y = 0
       } else {
         worked = pick(base + 1)
         place(worked, parked)
+        setGear(worked, 0)
         pick(base).group.visible = false
       }
       // the hatch stands open; the part goes in, it swings shut, the tails are
