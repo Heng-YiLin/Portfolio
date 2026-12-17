@@ -309,6 +309,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     scene.updateMatrixWorld(true)
     scene.traverse((o) => {
       if (!o.isMesh || !o.castShadow || figs.has(o)) return
+      if (o.parent?.userData.cast) return // the drones: their shadow on the floor shows their height
       if (o.isInstancedMesh) return void (o.castShadow = false) // boxes, paddles, lights
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere()
       o.getWorldScale(sc)
@@ -355,6 +356,16 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       }
     }
     console.info(hits.size ? `[truck sweep] ${hits.size} contacts:\n${[...hits].slice(0, 12).join('\n')}` : '[truck sweep] clear')
+    // and the drones' flights against the same boxes, in 3D: a drone is 0.25 across
+    const solids = [...obstacles, ...entries.map((e) => e.bounds)]
+    const near = new Map() // one line per object hit, the first contact
+    for (const [x, y0, y1, z] of factory.droneSweep())
+      for (let i = 0; i < solids.length; i++) {
+        const b = solids[i]
+        if (x > b.min.x - 0.25 && x < b.max.x + 0.25 && z > b.min.z - 0.25 && z < b.max.z + 0.25 && y0 < b.max.y && y1 > b.min.y)
+          if (!near.has(i)) near.set(i, `${i} (${b.min.x.toFixed(1)}..${b.max.x.toFixed(1)}, ${b.min.z.toFixed(1)}..${b.max.z.toFixed(1)}) at ${x.toFixed(2)},${((y0 + y1) / 2).toFixed(2)},${z.toFixed(2)} top ${b.max.y.toFixed(2)}`)
+      }
+    console.info(near.size ? `[drone sweep] ${near.size} contacts:\n${[...near.values()].slice(0, 12).join('\n')}` : '[drone sweep] clear')
   }
   // the overview fits the content (objects, belts, the truck at the dock), not the
   // whole floor
