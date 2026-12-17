@@ -152,6 +152,17 @@ const pairB = [
   { to: PERIOD, pose: 'nod', at: [XB, BACK], yaw: W },
 ]
 
+// A floor inspector by the line's left run takes a coffee break at the counter
+// while the meeting is on (the presenter has left it), and goes back to the line.
+const lineSpot = [-4.45, 0.2] // clear of the Boeing spur's cage (z -1.15)
+const inspector = [
+  { to: 20, pose: 'notes', at: lineSpot, yaw: E },
+  { to: 25, walk: [lineSpot, [-4.7, -0.75], [-6.05, -0.75], cup] }, // round behind the meeting
+  { to: 33, pose: 'drink', at: cup, yaw: W },
+  { to: 38, walk: [cup, [-6.05, -0.75], [-4.7, -0.75], lineSpot] },
+  { to: PERIOD, pose: 'notes', at: lineSpot, yaw: E },
+]
+
 export const COMMONS_PEOPLE = [
   { role: 'script', script: typistA },
   { role: 'script', script: typistB },
@@ -160,6 +171,7 @@ export const COMMONS_PEOPLE = [
   { role: 'script', script: visitor },
   { role: 'script', script: pairA },
   { role: 'script', script: pairB, hat: true },
+  { role: 'script', script: inspector, hat: true },
 ].map((w) => {
   w.script.stillT = STILL_T
   return { ...w, pos: [w.script[0].at[0], 0, w.script[0].at[1]] }
