@@ -728,7 +728,7 @@ function printer() {
       { role: 'point', pos: [-0.35, 0, D / 2 + 0.3], rot: Math.PI },
       { role: 'notes', pos: [0.4, 0, -1.0], rot: 0.2, phase: 5 },
       // the printer's tech, at the base's side panel between prints
-      { role: 'tinker', pos: [0.88, 0, 0.5], rot: -Math.PI / 2, hat: true, watch: true },
+      { role: 'tinker', pos: [0.86, 0, 0.12], rot: -Math.PI / 2, hat: true, watch: true },
     ],
     live(t, still, ld) {
       // every spool delivered prints a quarter of the vase: the head runs its

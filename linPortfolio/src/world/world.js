@@ -52,7 +52,7 @@ const TRAFFIC = [
     phase: 30,
   },
   // the belt tech, kneeling at a leg of the line's front run with a wrench
-  { role: 'fix', pos: [1.2, 0, 3.42], rot: Math.PI, hat: true, phase: 3 },
+  { role: 'fix', pos: [1.2, 0, 3.27], rot: Math.PI, hat: true, phase: 3 },
 ]
 
 function floorTexture() {

@@ -19,6 +19,7 @@ const SHOULDER = { x: 0.098, y: 0.665 }
 const HIP = { x: 0.056, y: 0.44 }
 const ARM = { r: 0.045, l: 0.26 } // capsule radius and straight length
 const LEG = { r: 0.05, l: HIP.y - 0.05 } // the foot's cap just touches the floor
+const KNEE = LEG.l / 2 // thigh and shin, for the figures that kneel
 
 const geo = {
   head: new SphereGeometry(0.1, 14, 9),
@@ -29,9 +30,13 @@ const geo = {
   tool: new BoxGeometry(0.05, 0.22, 0.05), // the hammer; scaled down, a pencil or a screwdriver
   // the props: a hard hat (a dome and a brim) sat on the head, a clipboard, an
   // open-ended wrench along -y from the hand, and a toolbox
+  // a hard hat: a tall dome over the head's top half, a short peak in front, a
+  // narrow rim round the sides and back, and a ridge from front to back
   hat: mergeGeometries([
-    new SphereGeometry(0.115, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.02, 0),
-    new CylinderGeometry(0.16, 0.16, 0.016, 18).translate(0, 0.02, 0.015),
+    new SphereGeometry(0.113, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.18, 1.04),
+    new CylinderGeometry(0.122, 0.122, 0.012, 18).scale(1, 1, 1.04),
+    new CylinderGeometry(0.16, 0.16, 0.012, 14, 1, false, -Math.PI / 2, Math.PI).scale(0.76, 1, 1).translate(0, 0.002, 0),
+    new BoxGeometry(0.026, 0.024, 0.2).translate(0, 0.128, 0),
   ]),
   board: new BoxGeometry(0.17, 0.22, 0.016),
   wrench: mergeGeometries([
@@ -174,18 +179,36 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
   if (role === 'hammer') {
     f.armR.add(part('tool', [0, -0.3, 0.06], [Math.PI / 2, 0, 0]))
   }
-  if (hat) f.head.add(part('hat', [0, 0.035, 0], [-0.12, 0, 0]))
+  if (hat) f.head.add(part('hat', [0, 0.012, 0], [-0.06, 0, 0]))
   if (role === 'inspect' || role === 'patrol' || role === 'notes') {
     // a clipboard held at the chest, tilted up to be read, and a pencil
     f.root.add(part('board', [-0.02, 0.5, 0.2], [-1.0, 0, 0.12]))
     f.armR.add(part('tool', [0, -0.31, 0.02], [0.5, 0, 0], 0.45))
   }
+  // a kneeler's legs bend at the knee: each straight leg is swapped for a thigh
+  // and a shin, the leg's length split in two
+  let knees = null
   if (role === 'fix') {
     f.armR.add(part('wrench', [0, -0.3, 0.01], [0.3, 0, 0]))
-    g.add(part('toolbox', [0.42, 0, 0.2], [0, 0.4, 0]))
+    g.add(part('toolbox', [0.5, 0, 0.05], [0, 0.4, 0]))
+    knees = [f.legL, f.legR].map((pivot) => {
+      pivot.children[0].scale.setScalar(0.0001) // the straight leg, put away
+      const seg = (parent) => {
+        const p = new Group()
+        const c = part('leg', [0, -KNEE / 2, 0])
+        c.scale.set(1, KNEE / LEG.l, 1)
+        p.add(c)
+        parent.add(p)
+        return p
+      }
+      const thigh = seg(pivot)
+      const shin = seg(thigh)
+      shin.position.y = -KNEE
+      return { thigh, shin }
+    })
   }
   if (role === 'ladder') f.armR.add(part('wrench', [0, -0.3, 0.01], [0.2, 0, 0]))
-  if (role === 'tinker') f.armR.add(part('tool', [0, -0.34, 0.02], [0.2, 0, 0], 0.5))
+  if (role === 'tinker') f.armR.add(part('tool', [0, -0.37, 0.0], [0, 0, 0], 0.55)) // the screwdriver, on along the arm
   if (role === 'sit' || role === 'type') {
     // seated: thighs forward, body a little lower
     f.legL.rotation.x = f.legR.rotation.x = -1.45
@@ -202,12 +225,17 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     f.armL.rotation.x = -0.95
     f.armL.rotation.z = 0.32
   }
-  // kneeling (k = 1) or standing (k = 0)
+  // on one knee (k = 1) or standing (k = 0): the back thigh straight down to its
+  // knee on the floor, that shin flat behind; the front thigh level, its shin down
+  // to a planted foot
   const kneel = (k) => {
-    f.root.position.y = -0.17 * k
-    f.legL.rotation.x = -1.3 * k
-    f.legR.rotation.x = 0.55 * k
-    f.body.rotation.x = 0.22 * k
+    const [front, back] = knees
+    f.root.position.y = -KNEE * k
+    front.thigh.rotation.x = (-Math.PI / 2) * k
+    front.shin.rotation.x = (Math.PI / 2) * k
+    back.thigh.rotation.x = 0
+    back.shin.rotation.x = (Math.PI / 2) * k
+    f.body.rotation.x = 0.08 * k
   }
   const legs = (s, amp) => {
     f.legL.rotation.x = Math.sin(s) * amp
@@ -398,11 +426,12 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         kneel(1 - stand)
         const r = (p * 0.7) % 1
         const turn = r < 0.75 ? smooth(0, 0.75, r) : 1 - smooth(0.75, 1, r)
-        f.armR.rotation.x = lerp(-0.95, -2.9, stretch) * 1
-        f.armR.rotation.z = lerp(0.05 + turn * 0.35 * (1 - stand), 0.15, stretch)
-        f.armL.rotation.x = lerp(lerp(-0.7, -0.1, stand), -2.9, stretch)
-        f.armL.rotation.z = lerp(-0.1, -0.15, stretch)
-        f.head.rotation.x = lerp(0.35 * (1 - stand), -0.3, stretch)
+        // the wrench on a bolt of the frame in front, the other hand steadying it
+        f.armR.rotation.x = lerp(lerp(-1.45, -0.2, stand), -2.9, stretch)
+        f.armR.rotation.z = lerp((0.02 + turn * 0.3) * (1 - stand), 0.15, stretch)
+        f.armL.rotation.x = lerp(lerp(-1.3, -0.1, stand), -2.9, stretch)
+        f.armL.rotation.z = lerp(0.12 * (1 - stand), -0.15, stretch)
+        f.head.rotation.x = lerp(0.12 * (1 - stand), -0.3, stretch)
         break
       }
       case 'tinker': {
@@ -414,12 +443,15 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         const s = 1 - watch
         g.position.set(base.x + watch * 0.12 * Math.sin(rot + Math.PI), base.y, base.z + watch * 0.12 * Math.cos(rot + Math.PI))
         legs(0, 0)
-        const twist = Math.sin(p * 3.2) * 0.07
+        // square on to the panel, both hands at it: the screwdriver hand twists
+        // in small turns, the other holds the panel
+        const r = (p * 0.9) % 1
+        const twist = (r < 0.7 ? smooth(0, 0.7, r) : 1 - smooth(0.7, 1, r)) * 0.16
         f.armR.rotation.x = lerp(-0.2, -1.5, s)
-        f.armR.rotation.z = lerp(0.14, 0.02 + twist, s)
-        f.armL.rotation.x = lerp(-0.1, -1.2, s)
-        f.armL.rotation.z = lerp(-0.14, -0.3, s)
-        f.body.rotation.x = 0.1 * s
+        f.armR.rotation.z = lerp(0.14, -0.12 + twist, s)
+        f.armL.rotation.x = lerp(-0.1, -1.45, s)
+        f.armL.rotation.z = lerp(-0.14, 0.14, s)
+        f.body.rotation.x = 0.06 * s
         f.head.rotation.x = lerp(-0.45, 0.15, s) // up at the head while it prints
         break
       }
