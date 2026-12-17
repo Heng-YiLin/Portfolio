@@ -248,7 +248,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     f.root.position.y = -LEG.l * (1 - Math.cos(a))
   }
 
-  function update(t) {
+  function roleUpdate(t) {
     const p = t * speed + phase
     switch (role) {
       case 'type':
@@ -506,10 +506,65 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       }
     }
   }
+  // A worker can be taken over for a moment (the fire drill): state.act poses a
+  // responder (walking, carrying, aiming), and state.alarm = { k, x, z } has a
+  // machine's workers stop, turn to a point, step back from it and point at it.
+  let yawBefore = null
+  let acted = false
+  const perched = perch || ['climb', 'ladder', 'type', 'sit', 'ride'].includes(role)
+  function update(t) {
+    if (yawBefore !== null) g.rotation.y = yawBefore // undo last frame's turn
+    yawBefore = null
+    f.root.position.z = 0
+    const a = state.act
+    if (!a && acted) {
+      // back to work: the act's arm and head angles are let go
+      acted = false
+      f.armL.rotation.set(0, 0, -0.14)
+      f.armR.rotation.set(0, 0, 0.14)
+      f.head.rotation.set(0, 0, 0)
+    }
+    if (a) {
+      acted = true
+      f.body.position.y = TORSO_Y
+      f.body.rotation.x = 0
+      const stride = a.stride
+      legs(stride, a.moving ? 0.5 : 0)
+      const swing = a.moving ? Math.sin(stride) * 0.4 : 0
+      f.armL.rotation.set(lerp(-swing, -1.15, a.aim), 0, lerp(-0.14, 0.25, a.aim))
+      f.armR.rotation.set(lerp(a.carry ? -0.12 : swing, -1.2, a.aim), 0, lerp(a.carry ? 0.32 : 0.14, -0.1, a.aim))
+      f.head.rotation.set(0.05 * a.aim, 0, 0)
+      return
+    }
+    roleUpdate(t)
+    const al = state.alarm
+    if (al && al.k > 0) {
+      const wp = g.getWorldPosition(tmp)
+      const toward = Math.atan2(al.x - wp.x, al.z - wp.z)
+      yawBefore = g.rotation.y
+      g.rotation.y = turnTo(g.rotation.y, toward, al.k * (perched ? 0.6 : 1))
+      if (!perched) f.root.position.z = -0.45 * al.k // a step back
+      f.armR.rotation.x = lerp(f.armR.rotation.x, -1.75, al.k)
+      f.armR.rotation.z = lerp(f.armR.rotation.z, 0.12, al.k)
+      f.armL.rotation.x = lerp(f.armL.rotation.x, -0.15, al.k)
+      f.head.rotation.x = lerp(f.head.rotation.x, -0.05, al.k)
+      f.head.rotation.y = lerp(f.head.rotation.y, 0, al.k)
+    }
+  }
+  // for a walker: where its own loop has it at time t
+  const pathAt = (t) => {
+    const p = t * speed + phase
+    const [a, b] = path
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const s = (p * 0.28) / len
+    const leg = s % 2 < 1 ? s % 1 : 1 - (s % 1)
+    const e = leg * leg * (3 - 2 * leg)
+    return { x: a[0] + (b[0] - a[0]) * e, z: a[1] + (b[1] - a[1]) * e }
+  }
   update(0)
   // Stands on whatever floor is under it (world.js sets its y from groundAt each
   // frame), unless it is perched: seated, on a ladder, or placed up on a machine.
-  const grounded = !perch && !['climb', 'ladder', 'type', 'sit', 'ride'].includes(role)
+  const grounded = !perched
   // dev: the lowest point of its feet (or knees and shins), in world space
   const end = new Vector3()
   const lowest = () => {
@@ -520,5 +575,5 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     }
     return y
   }
-  return { group: g, update, state, grounded, lowest, role, position: () => g.getWorldPosition(tmp) }
+  return { group: g, update, state, grounded, lowest, role, pathAt, position: () => g.getWorldPosition(tmp) }
 }

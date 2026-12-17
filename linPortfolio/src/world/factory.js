@@ -1250,6 +1250,14 @@ export function createFactory({ ink }) {
       return st ? { since: st.since, n: st.n } : { since: Infinity, n: 0 }
     },
     truckSweep,
+    // for the fire drill: factory time from world time, when a station's part goes
+    // into its machine within a cycle, and the station's worker
+    clock: (t) => t + CYCLE * 3 + OPEN_C,
+    loadPhase(id) {
+      const st = stations.find((x) => x.id === id)
+      return mod(T_OPEN + st.k * GAP + WALK + st.route / SPEED + LOAD_AT, CYCLE)
+    },
+    stationWorker: (id) => stations.find((x) => x.id === id).wk,
     decks: [[DOCK.x - 0.27, DOCK.z, 0.5, 1.3, 0.05]], // raised floors people step onto: the dock plate
     truckNow: () => ({ ...pose, delta: +((pose.delta * 180) / Math.PI).toFixed(1) }), // dev
     kerbPoints: import.meta.env.DEV ? kerbPoints(STOP_Z - (TRUCK.len / 2 - AXLE_R) - 0.5).filter((p) => p[1] < 12) : [],

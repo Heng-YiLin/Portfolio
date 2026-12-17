@@ -24,6 +24,7 @@ import {
 import { ACCENT, CSS, INK, PAPER, clay, mergeStatic, mesh, rbox, textTexture } from './kit.js'
 import { builders, layout } from './items.js'
 import { CYCLE, EDGE, createFactory } from './factory.js'
+import { createFire } from './fire.js'
 import { createWorker, workerMeshes } from './workers.js'
 
 // The floor runs on forever: one plane far bigger than any view (pan is clamped to
@@ -42,7 +43,7 @@ const DIR = new Vector3(Math.cos(PITCH) * Math.sin(YAW), Math.sin(PITCH), Math.c
 
 // a few workers crossing the floor on the open lanes between the loop and the stations
 const TRAFFIC = [
-  { role: 'walk', path: [[-7.1, -2.4], [-7.1, 2.6]], speed: 0.8 },
+  { role: 'walk', path: [[-7.1, -2.4], [-7.1, 2.6]], speed: 0.8, hat: true }, // also the homelab's fire responder
   // the floor walker: a slow round inside the main line, in a hard hat with a
   // clipboard, stopping to look at the console, lifting and the homelab
   {
@@ -136,6 +137,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     o.position.y = groundAt(px + o.position.x, pz + o.position.z)
   }
   const watchers = [] // [worker, item id]: figures that act on an item's deliveries
+  const itemWorkers = {} // item id: the figures at it
   const lives = []
   const entries = []
   for (const item of items) {
@@ -164,6 +166,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       if (scale !== 1) wk.group.scale.multiplyScalar(scale)
       root.add(wk.group)
       workers.push(wk)
+      ;(itemWorkers[item.id] ??= []).push(wk)
       if (cfg.watch) watchers.push([wk, item.id]) // answers the item's deliveries
     }
     // a machine's live(t, still, load) can answer its deliveries (factory.loads)
@@ -180,8 +183,10 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     entries.push({ id: item.id, root, ink, bounds, anchor: new Vector3(x + lx, bounds.max.y + 0.25 + ly, z + lz), hover: 0, rest: 0 })
   }
   const floorParts = [] // things that grow out of the floor in the intro, besides the objects
+  let laneWalker = null
   for (const t of TRAFFIC) {
     const wk = createWorker({ ...t, pos: t.pos ?? [t.path[0][0], 0, t.path[0][1]] })
+    if (t.role === 'walk') laneWalker = wk
     scene.add(wk.group)
     workers.push(wk)
     floorParts.push({ o: wk.group, pop: true })
@@ -190,12 +195,22 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   /* ---- the factory floor: the line, the stations' spurs, the dock ---- */
   const decorInk = inkFor(0.5)
   const factory = createFactory({ ink: decorInk })
+  // the fire drill: one machine every third cycle (fire.js)
+  const fire = createFire({
+    items: Object.fromEntries(['printer', 'fortus', 'homelab'].map((id) => [id, { pos: layout[id], workers: itemWorkers[id] ?? [] }])),
+    stationWorker: factory.stationWorker,
+    loadPhase: factory.loadPhase,
+    clock: factory.clock,
+    cycle: CYCLE,
+    walker: laneWalker,
+  })
+  scene.add(fire.mesh)
   // static parts are merged in rings out from the middle, so the intro can still
   // grow them ring by ring at a handful of draw calls a ring
   const rings = new Map()
   const framed = new Box3() // what the overview fits: every factory part but the road out
   const obstacles = [] // dev: what the truck must clear, before the parts are merged
-  for (const part of factory.parts) {
+  for (const part of [...factory.parts, ...fire.parts]) {
     if (!part.userData.noFrame) framed.union(new Box3().setFromObject(part))
     if (import.meta.env.DEV && !part.userData.live && !part.userData.noFrame && !part.userData.dock) {
       const b = new Box3().setFromObject(part)
@@ -235,11 +250,14 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   // across a cycle: logs [feet] clear or the offenders
   if (import.meta.env.DEV) {
     const bad = new Map()
-    for (let k = 0; k <= 160; k++) {
-      const tt = CYCLE * 3 + (k * CYCLE) / 160
+    // nine cycles: one with each of the three fire drills
+    for (let k = 0; k <= 9 * 160; k++) {
+      const tt = (k * CYCLE) / 160
       for (const [wk, id] of watchers) wk.state.ld = factory.loads(id)
+      fire.pre(tt, false)
       for (const wk of workers) wk.update(tt)
       for (const live of lives) live(tt, false)
+      fire.post(tt, false)
       for (const wk of grounded) standOn(wk)
       scene.updateMatrixWorld()
       for (const wk of grounded) {
@@ -601,8 +619,10 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       if (!dirty) return
     }
     for (const [wk, id] of watchers) wk.state.ld = factory.loads(id)
+    fire.pre(t, still)
     for (const wk of workers) wk.update(still ? 0 : t)
     for (const live of lives) live(still ? 0 : t, still)
+    fire.post(t, still)
     for (const wk of grounded) standOn(wk)
     for (const e of entries) {
       const on = e.id === hovered || e.id === focused ? 1 : 0
@@ -612,6 +632,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     }
     scene.updateMatrixWorld()
     figures.sync()
+    fire.draw(t, still)
     labels.forEach((l, i) => {
       proj.copy(entries[i].anchor).project(camera)
       l.x = (proj.x * 0.5 + 0.5) * size.w
@@ -660,6 +681,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     // dev checks: draw calls, clock
     // dev: jump the clock, e.g. to look at a moment of the truck's cycle
     seek: (to) => void (t = to),
+    drills: (from = 0) => fire.schedule(from), // dev: when each fire drill next starts
     truck: () => factory.truckNow(),
     // dev: put the camera anywhere, past the zoom limits, e.g. to inspect a figure
     look: (x, z, half) => {
