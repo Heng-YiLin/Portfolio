@@ -244,7 +244,7 @@ export const LINEUP = [RUNWAY_X, ARC] // where it stands on the runway, facing -
 export const KIT = {
   racks: [[0.65, -1.4, 0], [1.05, -1.4, 0]],
   radar: [-0.5, -1.55],
-  comms: [-1.05, -1.25],
+  comms: [0.2, -1.6], // between the radar and the racks: clear of the line of sight to the lift-off
 }
 // where they stand, as plan boxes [x0, z0, x1, z1] (local), for the launch check
 export const KIT_BOXES = [

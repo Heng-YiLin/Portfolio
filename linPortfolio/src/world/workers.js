@@ -561,6 +561,17 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       f.head.rotation.x = lerp(f.head.rotation.x, -0.05, al.k)
       f.head.rotation.y = lerp(f.head.rotation.y, 0, al.k)
     }
+    // state.watch = { k, x, z }: a figure at a standing task turns to watch
+    // something go by (the launch), head up a little, hands as they were
+    const wa = state.watch
+    if (wa && wa.k > 0 && !(al && al.k > 0)) {
+      const wp = g.getWorldPosition(tmp)
+      const toward = Math.atan2(wa.x - wp.x, wa.z - wp.z)
+      if (yawBefore === null) yawBefore = g.rotation.y
+      g.rotation.y = turnTo(g.rotation.y, toward, wa.k * (perched ? 0.6 : 0.85))
+      f.head.rotation.x = lerp(f.head.rotation.x, -0.12, wa.k)
+      f.head.rotation.y = lerp(f.head.rotation.y, 0, wa.k)
+    }
   }
   // for a walker: where its own loop has it at time t
   const pathAt = (t) => {

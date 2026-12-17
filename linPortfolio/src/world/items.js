@@ -1079,6 +1079,10 @@ function boeing() {
     p.group.scale.setScalar(Math.max(0.001, k))
   }
   const parked = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, on: true }
+  const WATCH = { k: 0, x: 0, z: 0 }
+  const watchPose = {}
+  const watchAt = new Vector3()
+  let lastLd = null
   return {
     group: g,
     size: [BAY.w, BAY.d],
@@ -1090,7 +1094,26 @@ function boeing() {
       // kneeling by the nose gear with a wrench and the toolbox
       { role: 'fix', pos: [0.62, 0, 0.6], rot: Math.PI * 0.85, hat: true, phase: 6 },
     ],
+    // the bench hand and the kneeling fitter stop to watch each launch roll and
+    // climb away (last frame's delivery: before() runs ahead of live())
+    before(t, still, wks) {
+      for (const wk of [wks[1], wks[2]]) if (wk) wk.state.watch = null
+      if (still || !lastLd || !wks[2]) return
+      const s = lastLd.since
+      const launching = ((lastLd.n % LAUNCH_EVERY) + LAUNCH_EVERY) % LAUNCH_EVERY === 0
+      if (!launching) return
+      WATCH.k = smooth(L.roll - 0.6, L.roll + 0.6, s) * (1 - smooth(L.lift + 2.5, L.lift + 3.5, s))
+      if (WATCH.k <= 0) return
+      const p = launchPose(s, watchPose)
+      watchAt.set(p.x, 0, p.z)
+      g.localToWorld(watchAt)
+      WATCH.x = watchAt.x
+      WATCH.z = watchAt.z
+      wks[1].state.watch = WATCH
+      wks[2].state.watch = WATCH
+    },
     live(t, still, ld) {
+      lastLd = ld
       rad.spin.rotation.y = still ? 0.6 : t * 0.9
       if (still) {
         // reduced motion: one aircraft parked in the bay, its hatch shut
