@@ -840,6 +840,7 @@ function printer() {
   return {
     group: g,
     size: [2.2, 1.9],
+    label: [-0.45, -0.2, 0.9], // down-left of the noticeboard's call-out (they collided on phones)
     workers: [
       { role: 'point', pos: [-0.35, 0, D / 2 + 0.38], rot: Math.PI },
       { role: 'notes', pos: [0.4, 0, -1.0], rot: 0.2, phase: 5 },
@@ -1094,6 +1095,9 @@ function boeing() {
   return {
     group: g,
     size: [BAY.w, BAY.d],
+    // the call-out hangs off the bay, not the mast's top, and toward the camera,
+    // clear of the thesis board's (they collided on phones, where all show)
+    label: [0.2, -0.45, 0.7],
     workers: [
       // the inspector walks across the nose with a clipboard, stopping at each end
       { role: 'patrol', pos: [1.05, 0, -0.45], path: [[1.05, -0.45], [1.05, 0.72]], stops: [[0, -Math.PI / 2], [1, -Math.PI / 2]], hat: true, phase: 12 },
