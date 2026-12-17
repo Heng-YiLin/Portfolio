@@ -42,7 +42,7 @@ import {
   Vector3,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { ACCENT, box, clay, cyl, mesh, paint, rbox, textTexture, textured } from './kit.js'
+import { ACCENT, GLASS, LAMP, LAMP_SIZE, TAIL, box, clay, cyl, mesh, paint, rbox, textTexture, textured } from './kit.js'
 import { DRONE, approach, droneModel, flyBy, flyBySamples } from './drones.js'
 import { createTraffic, overlap } from './traffic.js'
 import { layout } from './items.js'
@@ -516,7 +516,7 @@ function truck() {
   // under the box: a low side skirt between the axles, an underrun bar at the back and the rear lamps either side of it
   for (const sd of [-1, 1]) {
     g.add(box(0.26, 0.09, 0.02, frameMat, { pos: [0.11, 0.2, sd * (w / 2 - 0.04)] }))
-    const tl = box(0.014, 0.05, 0.09, paint(0xb8615a), { pos: [rear - 0.007, y0 + 0.07, sd * (w / 2 - 0.1)] })
+    const tl = box(0.014, LAMP_SIZE[0], LAMP_SIZE[1], paint(TAIL), { pos: [rear - 0.007, y0 + 0.07, sd * (w / 2 - 0.1)] })
     tl.userData.noEdges = true
     g.add(tl)
   }
@@ -531,14 +531,14 @@ function truck() {
   const cx = front - cl / 2
   const cw = w - 0.14
   const cabMat = clay(0xa9b0b8)
-  const glass = paint(0x2c3542)
+  const glass = paint(GLASS)
   const bare = (m) => ((m.userData.noEdges = true), m)
   g.add(rbox(cl, 0.72, cw, 0.05, cabMat, { pos: [cx, y0 + 0.36, 0] }))
   g.add(rbox(cl - 0.08, 0.06, cw - 0.06, 0.02, cabMat, { pos: [cx - 0.03, y0 + 0.75, 0] })) // the roof cap
   g.add(bare(box(0.012, 0.22, cw - 0.1, glass, { pos: [front + 0.006, y0 + 0.5, 0] })))
   for (const sd of [-1, 1]) g.add(bare(box(cl - 0.12, 0.2, 0.012, glass, { pos: [cx + 0.03, y0 + 0.5, sd * (cw / 2 + 0.006)] })))
   g.add(box(0.014, 0.1, cw - 0.24, darkMat, { pos: [front + 0.007, y0 + 0.2, 0] })) // the grille
-  for (const sd of [-1, 1]) g.add(bare(box(0.014, 0.05, 0.08, paint(0xeef0e6), { pos: [front + 0.007, y0 + 0.2, sd * (cw / 2 - 0.07)] })))
+  for (const sd of [-1, 1]) g.add(bare(box(0.014, LAMP_SIZE[0], LAMP_SIZE[1], paint(LAMP), { pos: [front + 0.007, y0 + 0.2, sd * (cw / 2 - 0.07)] })))
   g.add(box(0.05, 0.07, cw + 0.02, darkMat, { pos: [front - 0.022, y0 + 0.04, 0] })) // the bumper
   for (const sd of [-1, 1]) {
     const z = sd * (cw / 2)
