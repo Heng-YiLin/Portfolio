@@ -7,7 +7,7 @@
 import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, TubeGeometry, Vector3 } from 'three'
 import { BAY, KIT, L, LAUNCH_EVERY, bench, comms, launchPose, mq28, radar, setGear, smallRack } from './airfield.js'
 import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
-import { SHAPES, createPrint } from './printshapes.js'
+import { SHAPES, createPrint, printedGeometry } from './printshapes.js'
 
 const screenMat = (tex) => paint(0xffffff, { map: tex })
 
@@ -799,6 +799,38 @@ function printer() {
   print.position.set(0, BED, 0)
   g.add(print)
   let inked = false
+
+  // the out-shelf: at each delivery the tech slides the last print off the bed,
+  // across a run-out plate onto a shelf beside the printer (standing on the
+  // floor, off the plinth), where it sits on show while the next one prints. The
+  // one already there is pushed on, over the end, into a hopper whose dark mouth
+  // swallows it.
+  const LANE_Z = -0.28 // the slide's line, clear of the posts and of the tech
+  const SHELF_Y = 0.32 // the shelf's top, level with the base's
+  const SHELF_X = 1.42 // a print's centre on the shelf
+  const BIN_X = 2.04 // and in the hopper
+  const BIN_TOP = 0.26
+  const shelfMat = clay(0x9aa2ab)
+  g.add(box(0.96, 0.04, 0.6, shelfMat, { pos: [1.23, SHELF_Y - 0.02, LANE_Z] })) // the run-out plate, flush with the base
+  g.add(box(0.58, SHELF_Y + 0.06, 0.58, m, { pos: [SHELF_X, (SHELF_Y + 0.06) / 2 - 0.1, LANE_Z] })) // its cabinet, floor (-0.1) to the plate
+  g.add(box(0.58, BIN_TOP + 0.1, 0.58, light, { pos: [BIN_X, (BIN_TOP + 0.1) / 2 - 0.1, LANE_Z] })) // the hopper
+  const mouth = box(0.48, 0.004, 0.48, paint(0x2f343b), { pos: [BIN_X, BIN_TOP + 0.002, LANE_Z] })
+  mouth.userData.noEdges = true
+  g.add(mouth)
+  // a finished copy of each shape, one shown at a time (two in the push):
+  // static plain clay, so they batch and cost no calls
+  const shelved = new Group()
+  shelved.userData.live = true
+  const copies = SHAPES.map((_, i) => {
+    const c = mesh(printedGeometry(i), clay(0xc2c8cf))
+    c.userData.keep = true
+    c.visible = false
+    shelved.add(c)
+    return c
+  })
+  g.add(shelved)
+  const N = SHAPES.length
+  const wrap = (i) => ((i % N) + N) % N
   // the spool, turning on its axle as it feeds; wound with the same filament
   const spool = new Group()
   spool.userData.live = true
@@ -856,22 +888,51 @@ function printer() {
         g.traverse((o) => o.isLineSegments && o !== job.lines && o.material !== job.lines.material && (job.lines.material = o.material))
         inked = true
       }
-      // every spool delivered prints the next shape: the last one is cleared
-      // off the bed (unprinted, top down, in half a second), then the head runs
-      // the new one's layers round its wall for five seconds and parks
-      const shape = ((ld.n % SHAPES.length) + SHAPES.length) % SHAPES.length
-      const last = (shape + SHAPES.length - 1) % SHAPES.length
-      const k = cue(ld, 0.4, 5)
+      // every spool delivered: the tech slides the last print off the bed onto
+      // the shelf (0.6-1.6 s), the shelf's old one is pushed into the hopper
+      // (1.05-1.45 s), the gantry comes down (1.6-2.2 s) and the head runs the
+      // new shape's layers round its wall for five seconds, then parks
+      const shape = wrap(ld.n)
+      const last = wrap(ld.n - 1)
+      const s = ld.since
+      const moving = !still && s < 1.6
+      for (const c of copies) c.visible = false
+      const sit = (i, x, y) => {
+        copies[i].visible = true
+        copies[i].position.set(x, y, LANE_Z)
+      }
+      if (moving) {
+        // the last print, sliding: in across the bed to the lane, then out along it
+        const a = smooth(0.6, 0.9, s)
+        const b = smooth(0.9, 1.6, s)
+        const x = 0.3 * a + (SHELF_X - 0.3) * b
+        print.position.set(x, BED - (BED - SHELF_Y) * smooth(0.6, 0.8, x), LANE_Z * a)
+        job.show(last, job.height(last))
+        // the shelf's old one, pushed on over the end and down the hopper's mouth
+        const p = smooth(1.05, 1.3, s)
+        const x2 = SHELF_X + (BIN_X - SHELF_X) * p
+        const y2 = SHELF_Y - (SHELF_Y - BIN_TOP) * smooth(1.71, 1.85, x2) - 0.6 * smooth(1.3, 1.45, s)
+        if (s < 1.45) sit(wrap(ld.n - 2), x2, y2)
+      } else {
+        print.position.set(0, BED, 0)
+        sit(last, SHELF_X, SHELF_Y) // reduced motion too: the last print on show
+      }
+      const k = still ? 1 : cue(ld, 2.2, 5)
       const run = k > 0 && k < 1 ? 1 : 0
-      const clearing = ld.since < 0.5
-      const now = clearing ? last : shape
-      const h = Math.max(0.004, job.height(now) * (clearing ? 1 - cue(ld, 0, 0.5) : k))
-      place(now, h)
-      const w = smoothRun(ld, 0.4, 5)
+      const lastTop = BED + job.height(last) + 0.005 - TIP
+      let h = 0.004
+      if (moving) zStage.position.y = lastTop
+      else {
+        h = Math.max(0.004, job.height(shape) * k)
+        const top = job.show(shape, h)
+        const down = still ? 1 : smooth(1.6, 2.2, s)
+        zStage.position.y = lastTop + (BED + top + 0.005 - TIP - lastTop) * down
+      }
+      const w = still ? 0 : smoothRun(ld, 2.2, 5)
       const a = t * 2.3
-      const r = job.wallAt(now, h, a) * w
-      head.position.x = Math.sin(a) * r
-      yCar.position.z = Math.cos(a) * r
+      const r = job.wallAt(shape, h, a) * w
+      head.position.x = moving ? 0 : Math.sin(a) * r
+      yCar.position.z = moving ? 0 : Math.cos(a) * r
       spool.rotation.x = -t * 1.4 * run
       feed(head.position.x, zStage.position.y + HEAD_TOP, yCar.position.z)
     },
