@@ -11,12 +11,12 @@
 //                  the two canted tails' control surfaces, each a live group that
 //                  live() turns about its own y (rudder is the near one)
 //   radar()     -> { group, spin }  spin: a live group turned about y
-//   comms()     -> { group }
+//   comms()     -> { group, waves(t, still, boost) }: signal rings off the whip's tip
 //   smallRack() -> { group }
 //   bench()     -> { group }  a workbench along x, top at about 0.24
 // Everything else here (the runway, where things stand, the launch) is layout
 // and motion, all on the factory's clock: any t is drawable.
-import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, LatheGeometry, Shape, Vector2 } from 'three'
+import { BufferGeometry, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, Mesh, ShaderMaterial, Shape, Vector2 } from 'three'
 import { ACCENT, box, clay, cyl, mesh, paint, rbox } from './kit.js'
 
 /* ------------------------------------------------------------ model seams */
@@ -237,7 +237,95 @@ export function comms() {
     g.add(p)
   }
   g.add(cyl(0.008, 0.008, 0.2, steel, { pos: [0, H + 0.1, 0] }, 6)) // a whip on top
-  return { group: g }
+  const w = signalRings()
+  w.mesh.position.y = H + 0.2
+  g.add(w.mesh)
+  return { group: g, waves: w.set }
+}
+
+// Signal waves off the whip: RINGS thin flat rings that grow out from the tip and
+// fade, staggered over one PERIOD, on world time (so seeking shows them where
+// they'd be). One draw call: a ring strip instanced RINGS times, each instance
+// with its own radius and opacity; the line keeps one width as it grows. Accent
+// blue, see-through, no glow, no shadow, no ink. boost (0..1) brightens them,
+// for while the aircraft is rolling out and climbing away. Reduced motion: one
+// faint ring, still.
+const RINGS = 3
+const PERIOD = 2.6 // s
+const REACH = 0.55 // the radius a ring fades out at
+const RISE = 0.3 // how far up a ring drifts per unit it grows
+function signalRings() {
+  const SEG = 32
+  const geo = new InstancedBufferGeometry()
+  const pos = []
+  const edge = []
+  // each vertex: where it is at full reach (so the bounds are true) and which edge it is on (0 in, 1 out)
+  for (let i = 0; i < SEG; i++) {
+    const a0 = (i / SEG) * Math.PI * 2
+    const a1 = ((i + 1) / SEG) * Math.PI * 2
+    const [c0, s0, c1, s1] = [Math.cos(a0), Math.sin(a0), Math.cos(a1), Math.sin(a1)]
+    for (const [c, sn, e] of [[c0, s0, 0], [c0, s0, 1], [c1, s1, 1], [c0, s0, 0], [c1, s1, 1], [c1, s1, 0]]) {
+      pos.push(c * REACH, 0, sn * REACH)
+      edge.push(e)
+    }
+  }
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  geo.setAttribute('edge', new Float32BufferAttribute(edge, 1))
+  const radius = new InstancedBufferAttribute(new Float32Array(RINGS), 1)
+  const alpha = new InstancedBufferAttribute(new Float32Array(RINGS), 1)
+  geo.setAttribute('radius', radius)
+  geo.setAttribute('alpha', alpha)
+  geo.instanceCount = RINGS
+  const mat = new ShaderMaterial({
+    uniforms: { color: { value: new Color(ACCENT) }, width: { value: 0.022 } },
+    vertexShader: `
+      attribute float radius;
+      attribute float alpha;
+      attribute float edge;
+      uniform float width;
+      varying float vAlpha;
+      void main() {
+        vAlpha = alpha;
+        vec3 p = position * ((radius + (edge - 0.5) * width) / ${REACH.toFixed(3)});
+        p.y = (radius - 0.04) * ${RISE.toFixed(3)}; // each rises a little as it grows
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 color;
+      varying float vAlpha;
+      void main() {
+        gl_FragColor = vec4(color, vAlpha);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+  })
+  const m = new Mesh(geo, mat)
+  m.userData.keep = true
+  m.userData.noEdges = true
+  m.castShadow = false
+  m.receiveShadow = false
+  m.raycast = () => {}
+  const set = (t, still, boost = 0) => {
+    if (still) {
+      for (let i = 0; i < RINGS; i++) {
+        radius.array[i] = 0.3
+        alpha.array[i] = i === 0 ? 0.2 : 0
+      }
+    } else {
+      const peak = 0.5 + 0.35 * boost
+      for (let i = 0; i < RINGS; i++) {
+        const k = (((t / PERIOD + i / RINGS) % 1) + 1) % 1 // 0 at the tip, 1 at REACH
+        radius.array[i] = 0.04 + (REACH - 0.04) * k
+        alpha.array[i] = peak * Math.min(1, k / 0.12) * (1 - k)
+      }
+    }
+    radius.needsUpdate = true
+    alpha.needsUpdate = true
+  }
+  set(0, true)
+  return { mesh: m, set }
 }
 
 // A small outdoor server cabinet, knee to shoulder high on a worker: a plinth, a
