@@ -4,7 +4,7 @@
 //   workers: worker configs (see workers.js), in the same local space
 //   live:    optional (t) => void for moving parts, which are marked userData.live
 // Ids match `items` in src/content.js.
-import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, TubeGeometry, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, ExtrudeGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, MeshBasicMaterial, PlaneGeometry, Shape, TubeGeometry, Vector2, Vector3 } from 'three'
 import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
 
 const screenMat = (tex) => paint(0xffffff, { map: tex })
@@ -1028,7 +1028,17 @@ function consoleBox() {
 // Built along +x (the jet's nose and the hangar's mouth face the line, +x) with
 // the open sides toward the camera (+x, +z) and the walls at the back (-x, -z).
 const HANGAR = { w: 2.4, d: 1.8, h: 1.25, ridge: 1.5 }
+const GLASS = 0x2c3542 // the shared glass tone (kit.js GLASS on the style pass)
 
+// a side profile (x, y points) extruded across z, centred on z = 0
+const profile = (pts, depth) => new ExtrudeGeometry(new Shape(pts.map(([x, y]) => new Vector2(x, y))), { depth, bevelEnabled: false }).translate(0, 0, -depth / 2)
+// a plan shape (x, z points) extruded up from y = 0 by the thickness
+const plan = (pts, depth) => new ExtrudeGeometry(new Shape(pts.map(([x, z]) => new Vector2(x, -z))), { depth, bevelEnabled: false }).rotateX(-Math.PI / 2)
+
+// An open-sided bay: closed clay walls at the back (-x, -z) with a closed gable,
+// three stout posts at the open corners, a pitched roof whose back slope is a
+// clay panel and whose front slope is open over three rafters, so the jet shows
+// from the camera. Few, thick members: no trusses or diagonals.
 function hangar() {
   const g = new Group()
   const steel = clay(0x7a828c)
@@ -1036,24 +1046,21 @@ function hangar() {
   const { w, d, h, ridge } = HANGAR
   const X = w / 2 - 0.05
   const Z = d / 2 - 0.05
-  // the back walls, -z and -x
+  const rise = ridge - h
+  // the back walls, -z and -x, and the gable over the -x wall
   g.add(box(w - 0.1, h, 0.04, wall, { pos: [0, h / 2, -Z] }))
   g.add(box(0.04, h, d - 0.1, wall, { pos: [-X, h / 2, 0] }))
-  // posts at the open corners, and eaves beams along the top of both open sides
-  for (const [x, z] of [[X, Z], [X, -Z], [-X, Z]]) g.add(box(0.06, h, 0.06, steel, { pos: [x, h / 2, z] }))
-  g.add(box(w - 0.1, 0.06, 0.06, steel, { pos: [0, h, Z] }))
-  g.add(box(0.06, 0.06, d - 0.1, steel, { pos: [X, h, 0] }))
-  // the roof: open trusses across z, a ridge along x, so the jet shows from above
-  const rise = ridge - h
+  g.add(mesh(profile([[-Z, 0], [Z, 0], [0, rise]], 0.04).rotateY(Math.PI / 2).translate(-X, h, 0), wall))
+  // stout posts at the open corners, and the eaves beams along both open sides
+  for (const [x, z] of [[X, Z], [X, -Z], [-X, Z]]) g.add(box(0.08, h, 0.08, steel, { pos: [x, h / 2, z] }))
+  g.add(box(w - 0.1, 0.08, 0.08, steel, { pos: [0, h, Z] }))
+  g.add(box(0.08, 0.08, d - 0.1, steel, { pos: [X, h, 0] }))
+  // the roof: a clay panel over the back slope; the front slope is three rafters
   const half = Math.hypot(Z, rise)
   const tilt = Math.atan2(rise, Z)
-  for (let i = 0; i < 5; i++) {
-    const x = -X + (i * 2 * X) / 4
-    g.add(box(0.04, 0.04, d - 0.1, steel, { pos: [x, h, 0] }))
-    for (const sz of [-1, 1]) g.add(box(0.04, 0.04, half, steel, { pos: [x, h + rise / 2, (sz * Z) / 2], rot: [sz * tilt, 0, 0] }))
-    g.add(box(0.03, rise, 0.03, steel, { pos: [x, h + rise / 2, 0] }))
-  }
-  g.add(box(w - 0.1, 0.05, 0.05, steel, { pos: [0, ridge, 0] }))
+  g.add(box(w - 0.06, 0.03, half + 0.03, wall, { pos: [0, h + rise / 2 + 0.02, -Z / 2], rot: [-tilt, 0, 0] }))
+  for (const x of [-X, 0, X]) g.add(box(0.06, 0.06, half, steel, { pos: [x, h + rise / 2, Z / 2], rot: [tilt, 0, 0] }))
+  g.add(box(w - 0.06, 0.07, 0.07, steel, { pos: [0, ridge, 0] }))
   // a painted stand line on the floor, where the nose wheel stops
   g.add(box(1.7, 0.004, 0.04, clay(0xf2f4f7), { pos: [0.05, 0.002, 0], shadow: false }))
   return { group: g }
