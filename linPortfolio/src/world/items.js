@@ -4,7 +4,8 @@
 //   workers: worker configs (see workers.js), in the same local space
 //   live:    optional (t) => void for moving parts, which are marked userData.live
 // Ids match `items` in src/content.js.
-import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, ExtrudeGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, MeshBasicMaterial, PlaneGeometry, Shape, TubeGeometry, Vector2, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, TubeGeometry, Vector3 } from 'three'
+import { BAY, KIT, L, LAUNCH_EVERY, bench, comms, launchPose, mq28, radar, smallRack } from './airfield.js'
 import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
 
 const screenMat = (tex) => paint(0xffffff, { map: tex })
@@ -1021,137 +1022,111 @@ function consoleBox() {
 
 /* --------------------------------------------------------------- boeing */
 
-// Boeing Australia: an unmarked jet in a hangar bay. No branding of any kind, and
-// not modelled on any real aircraft. PLACEHOLDER: hangar() and jet() are the seams
-// where the final models go; keep their returns ({ group } and { group, hatch,
-// rudder }) and the plinth size, and the delivery cue in live() keeps working.
-// Built along +x (the jet's nose and the hangar's mouth face the line, +x) with
-// the open sides toward the camera (+x, +z) and the walls at the back (-x, -z).
-const HANGAR = { w: 2.4, d: 1.8, h: 1.25, ridge: 1.5 }
-const GLASS = 0x2c3542 // the shared glass tone (kit.js GLASS on the style pass)
-
-// a side profile (x, y points) extruded across z, centred on z = 0
-const profile = (pts, depth) => new ExtrudeGeometry(new Shape(pts.map(([x, y]) => new Vector2(x, y))), { depth, bevelEnabled: false }).translate(0, 0, -depth / 2)
-// a plan shape (x, z points) extruded up from y = 0 by the thickness
-const plan = (pts, depth) => new ExtrudeGeometry(new Shape(pts.map(([x, z]) => new Vector2(x, -z))), { depth, bevelEnabled: false }).rotateX(-Math.PI / 2)
-
-// An open-sided bay: closed clay walls at the back (-x, -z) with a closed gable,
-// three stout posts at the open corners, a pitched roof whose back slope is a
-// clay panel and whose front slope is open over three rafters, so the jet shows
-// from the camera. Few, thick members: no trusses or diagonals.
-function hangar() {
-  const g = new Group()
-  const steel = clay(0x7a828c)
-  const wall = clay(0xc9ced4)
-  const { w, d, h, ridge } = HANGAR
-  const X = w / 2 - 0.05
-  const Z = d / 2 - 0.05
-  const rise = ridge - h
-  // the back walls, -z and -x, and the gable over the -x wall
-  g.add(box(w - 0.1, h, 0.04, wall, { pos: [0, h / 2, -Z] }))
-  g.add(box(0.04, h, d - 0.1, wall, { pos: [-X, h / 2, 0] }))
-  g.add(mesh(profile([[-Z, 0], [Z, 0], [0, rise]], 0.04).rotateY(Math.PI / 2).translate(-X, h, 0), wall))
-  // stout posts at the open corners, and the eaves beams along both open sides
-  for (const [x, z] of [[X, Z], [X, -Z], [-X, Z]]) g.add(box(0.08, h, 0.08, steel, { pos: [x, h / 2, z] }))
-  g.add(box(w - 0.1, 0.08, 0.08, steel, { pos: [0, h, Z] }))
-  g.add(box(0.08, 0.08, d - 0.1, steel, { pos: [X, h, 0] }))
-  // the roof: a clay panel over the back slope; the front slope is three rafters
-  const half = Math.hypot(Z, rise)
-  const tilt = Math.atan2(rise, Z)
-  g.add(box(w - 0.06, 0.03, half + 0.03, wall, { pos: [0, h + rise / 2 + 0.02, -Z / 2], rot: [-tilt, 0, 0] }))
-  for (const x of [-X, 0, X]) g.add(box(0.06, 0.06, half, steel, { pos: [x, h + rise / 2, Z / 2], rot: [tilt, 0, 0] }))
-  g.add(box(w - 0.06, 0.07, 0.07, steel, { pos: [0, ridge, 0] }))
-  // a painted stand line on the floor, where the nose wheel stops
-  g.add(box(1.7, 0.004, 0.04, clay(0xf2f4f7), { pos: [0.05, 0.002, 0], shadow: false }))
-  return { group: g }
+// Boeing Australia: an open assembly bay for an uncrewed jet, a short runway behind
+// it, and radar, comms and small server racks round it (src/world/airfield.js).
+// No markings, names or logos. jet() and hangar() are the model seams here (the
+// aircraft itself is airfield.js's mq28()); keep their returns ({ group, hatch,
+// rudder } and { group }) and the plinth size, and the cues in live() keep working.
+// Built along +x: the aircraft's nose faces the line (+x); it leaves backwards off
+// the bay's back edge (-x) onto the runway.
+function jet() {
+  return mq28()
 }
 
-// A generic, unmarked swept-wing jet; not modelled on any real type. One turned
-// fuselage with a pointed nose, low swept wings with two pods under them, a tall
-// swept fin with its rudder, a small swept tailplane, dark glass at the flight
-// deck and three gear legs. Nose at +x, inside x -1.05..0.95 and |z| < 0.62.
-function jet() {
+// the open bay: no roof or walls, just the floor's stand line and two workbenches
+// along the back edge, clear of where the aircraft backs out
+function hangar() {
   const g = new Group()
-  const skin = clay(0xd5dae0)
-  const dark = clay(0x3b4148)
-  const R = 0.12 // the fuselage's radius
-  const Y = 0.38 // its centreline
-  // the fuselage, turned about its own axis: a pointed nose, a long parallel body
-  // and a tapering tail cone
-  const body = [[0.95, 0], [0.89, 0.04], [0.8, 0.08], [0.68, 0.108], [0.56, R], [-0.5, R], [-0.78, 0.09], [-1.0, 0.035]]
-  const lathe = new LatheGeometry(body.map(([x, r]) => new Vector2(r, x)).reverse(), 16).rotateZ(-Math.PI / 2).translate(0, Y, 0)
-  g.add(mesh(lathe, skin))
-  // the flight-deck glass: one dark band wrapped over the top of the nose, just
-  // proud of the skin
-  const deck = [[0.65, 0.114], [0.7, 0.106], [0.76, 0.093]].map(([x, r]) => new Vector2(r, x))
-  const glass = mesh(new LatheGeometry(deck, 10, 1.5 * Math.PI - 0.95, 1.9).rotateZ(-Math.PI / 2).translate(0, Y, 0), paint(GLASS), { shadow: false })
-  glass.userData.noEdges = true
-  g.add(glass)
-  // the wings: one swept plan through the fuselage, low on it
-  g.add(mesh(plan([[0.42, 0], [0.05, 0.6], [-0.12, 0.6], [-0.2, 0], [-0.12, -0.6], [0.05, -0.6]], 0.03).translate(0, 0.29, 0), skin))
-  // two engine pods slung under the wings
-  for (const s of [-1, 1]) g.add(cyl(0.05, 0.045, 0.24, dark, { pos: [0.18, 0.23, s * 0.3], rot: [0, 0, Math.PI / 2] }, 16))
-  // the tailplane: a small swept plan at the tail
-  g.add(mesh(plan([[-0.7, 0], [-0.88, 0.28], [-0.97, 0.28], [-0.95, 0], [-0.97, -0.28], [-0.88, -0.28]], 0.02).translate(0, Y + 0.05, 0), skin))
-  // the fin: tall and swept, its trailing edge upright where the rudder hangs
-  g.add(mesh(profile([[-0.56, Y + 0.06], [-0.9, Y + 0.06], [-0.9, 0.98], [-0.8, 0.98]], 0.024), skin))
-  // the rudder: a live panel hinged on the fin's trailing edge
-  const rudder = new Group()
-  rudder.userData.live = true
-  rudder.position.set(-0.9, (Y + 0.12 + 0.96) / 2, 0)
-  rudder.add(box(0.09, 0.96 - Y - 0.12, 0.018, skin, { pos: [-0.045, 0, 0] }))
-  g.add(rudder)
-  // the gear: a nose leg and two mains, each a strut and a wheel
-  for (const [x, z] of [[0.6, 0], [-0.12, 0.17], [-0.12, -0.17]]) {
-    g.add(box(0.025, Y - R - 0.05, 0.025, dark, { pos: [x, (Y - R + 0.05) / 2, z] }))
-    g.add(cyl(0.05, 0.05, 0.05, dark, { pos: [x, 0.05, z], rot: [Math.PI / 2, 0, 0] }, 12))
-  }
-  // the access hatch on the near side by the nose: a live panel hinged at its top
-  // edge, where the delivered part goes in
-  const hatch = new Group()
-  hatch.userData.live = true
-  hatch.position.set(0.55, Y + 0.06, R + 0.005)
-  hatch.add(box(0.16, 0.12, 0.012, skin, { pos: [0, -0.06, 0.006] }))
-  g.add(hatch)
-  return { group: g, hatch, rudder }
+  g.add(box(1.7, 0.004, 0.04, clay(0xf2f4f7), { pos: [0.05, 0.002, 0], shadow: false }))
+  const a = bench()
+  a.group.position.set(0.75, 0, -0.78)
+  g.add(a.group)
+  const b = bench()
+  b.group.position.set(-0.55, 0, -0.8)
+  g.add(b.group)
+  // a toolbox on the second bench
+  g.add(box(0.2, 0.09, 0.1, clay(0x6d757e), { pos: [-0.6, 0.285, -0.8] }))
+  g.add(box(0.1, 0.02, 0.02, clay(0x3b4148), { pos: [-0.6, 0.34, -0.8] }))
+  return { group: g }
 }
 
 function boeing() {
   const g = new Group()
-  const bay = hangar()
-  const plane = jet()
-  g.add(bay.group)
-  g.add(plane.group)
-  const { hatch, rudder } = plane
-  // the wing worker's access stand: a small platform with two steps, at the near
-  // wing's leading edge
-  const stand = new Group()
-  const st = clay(0x8c949e)
-  stand.add(box(0.24, 0.03, 0.22, st, { pos: [0, 0.16, 0] }))
-  for (const [x, z] of [[-0.1, -0.09], [0.1, -0.09], [-0.1, 0.09], [0.1, 0.09]]) stand.add(box(0.025, 0.16, 0.025, st, { pos: [x, 0.08, z] }))
-  stand.add(box(0.1, 0.02, 0.2, st, { pos: [0.17, 0.08, 0] }))
-  stand.position.set(0.28, 0, 0.42)
-  g.add(stand)
+  g.add(hangar().group)
+  // two airframes take turns: one launches while the next rises into the bay
+  const planes = [jet(), jet()]
+  for (const p of planes) {
+    p.group.userData.live = true
+    p.group.rotation.order = 'YZX'
+    g.add(p.group)
+  }
+  planes[1].group.visible = false
+  // the kit round the bay
+  for (const [x, z, r] of KIT.racks) {
+    const k = smallRack()
+    k.group.position.set(x, -0.1, z)
+    k.group.rotation.y = r
+    g.add(k.group)
+  }
+  const rad = radar()
+  rad.group.position.set(KIT.radar[0], -0.1, KIT.radar[1])
+  g.add(rad.group)
+  const com = comms()
+  com.group.position.set(KIT.comms[0], -0.1, KIT.comms[1])
+  g.add(com.group)
+  const pose = {}
+  const place = (p, at, k = 1) => {
+    p.group.visible = at.on && k > 0.001
+    p.group.position.set(at.x, at.y, at.z)
+    p.group.rotation.set(0, at.yaw, at.pitch)
+    p.group.scale.setScalar(Math.max(0.001, k))
+  }
+  const parked = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, on: true }
   return {
     group: g,
-    size: [HANGAR.w, HANGAR.d],
+    size: [BAY.w, BAY.d],
     workers: [
-      // the inspector walks round the nose and down the near side with a clipboard
-      { role: 'patrol', pos: [1.02, 0, -0.5], path: [[1.02, -0.5], [1.02, 0.72], [-0.5, 0.72]], stops: [[0, -Math.PI / 2], [2, Math.PI]], hat: true, phase: 12 },
-      // up on the stand at the wing with a wrench
-      { role: 'ladder', pos: [0.26, 0.18, 0.42], rot: -Math.PI / 2, climb: { from: 0.02, to: 0.18 }, hat: true, phase: 4 },
+      // the inspector walks across the nose with a clipboard, stopping at each end
+      { role: 'patrol', pos: [1.05, 0, -0.45], path: [[1.05, -0.45], [1.05, 0.72]], stops: [[0, -Math.PI / 2], [1, -Math.PI / 2]], hat: true, phase: 12 },
+      // at the first bench with a screwdriver
+      { role: 'tinker', pos: [0.75, 0, -0.58], rot: Math.PI, hat: true },
+      // kneeling by the nose gear with a wrench and the toolbox
+      { role: 'fix', pos: [0.62, 0, 0.6], rot: Math.PI * 0.85, hat: true, phase: 6 },
     ],
     live(t, still, ld) {
+      rad.spin.rotation.y = still ? 0.6 : t * 0.9
       if (still) {
-        hatch.rotation.x = 0
-        rudder.rotation.y = 0
+        // reduced motion: one aircraft parked in the bay, its hatch shut
+        place(planes[0], parked)
+        planes[1].group.visible = false
+        planes[0].hatch.rotation.x = 0
+        planes[0].rudder.rotation.y = 0
         return
       }
-      // the hatch stands open; the part goes in, it swings shut, and once the part
-      // is fitted the rudder is moved through a check, then the hatch opens again
-      const shut = pulse(ld, 0.2, 0.9, 5.5, 1.0)
-      hatch.rotation.x = -1.25 * (1 - shut)
-      rudder.rotation.y = 0.4 * Math.sin((ld.since - 2.4) * 3.2) * pulse(ld, 2.4, 0.3, 2.0, 0.4)
+      const n = ld.n
+      const s = ld.since
+      const base = Math.floor(n / LAUNCH_EVERY)
+      const pick = (k) => planes[((k % 2) + 2) % 2]
+      const launching = ((n % LAUNCH_EVERY) + LAUNCH_EVERY) % LAUNCH_EVERY === 0
+      let worked
+      if (launching) {
+        // this delivery's aircraft goes; the next one rises in as it rolls
+        worked = pick(base)
+        place(worked, launchPose(s, pose))
+        const fresh = pick(base + 1)
+        place(fresh, parked, s < L.fresh ? 0 : 1 - (1 - Math.min(1, (s - L.fresh) / L.freshUp)) ** 3)
+        fresh.hatch.rotation.x = -1.25
+        fresh.rudder.rotation.y = 0
+      } else {
+        worked = pick(base + 1)
+        place(worked, parked)
+        pick(base).group.visible = false
+      }
+      // the hatch stands open; the part goes in, it swings shut, the tails are
+      // moved through a check, and it opens again (or stays shut for the launch)
+      const shut = launching ? cue(ld, 0.2, 0.9) : pulse(ld, 0.2, 0.9, 5.5, 1.0)
+      worked.hatch.rotation.x = -1.25 * (1 - shut)
+      worked.rudder.rotation.y = 0.4 * Math.sin((ld.since - 2.4) * 3.2) * pulse(ld, 2.4, 0.3, 2.0, 0.4)
     },
   }
 }
