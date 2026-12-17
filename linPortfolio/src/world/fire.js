@@ -129,6 +129,7 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
     stand.add(box(0.025, 0.2, 0.025, m, { pos: [-0.045, 0.1, 0] }))
     stand.add(box(0.05, 0.012, 0.05, m, { pos: [-0.02, 0.15, 0] }))
     stand.position.set(d.stand[0], 0, d.stand[1])
+    stand.userData.band = 3 // all in one ring, whose merge already has their grey: no extra draw calls
     parts.push(stand)
     return { ...d, i, it, fire, wk, home, lp: loadPhase(d.id) }
   })

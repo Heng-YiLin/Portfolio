@@ -762,12 +762,41 @@ function digicam() {
   const D = 0.5
   g.add(rbox(W, Hc, D, 0.12, body, { pos: [0, Hc / 2, 0] }))
   g.add(cyl(0.36, 0.38, 0.14, body, { pos: [0.2, Hc / 2, D / 2 + 0.07], rot: [Math.PI / 2, 0, 0] }, 36))
-  // the lens barrel: with a fresh battery in, it extends, holds, and draws back
-  const lens = new Group()
+  // the lens: with a fresh battery in, the barrel telescopes out in two rings,
+  // the iris opens on the glass, the camera takes a shot (a quick blink of the
+  // blades), and then it all closes and draws back in
+  const lens = new Group() // the outer ring, out of the body
   lens.userData.live = true
-  lens.add(cyl(0.28, 0.28, 0.16, dark, { pos: [0, 0, 0.09], rot: [Math.PI / 2, 0, 0], shadow: false }, 36))
-  lens.add(cyl(0.22, 0.22, 0.2, body, { pos: [0, 0, 0.0], rot: [Math.PI / 2, 0, 0], shadow: false }, 32))
-  lens.add(cyl(0.16, 0.16, 0.02, clay(0x5d656e), { pos: [0, 0, 0.17], rot: [Math.PI / 2, 0, 0], shadow: false }, 28))
+  lens.add(cyl(0.28, 0.28, 0.16, dark, { pos: [0, 0, 0.0], rot: [Math.PI / 2, 0, 0], shadow: false }, 36))
+  const inner = new Group() // the inner ring, out of the outer one
+  inner.userData.live = true
+  inner.add(cyl(0.22, 0.22, 0.16, body, { pos: [0, 0, 0.0], rot: [Math.PI / 2, 0, 0], shadow: false }, 32))
+  // the glass, deep blue-grey with a small paper-white highlight: plain colours,
+  // so they merge into the inner ring's one mesh
+  inner.add(cyl(0.165, 0.165, 0.004, paint(0x26354a), { pos: [0, 0, 0.081], rot: [Math.PI / 2, 0, 0], shadow: false }, 32))
+  inner.add(cyl(0.032, 0.032, 0.004, paint(0xeef1f4), { pos: [-0.06, 0.07, 0.0835], rot: [Math.PI / 2, 0, 0], scale: [1.5, 1, 0.8], shadow: false }, 16))
+  // the iris: six flat blades, each a wedge from the rim to the centre, that draw
+  // back toward the rim (and turn a little) to open
+  const blade = new BufferGeometry().setFromPoints([new Vector3(0, 0, 0), new Vector3(Math.sin(0.58) * 0.165, Math.cos(0.58) * 0.165, 0), new Vector3(-Math.sin(0.58) * 0.165, Math.cos(0.58) * 0.165, 0)].map((v) => v.sub(new Vector3(0, 0.165, 0))))
+  blade.computeVertexNormals()
+  const blades = new InstancedMesh(blade, new MeshBasicMaterial({ side: DoubleSide }), 6)
+  blades.position.z = 0.087
+  const shade = [new Color(0x1b2027), new Color(0x262c34)]
+  for (let i = 0; i < 6; i++) blades.setColorAt(i, shade[i % 2])
+  inner.add(blades)
+  const bm = new Matrix4()
+  const bq = new Matrix4()
+  const setIris = (open) => {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + open * 0.5
+      // the blade's base sits on the rim; it shrinks toward it as the iris opens
+      bm.makeRotationZ(a).multiply(bq.makeTranslation(0, 0.165, 0)).multiply(bq.makeScale(1, Math.max(0.04, 1 - open), 1))
+      blades.setMatrixAt(i, bm)
+    }
+    blades.instanceMatrix.needsUpdate = true
+  }
+  setIris(0)
+  lens.add(inner)
   lens.position.set(0.2, Hc / 2, D / 2)
   g.add(lens)
   g.add(box(0.34, 0.14, 0.03, paint(0xf3f5f8), { pos: [-0.55, Hc - 0.18, D / 2 + 0.01] })) // flash
@@ -783,7 +812,19 @@ function digicam() {
       { role: 'idle', pos: [0.75, 0, 0.95], rot: Math.PI * 1.15 },
     ],
     live(t, still, ld) {
-      lens.position.z = D / 2 + 0.2 * pulse(ld, 0.3, 1.2, 3.0, 1.2)
+      if (still) {
+        // reduced motion: closed and drawn in
+        lens.position.z = D / 2 + 0.08
+        inner.position.z = 0
+        setIris(0)
+        return
+      }
+      // out over 0.8 s, the outer ring leading; the iris opens; a shot at 2.9 s; it
+      // holds, closes at 4.4 s, and the barrel draws back in from 4.9 s
+      lens.position.z = D / 2 + 0.08 + 0.12 * pulse(ld, 0.3, 0.5, 4.5, 0.5)
+      inner.position.z = 0.16 * pulse(ld, 0.6, 0.5, 3.9, 0.5)
+      const blink = ld.since > 2.9 && ld.since < 3.05 ? Math.sin(((ld.since - 2.9) / 0.15) * Math.PI) : 0
+      setIris(pulse(ld, 1.15, 0.45, 2.8, 0.45) * (1 - blink))
     },
   }
 }

@@ -237,7 +237,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       floorParts.push(batch ? { o: part, pop: false, at } : { o: part, pop: true })
       continue
     }
-    const band = Math.min(6, Math.floor(Math.hypot(part.position.x, part.position.z) / 1.6))
+    const band = part.userData.band ?? Math.min(6, Math.floor(Math.hypot(part.position.x, part.position.z) / 1.6))
     if (!rings.has(band)) rings.set(band, new Group())
     rings.get(band).add(part)
   }
@@ -705,6 +705,13 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     // dev: jump the clock, e.g. to look at a moment of the truck's cycle
     seek: (to) => void (t = to),
     drills: (from = 0) => fire.schedule(from), // dev: when each fire drill next starts
+    // dev: the world time of an item's next delivery after t (its part goes in)
+    nextLoad(id, from = 0) {
+      const T = factory.clock(from)
+      const lp = factory.loadPhase(id)
+      const T1 = Math.ceil((T - lp) / CYCLE) * CYCLE + lp
+      return +(T1 - T + from).toFixed(2)
+    },
     truck: () => factory.truckNow(),
     // dev: put the camera anywhere, past the zoom limits, e.g. to inspect a figure
     look: (x, z, half) => {
