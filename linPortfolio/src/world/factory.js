@@ -187,6 +187,14 @@ const darkMat = clay(0x3b4148)
 const tread = treadTexture()
 const treadMat = textured(tread)
 
+// no ink on a part whose outline another already draws (the dark trim on a rail's
+// top) or that sits hidden under the belt (its bed, the legs' crossbars): at the
+// overview those lines only thicken the belt loop into grey noise
+const bare = (m) => {
+  m.userData.noEdges = true
+  return m
+}
+
 // One straight belt along local +x, centred on the origin, standing on the floor.
 function belt(len, { endA = true, endB = true } = {}) {
   const g = new Group()
@@ -197,10 +205,10 @@ function belt(len, { endA = true, endB = true } = {}) {
   const top = mesh(pg, treadMat, { pos: [0, h, 0], rot: [-Math.PI / 2, 0, 0], shadow: false })
   top.userData.noEdges = true
   g.add(top)
-  g.add(box(len, 0.06, w, under, { pos: [0, h - 0.045, 0] }))
+  g.add(bare(box(len, 0.06, w, under, { pos: [0, h - 0.045, 0] })))
   for (const s of [-1, 1]) {
     g.add(box(len, 0.09, 0.035, rail, { pos: [0, h - 0.02, s * (w / 2 + 0.0175)] }))
-    g.add(box(len, 0.012, 0.037, trim, { pos: [0, h + 0.031, s * (w / 2 + 0.0175)] }))
+    g.add(bare(box(len, 0.012, 0.037, trim, { pos: [0, h + 0.031, s * (w / 2 + 0.0175)] })))
   }
   if (endA) g.add(cyl(0.055, 0.055, w + 0.02, under, { pos: [-len / 2, h - 0.04, 0], rot: [Math.PI / 2, 0, 0] }, 14))
   if (endB) g.add(cyl(0.055, 0.055, w + 0.02, under, { pos: [len / 2, h - 0.04, 0], rot: [Math.PI / 2, 0, 0] }, 14))
@@ -208,7 +216,7 @@ function belt(len, { endA = true, endB = true } = {}) {
   for (let i = 0; i < n; i++) {
     const x = -len / 2 + 0.08 + ((len - 0.16) * i) / (n - 1)
     for (const s of [-1, 1]) g.add(box(0.035, h - 0.07, 0.035, leg, { pos: [x, (h - 0.07) / 2, s * (w / 2 + 0.01)] }))
-    g.add(box(0.035, 0.03, w, leg, { pos: [x, 0.07, 0] }))
+    g.add(bare(box(0.035, 0.03, w, leg, { pos: [x, 0.07, 0] })))
   }
   return g
 }
@@ -284,10 +292,10 @@ function bend(r, a0, a1, P) {
   const ro = r + w / 2
   const rw = 0.035
   g.add(bendTread(r, a0, a1, h))
-  g.add(sector(ri, ro, a0, a1, h - 0.075, 0.06, under))
+  g.add(bare(sector(ri, ro, a0, a1, h - 0.075, 0.06, under)))
   // inner rail on its arc; the outer rail is a housing that squares the corner off
   g.add(sector(ri - rw, ri, a0, a1, h - 0.065, 0.09, rail))
-  g.add(sector(ri - rw - 0.001, ri + 0.001, a0, a1, h + 0.025, 0.012, trim))
+  g.add(bare(sector(ri - rw - 0.001, ri + 0.001, a0, a1, h + 0.025, 0.012, trim)))
   const ua = [Math.cos(a0), Math.sin(a0)] // C to A, A to the outside
   const ub = [Math.cos(a1), Math.sin(a1)]
   const Ao = [ua[0] * (ro + rw), ua[1] * (ro + rw)]
@@ -295,7 +303,7 @@ function bend(r, a0, a1, P) {
   const Q = [P[0] + (ua[0] + ub[0]) * (w / 2 + rw), P[1] + (ua[1] + ub[1]) * (w / 2 + rw)] // the square's outer corner
   const housing = [Ao, Q, Bo, ...arcPts(ro, a1, a0)]
   g.add(slab(housing, h - 0.065, 0.09, rail))
-  g.add(slab(housing, h + 0.025, 0.012, trim))
+  g.add(bare(slab(housing, h + 0.025, 0.012, trim)))
   // legs at the outer corners and a crossbar along each outer edge, as on a straight
   const lh = h - 0.07
   for (const [x, z] of [Ao, Q, Bo]) g.add(box(0.035, lh, 0.035, leg, { pos: [x * 0.97, lh / 2, z * 0.97] }))
@@ -304,7 +312,7 @@ function bend(r, a0, a1, P) {
     const len = Math.hypot(Q[0] - E[0], Q[1] - E[1])
     const bar = box(len, 0.03, 0.035, leg, { pos: [(Q[0] + E[0]) / 2 * 0.97, 0.07, (Q[1] + E[1]) / 2 * 0.97] })
     bar.rotation.y = Math.atan2(-(Q[1] - E[1]), Q[0] - E[0])
-    g.add(bar)
+    g.add(bare(bar))
   }
   return g
 }
