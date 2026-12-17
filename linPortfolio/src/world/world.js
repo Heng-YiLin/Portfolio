@@ -25,6 +25,7 @@ import { ACCENT, CSS, INK, PAPER, clay, mergeStatic, mesh, rbox, textTexture } f
 import { builders, layout } from './items.js'
 import { CYCLE, EDGE, createFactory } from './factory.js'
 import { KIT_BOXES, L, LAUNCH_EVERY, launchPose, runwayPieces } from './airfield.js'
+import { COMMONS_PEOPLE, commonsPieces } from './commons.js'
 import { flyBy } from './drones.js'
 import { createFire } from './fire.js'
 import { createInk } from './ink.js'
@@ -202,7 +203,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   }
   const floorParts = [] // things that grow out of the floor in the intro, besides the objects
   let laneWalker = null
-  for (const t of TRAFFIC) {
+  for (const t of [...TRAFFIC, ...COMMONS_PEOPLE]) {
     const wk = createWorker({ ...t, pos: t.pos ?? [t.path[0][0], 0, t.path[0][1]] })
     if (t.role === 'walk') laneWalker = wk
     scene.add(wk.group)
@@ -231,7 +232,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const obstacles = [] // dev: what the truck must clear, before the parts are merged
   // the Boeing airfield's runway, behind its bay (noFrame: not in the overview's fit)
   const runway = runwayPieces(...layout.boeing)
-  for (const part of [...factory.parts, ...fire.parts, runway]) {
+  // the commons: a meeting table, a hot desk and a coffee counter (commons.js)
+  for (const part of [...factory.parts, ...fire.parts, runway, commonsPieces()]) {
     if (!part.userData.noFrame) framed.union(new Box3().setFromObject(part))
     if (import.meta.env.DEV && !part.userData.live && !part.userData.noFrame && !part.userData.dock) {
       const b = new Box3().setFromObject(part)
@@ -318,6 +320,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       }
       for (const wk of grounded) {
         const p = wk.group.getWorldPosition(new Vector3())
+        if (wk.seated()) continue // a commons figure sitting down
         const off = wk.lowest() - groundAt(p.x, p.z)
         if (Math.abs(off) > 0.004 && !(bad.get(wk)?.[0] >= Math.abs(off))) bad.set(wk, [Math.abs(off), `${wk.role} at ${p.x.toFixed(2)},${p.z.toFixed(2)} t ${tt.toFixed(1)}: ${off > 0 ? 'floats' : 'sinks'} ${off.toFixed(3)}`])
         // a step on or off a plinth may cross its lip; standing on it may not

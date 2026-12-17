@@ -24,8 +24,8 @@ const KNEE = LEG.l / 2 // thigh and shin, for the figures that kneel
 const geo = {
   head: new SphereGeometry(0.1, 14, 9),
   torso: new CapsuleGeometry(0.11, 0.22, 3, 12),
-  arm: new CapsuleGeometry(ARM.r, ARM.l, 3, 8),
-  leg: new CapsuleGeometry(LEG.r, LEG.l, 3, 8),
+  arm: new CapsuleGeometry(ARM.r, ARM.l, 2, 6), // unlit ink: only the outline shows, so few sides will do
+  leg: new CapsuleGeometry(LEG.r, LEG.l, 2, 6),
   crate: new BoxGeometry(0.34, 0.24, 0.26),
   tool: new BoxGeometry(0.05, 0.22, 0.05), // the hammer; scaled down, a pencil or a screwdriver
   // the props: a hard hat (a dome and a brim) sat on the head, a clipboard, an
@@ -152,13 +152,44 @@ function patrolPlan(path, stops = []) {
   return { legs, period: legs.reduce((s, l) => s + l.dur, 0) }
 }
 
+// A script's timetable (commons.js): holds and walks laid end to end over a
+// period. Each hold knows where the figure stands before sitting down and after
+// getting up (the walks either side), so a seated pose can ease in and out.
+function scriptPlan(steps) {
+  let t0 = 0
+  const segs = steps.map((s) => {
+    const seg = { ...s, t0, t1: s.to }
+    if (s.walk) {
+      const legs = []
+      let len = 0
+      for (let i = 1; i < s.walk.length; i++) {
+        const [a, b] = [s.walk[i - 1], s.walk[i]]
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1])
+        legs.push({ a, b, s0: len, l, yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) })
+        len += l
+      }
+      Object.assign(seg, { legs, len })
+    }
+    t0 = s.to
+    return seg
+  })
+  const n = segs.length
+  segs.forEach((seg, i) => {
+    seg.prev = segs[(i - 1 + n) % n]
+    seg.next = segs[(i + 1) % n]
+  })
+  return { segs, period: t0 }
+}
+const SEATED = new Set(['type', 'listen'])
+const SIT_T = 0.7 // seconds to sit down or stand up
+
 /**
  * A worker. role: type | sit | hammer | walk | carry | climb | point | push | lift | idle.
  * pos: [x, y, z] in the item's local space; rot: facing (radians about y, 0 faces +z).
  * path: [[x, z], [x, z]] for walk/carry/push (walks there and back);
  * climb: { from, to } heights for climb.
  */
-export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1, perch = false }) {
+export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1, perch = false, script }) {
   // a fixed phase from where it stands, so every run (and every seek) looks the same
   phase ??= (((pos[0] * 7.13 + pos[2] * 3.71) % 10) + 10) % 10
   const f = figure()
@@ -217,6 +248,8 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     f.root.position.y = 0.18 - HIP.y // keeps the hips at seat height
   }
 
+  const plan = role === 'script' ? scriptPlan(script) : null
+  let seatK = 0 // a script figure's sitting: 0 standing, 1 seated
   const state = { ld: NO_LOAD } // set from outside: haul and station moves, and ld (factory.loads) for watchers
   // writing on the clipboard: the pencil hand makes small strokes, head down
   const write = (p, k = 1) => {
@@ -485,6 +518,100 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         legs(s, 0.35 * climbing)
         break
       }
+      case 'script': {
+        // world time, not the phase: the commons' people keep to one meeting
+        const T = ((t % plan.period) + plan.period) % plan.period
+        const seg = plan.segs.find((x) => T < x.t1) ?? plan.segs[plan.segs.length - 1]
+        f.body.rotation.x = 0
+        f.body.position.y = TORSO_Y
+        f.armL.rotation.z = -0.14
+        f.armR.rotation.z = 0.14
+        f.head.rotation.set(0, 0, 0)
+        if (seg.walk) {
+          const d = (Math.min(1, (T - seg.t0) / (seg.t1 - seg.t0))) * seg.len
+          const leg = seg.legs.find((l) => d <= l.s0 + l.l) ?? seg.legs[seg.legs.length - 1]
+          const u = leg.l ? Math.min(1, (d - leg.s0) / leg.l) : 1
+          g.position.x = leg.a[0] + (leg.b[0] - leg.a[0]) * u
+          g.position.z = leg.a[1] + (leg.b[1] - leg.a[1]) * u
+          // round each corner over the first 0.12 of a leg
+          const i = seg.legs.indexOf(leg)
+          const from = i ? seg.legs[i - 1].yaw : (seg.prev.yaw ?? leg.yaw)
+          g.rotation.y = turnTo(from, leg.yaw, smooth(0, 0.12, d - leg.s0))
+          const stride = d * 32
+          legs(stride, 0.5)
+          f.armL.rotation.x = -Math.sin(stride) * 0.4
+          f.armR.rotation.x = Math.sin(stride) * 0.4
+          seatK = 0
+          break
+        }
+        // a hold: ease from the walk in, hold the pose, ease out to the walk on
+        const inW = seg.prev.walk && seg.prev !== seg
+        const outW = seg.next.walk && seg.next !== seg
+        const kIn = inW ? smooth(seg.t0, seg.t0 + SIT_T, T) : 1
+        const kOut = outW ? 1 - smooth(seg.t1 - SIT_T, seg.t1, T) : 1
+        const k = Math.min(kIn, kOut)
+        const spot = kIn < kOut ? seg.prev.walk?.at(-1) : seg.next.walk?.[0]
+        const seated = SEATED.has(seg.pose)
+        const sk = seated ? k : 0 // how far down onto the seat
+        const stand = spot ?? seg.at
+        g.position.x = lerp(stand[0], seg.at[0], sk)
+        g.position.z = lerp(stand[1], seg.at[1], sk)
+        // turn from the walk's heading to the hold's facing
+        const wy = kIn < kOut ? seg.prev.legs?.at(-1).yaw : seg.next.legs?.[0].yaw
+        g.rotation.y = turnTo(wy ?? seg.yaw, seg.yaw, smooth(0, 0.6, k))
+        seatK = sk
+        f.legL.rotation.x = f.legR.rotation.x = -1.45 * sk
+        f.root.position.y = 0.184 * sk // the hips at a 0.16 seat (as the other seated figures)
+        const p2 = t + phase
+        switch (seg.pose) {
+          case 'type':
+            f.armL.rotation.x = lerp(-0.1, -1.25 + Math.sin(p2 * 13) * 0.08, sk)
+            f.armR.rotation.x = lerp(-0.1, -1.25 + Math.sin(p2 * 13 + 1.7) * 0.08, sk)
+            f.head.rotation.x = (0.12 + Math.sin(p2 * 0.7) * 0.05) * sk
+            break
+          case 'listen': {
+            // hands in the lap, nods, and looks over at the screen now and then
+            f.armL.rotation.x = f.armR.rotation.x = -0.65 * sk
+            const glance = smooth(0.55, 0.7, Math.sin(p2 * 0.35) * 0.5 + 0.5)
+            f.head.rotation.x = Math.max(0, Math.sin(p2 * 1.4)) * 0.08 * (1 - glance)
+            f.head.rotation.y = glance * (seg.glance ?? 0.5) * sk
+            break
+          }
+          case 'talk': {
+            const hand = Math.max(0, Math.sin(p2 * 1.1))
+            f.armR.rotation.x = -0.25 - hand * 0.55 * k
+            f.armL.rotation.x = -0.1
+            f.head.rotation.x = Math.sin(p2 * 0.8) * 0.04
+            f.body.position.y = TORSO_Y + Math.sin(p2 * 1.5) * 0.008
+            break
+          }
+          case 'present': {
+            // talks to the table, and every few seconds turns to point at the screen
+            const c = (p2 * 0.12) % 1
+            const point = smooth(0.35, 0.42, c) * (1 - smooth(0.6, 0.67, c)) * k
+            const hand = Math.max(0, Math.sin(p2 * 1.3)) * (1 - point) * k
+            f.armL.rotation.x = lerp(-0.2 - hand * 0.5, -1.65, point)
+            f.armL.rotation.z = lerp(-0.14, -0.55, point)
+            f.armR.rotation.x = -0.15 - hand * 0.25
+            f.head.rotation.y = point * 0.75
+            break
+          }
+          case 'drink': {
+            // a cup now and then, a look round
+            const sip = smooth(0.6, 0.75, Math.sin(p2 * 0.5) * 0.5 + 0.5)
+            f.armR.rotation.x = lerp(-0.9, -2.1, sip) * k
+            f.armR.rotation.z = lerp(0.14, -0.35, sip * k)
+            f.head.rotation.x = -0.12 * sip * k
+            f.head.rotation.y = Math.sin(p2 * 0.3) * 0.4 * (1 - sip)
+            f.body.position.y = TORSO_Y + Math.sin(p2 * 1.5) * 0.008
+            break
+          }
+          default:
+            f.armL.rotation.x = f.armR.rotation.x = 0
+        }
+        if (!seated) f.root.position.y = 0
+        break
+      }
       case 'talk': {
         // chatting: talks with a hand now and then, points at the board, turns back
         const c = (p * 0.09) % 1
@@ -586,5 +713,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     }
     return y
   }
-  return { group: g, update, state, grounded, lowest, role, pathAt, position: () => g.getWorldPosition(tmp) }
+  // a script figure sitting down (the feet check lets it off the floor)
+  const seated = () => seatK > 0.01
+  return { group: g, update, state, grounded, lowest, role, pathAt, seated, position: () => g.getWorldPosition(tmp) }
 }

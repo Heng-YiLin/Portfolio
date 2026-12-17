@@ -1,0 +1,125 @@
+// The commons: an open office corner on the floor left of the line, between the
+// airfield and the camera. A round meeting table with three stools and a screen
+// on a stand, a two-seat hot desk, and a coffee counter. Its people follow
+// scripts (workers.js, role 'script'): a stand-up meeting every PERIOD seconds,
+// with one typist leaving the hot desk for it, a colleague who was chatting at
+// the desk, and a presenter who comes over from the coffee counter. Everything is
+// plain clay and paint on the floor (no plinth), merged into ring band 3, so it
+// costs no draw calls. World x, z throughout.
+import { Group } from 'three'
+import { ACCENT, box, clay, cyl, paint } from './kit.js'
+
+export const PERIOD = 48 // one meeting a period, on the world clock
+
+const TABLE = [-5.85, 0.55]
+const STOOLS = [[-6.27, 0.55], [-5.43, 0.55], [-5.85, 0.97]] // west, east, south
+const SCREEN = [-5.95, -0.2] // faces +z, over the table
+const DESK = [-5.85, 1.76] // a bench along x, its two seats on the +z side
+const SEATS = [[-6.07, 2.03], [-5.63, 2.03]]
+const COUNTER = [-6.75, 0.2] // the coffee counter, its front facing +x
+
+const SEAT_H = 0.16 // a seated figure's seat (as the other desks)
+
+export function commonsPieces() {
+  const g = new Group()
+  const top = clay(0xd9dde2)
+  const dark = clay(0x3a4048)
+  const leg = clay(0x5d656e)
+  // the meeting table: a round top on a pedestal
+  g.add(cyl(0.25, 0.25, 0.025, top, { pos: [TABLE[0], 0.24, TABLE[1]] }, 28))
+  g.add(cyl(0.03, 0.03, 0.23, leg, { pos: [TABLE[0], 0.115, TABLE[1]], shadow: false }, 10))
+  g.add(cyl(0.11, 0.11, 0.012, leg, { pos: [TABLE[0], 0.006, TABLE[1]], shadow: false }, 18))
+  // a cup and a notepad on it
+  g.add(cyl(0.018, 0.015, 0.035, paint(0xf2f4f7), { pos: [TABLE[0] + 0.1, 0.27, TABLE[1] - 0.05], shadow: false }, 12))
+  g.add(box(0.08, 0.006, 0.1, paint(0xf2f4f7), { pos: [TABLE[0] - 0.08, 0.256, TABLE[1] + 0.06], rot: [0, 0.3, 0], shadow: false }))
+  // the stools
+  for (const [x, z] of STOOLS) {
+    g.add(cyl(0.075, 0.075, 0.025, dark, { pos: [x, SEAT_H - 0.012, z] }, 18))
+    g.add(cyl(0.015, 0.015, SEAT_H - 0.02, leg, { pos: [x, (SEAT_H - 0.02) / 2, z], shadow: false }, 8))
+    g.add(cyl(0.06, 0.06, 0.01, leg, { pos: [x, 0.005, z], shadow: false }, 14))
+  }
+  // the screen on its stand: a dark face with a chart's bars and an accent line
+  const [sx, sz] = SCREEN
+  g.add(box(0.06, 0.02, 0.18, leg, { pos: [sx, 0.01, sz], shadow: false }))
+  g.add(box(0.025, 0.42, 0.025, leg, { pos: [sx, 0.22, sz] }))
+  g.add(box(0.5, 0.3, 0.025, dark, { pos: [sx, 0.55, sz] }))
+  const bars = paint(0x9aa4b0)
+  ;[0.06, 0.1, 0.08, 0.14].forEach((h, i) => g.add(box(0.05, h, 0.004, bars, { pos: [sx - 0.15 + i * 0.08, 0.45 + h / 2, sz + 0.014], shadow: false })))
+  g.add(box(0.36, 0.012, 0.004, paint(ACCENT), { pos: [sx, 0.65, sz + 0.014], shadow: false }))
+  // the hot desk: a long top, two monitors facing the seats, keyboards, two chairs
+  const [dx, dz] = DESK
+  g.add(box(0.92, 0.025, 0.3, top, { pos: [dx, 0.24, dz] }))
+  for (const ex of [-0.43, 0.43]) g.add(box(0.025, 0.23, 0.26, leg, { pos: [dx + ex, 0.115, dz], shadow: false }))
+  for (const [x] of SEATS) {
+    g.add(box(0.22, 0.13, 0.015, dark, { pos: [x, 0.33, dz - 0.08] }))
+    g.add(box(0.2, 0.11, 0.004, paint(0x2c3440), { pos: [x, 0.335, dz - 0.07], shadow: false }))
+    g.add(box(0.03, 0.06, 0.02, leg, { pos: [x, 0.27, dz - 0.09], shadow: false }))
+    g.add(box(0.16, 0.008, 0.05, leg, { pos: [x, 0.257, dz + 0.06], shadow: false }))
+    g.add(box(0.13, 0.018, 0.12, dark, { pos: [x, SEAT_H - 0.01, SEATS[0][1] + 0.01] }))
+    g.add(box(0.12, 0.12, 0.016, dark, { pos: [x, SEAT_H + 0.08, SEATS[0][1] + 0.08], rot: [0.12, 0, 0] }))
+    g.add(cyl(0.01, 0.01, SEAT_H - 0.02, leg, { pos: [x, (SEAT_H - 0.02) / 2, SEATS[0][1] + 0.01], shadow: false }, 8))
+  }
+  // the coffee counter: a low cabinet, a machine and two cups
+  const [cx, cz] = COUNTER
+  g.add(box(0.24, 0.26, 0.46, top, { pos: [cx, 0.13, cz] }))
+  g.add(box(0.12, 0.13, 0.12, dark, { pos: [cx - 0.02, 0.325, cz - 0.1] }))
+  for (const dzc of [0.08, 0.15]) g.add(cyl(0.016, 0.014, 0.03, paint(0xf2f4f7), { pos: [cx + 0.03, 0.275, cz + dzc], shadow: false }, 12))
+  g.userData.band = 3
+  return g
+}
+
+// what a figure in the commons blocks (dev: the [feet] and [launch] checks, and
+// the walkers' clear ways), as x0, z0, x1, z1
+export const COMMONS_BOXES = [
+  [TABLE[0] - 0.25, TABLE[1] - 0.25, TABLE[0] + 0.25, TABLE[1] + 0.25],
+  [DESK[0] - 0.46, DESK[1] - 0.15, DESK[0] + 0.46, DESK[1] + 0.15],
+  [COUNTER[0] - 0.12, COUNTER[1] - 0.23, COUNTER[0] + 0.12, COUNTER[1] + 0.23],
+]
+
+const yawTo = ([x0, z0], [x1, z1]) => Math.atan2(x1 - x0, z1 - z0)
+// a seat's approach: where a figure stands before sitting back onto it
+const front = ([x, z], yaw, d = 0.13) => [x + Math.sin(yaw) * d, z + Math.cos(yaw) * d]
+
+const W = -Math.PI / 2 // facing -x
+const E = Math.PI / 2
+const N = Math.PI // facing -z
+
+// The scripts, one per figure, each a loop of PERIOD seconds. A step is
+// { to, pose, at, yaw } (hold a pose at a spot until `to`) or { to, walk } (walk
+// the polyline, arriving at `to`). Seated poses: type, listen. Standing: idle,
+// talk, present, drink.
+const typistA = [
+  { to: 12, pose: 'type', at: SEATS[0], yaw: N },
+  { to: 17.5, walk: [front(SEATS[0], N, -0.13), [-6.5, 2.16], [-6.5, 0.55], front(STOOLS[0], E)] },
+  { to: 40, pose: 'listen', at: STOOLS[0], yaw: E },
+  { to: 45.5, walk: [front(STOOLS[0], E), [-6.5, 0.55], [-6.5, 2.16], front(SEATS[0], N, -0.13)] },
+  { to: PERIOD, pose: 'type', at: SEATS[0], yaw: N },
+]
+const typistB = [{ to: PERIOD, pose: 'type', at: SEATS[1], yaw: N }]
+const chat = [-5.22, 2.3]
+const colleague = [
+  { to: 11, pose: 'talk', at: chat, yaw: yawTo(chat, SEATS[1]) },
+  { to: 16.5, walk: [chat, [-5.02, 2.1], [-5.02, 0.55], front(STOOLS[1], W)] },
+  { to: 40.5, pose: 'listen', at: STOOLS[1], yaw: W, glance: -0.5 },
+  { to: 46, walk: [front(STOOLS[1], W), [-5.02, 0.55], [-5.02, 2.1], chat] },
+  { to: PERIOD, pose: 'talk', at: chat, yaw: yawTo(chat, SEATS[1]) },
+]
+const cup = [COUNTER[0] + 0.33, COUNTER[1]]
+const stage = [-5.55, -0.06]
+const presenter = [
+  { to: 12.5, pose: 'drink', at: cup, yaw: W },
+  { to: 16, walk: [cup, [-6.1, 0.02], stage] },
+  { to: 40, pose: 'present', at: stage, yaw: yawTo(stage, TABLE) },
+  { to: 43.5, walk: [stage, [-6.1, 0.02], cup] },
+  { to: PERIOD, pose: 'drink', at: cup, yaw: W },
+]
+
+export const COMMONS_PEOPLE = [
+  { role: 'script', script: typistA },
+  { role: 'script', script: typistB },
+  { role: 'script', script: colleague, hat: true },
+  { role: 'script', script: presenter },
+].map((w) => ({ ...w, pos: [w.script[0].at[0], 0, w.script[0].at[1]] }))
+
+// the presenter's screen, which they turn to point at
+export const COMMONS_SCREEN = SCREEN
