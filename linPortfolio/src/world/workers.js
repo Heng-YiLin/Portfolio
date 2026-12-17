@@ -23,7 +23,7 @@ const KNEE = LEG.l / 2 // thigh and shin, for the figures that kneel
 
 const geo = {
   head: new SphereGeometry(0.1, 14, 9),
-  torso: new CapsuleGeometry(0.11, 0.22, 3, 12),
+  torso: new CapsuleGeometry(0.11, 0.22, 3, 8), // the outline comes from the caps' profile, not the sides
   arm: new CapsuleGeometry(ARM.r, ARM.l, 2, 6), // unlit ink: only the outline shows, so few sides will do
   leg: new CapsuleGeometry(LEG.r, LEG.l, 2, 6),
   crate: new BoxGeometry(0.34, 0.24, 0.26),

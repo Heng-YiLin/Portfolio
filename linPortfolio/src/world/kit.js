@@ -15,6 +15,7 @@ import {
   MeshLambertMaterial,
   SRGBColorSpace,
   SphereGeometry,
+  Vector3,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -134,6 +135,9 @@ export function edgeLines(m, ink) {
   return l
 }
 
+// a merged part casts a shadow only if it is at least this big (bounding radius)
+export const CAST_MIN = 0.12
+const ws = new Vector3()
 export function mergeStatic(root, ink) {
   root.updateWorldMatrix(true, true)
   const toRoot = root.matrixWorld.clone().invert()
@@ -154,6 +158,13 @@ export function mergeStatic(root, ink) {
         continue
       }
       if (c.isMesh && !c.isInstancedMesh && !c.userData.keep && !c.children.length) {
+        // small parts don't cast shadows, inside a merge too (world.js drops
+        // casters under 0.3 only after merging, where it sees the whole object)
+        if (c.castShadow) {
+          if (!c.geometry.boundingSphere) c.geometry.computeBoundingSphere()
+          c.getWorldScale(ws)
+          if (c.geometry.boundingSphere.radius * Math.max(ws.x, ws.y, ws.z) < CAST_MIN) c.castShadow = false
+        }
         m4.multiplyMatrices(toRoot, c.matrixWorld)
         let g = c.geometry.clone().applyMatrix4(m4)
         if (g.index) g = g.toNonIndexed()
