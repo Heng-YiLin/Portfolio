@@ -749,6 +749,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       return +(T1 - T + from).toFixed(2)
     },
     truck: () => factory.truckNow(),
+    drones: () => factory.dronesNow(), // dev: where the two drones are (null if hidden)
+    cars: () => factory.carsAt(factory.clock(t)), // dev: the passing traffic, kind and place
     // dev: put the camera anywhere, past the zoom limits, e.g. to inspect a figure
     look: (x, z, half) => {
       tween = null

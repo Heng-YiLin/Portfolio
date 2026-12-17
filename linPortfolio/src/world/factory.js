@@ -1636,6 +1636,8 @@ export function createFactory({ ink }) {
     stationWorker: (id) => stations.find((x) => x.id === id).wk,
     decks: [[DOCK.x - 0.27, DOCK.z, 0.5, 1.3, 0.05]], // raised floors people step onto: the dock plate
     truckNow: () => ({ ...tposes[1], delta: +((tposes[1].delta * 180) / Math.PI).toFixed(1) }), // dev
+    dronesNow: () => Object.fromEntries([['courier', courier], ['flyer', flyer]].map(([k, d]) => [k, d.group.visible ? d.group.position.toArray().map((v) => +v.toFixed(2)) : null])), // dev
+    carsAt: (T) => traffic.onRoad(T).map((car) => ({ kind: car.kind, ...traffic.at(car, T, {}) })), // dev: where the passing traffic is
     kerbPoints: import.meta.env.DEV ? kerbPoints(STOP_Z - (TRUCK.len / 2 - AXLE_R) - 0.5).filter((p) => Math.abs(p[0]) < 18) : [],
     gatePosts: [[GATE[0] - GATE_POST, GATE[1]], [GATE[0] + GATE_POST, GATE[1]]],
     setFocus(id) {
