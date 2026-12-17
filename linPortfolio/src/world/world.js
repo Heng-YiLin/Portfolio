@@ -25,6 +25,8 @@ import { ACCENT, CSS, INK, PAPER, clay, mergeStatic, mesh, rbox, textTexture } f
 import { builders, layout } from './items.js'
 import { CYCLE, EDGE, createFactory } from './factory.js'
 import { createFire } from './fire.js'
+import { createInk } from './ink.js'
+import { HIDDEN, createBatches } from './batch.js'
 import { createWorker, workerMeshes } from './workers.js'
 
 // The floor runs on forever: one plane far bigger than any view (pan is clamped to
@@ -313,6 +315,10 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       if (o.geometry.boundingSphere.radius * Math.max(sc.x, sc.y, sc.z) < 0.3) o.castShadow = false
     })
   }
+  // every ink edge drawn in one call (ink.js), once the whole world is built
+  const ink = createInk(scene)
+  // and the merged clay of every object, ring and moving part in a few (batch.js)
+  const clayBatch = createBatches(scene)
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
   // dev: sweep the truck's footprint along its whole route against every object,
   // belt and plinth, and the barrier posts (separating axes, in plan)
@@ -540,6 +546,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
 
   /* ---- picking and hover ---- */
   const raycaster = new Raycaster()
+  raycaster.layers.enable(HIDDEN) // the objects' meshes, drawn by their batches (batch.js)
   const ndc = new Vector2()
   const roots = entries.map((e) => e.root)
   let hovered = null
@@ -662,6 +669,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     scene.updateMatrixWorld()
     figures.sync()
     fire.draw(t, still)
+    ink.sync()
+    clayBatch.sync()
     labels.forEach((l, i) => {
       proj.copy(entries[i].anchor).project(camera)
       l.x = (proj.x * 0.5 + 0.5) * size.w
@@ -727,5 +736,38 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       apply()
     },
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, t, still: motion.matches, intro: introT }),
+    // dev: what draws, by kind
+    breakdown() {
+      const out = {}
+      scene.traverseVisible((o) => {
+        if (!(o.isMesh || o.isLine || o.isPoints) || !o.layers.test(camera.layers)) return
+        const kind = o.isInstancedMesh ? 'instanced' : o.isLineSegments ? 'lines' : o.material?.vertexColors ? 'merged-vc' : o.material?.map ? 'textured' : o.material?.isMeshBasicMaterial ? 'basic' : 'mesh'
+        let top = o
+        while (top.parent && top.parent !== scene) top = top.parent
+        const where = top.userData.id ?? top.name ?? ''
+        const k = kind + (o.castShadow ? '+shadow' : '')
+        out[k] = (out[k] ?? 0) + 1
+        if (kind === 'mesh' || kind === 'basic' || kind === 'textured') (out.list ??= []).push(`${kind} ${where || top.type} ${o.material.type}${o.material.transparent ? ' transparent' : ''}${o.material.side === 2 ? ' double' : ''} ${o.geometry.type} @${o.getWorldPosition(new Vector3()).toArray().map((v) => v.toFixed(1))}`)
+        out['@' + kind + ':' + (where || top.type)] = (out['@' + kind + ':' + (where || top.type)] ?? 0) + 1
+      })
+      return out
+    },
+    // dev: one frame's calls split into the shadow pass and the main pass, and the casters
+    passes() {
+      const sm = renderer.shadowMap
+      sm.needsUpdate = true
+      renderer.render(scene, camera)
+      const all = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }
+      sm.autoUpdate = false
+      sm.needsUpdate = false
+      renderer.render(scene, camera)
+      const main = renderer.info.render.calls
+      sm.autoUpdate = true
+      let casters = 0
+      scene.traverseVisible((o) => {
+        if ((o.isMesh || o.isInstancedMesh) && o.castShadow) casters++
+      })
+      return { ...all, main, shadow: all.calls - main, casters }
+    },
   }
 }
