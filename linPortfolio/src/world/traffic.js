@@ -9,7 +9,7 @@
 // The vehicles are plain clay groups, so batch.js and ink.js draw them with
 // everything else: they add no draw calls. Each kind has a pool of them.
 import { ExtrudeGeometry, Group, Shape, Vector2 } from 'three'
-import { box, clay, cyl, mesh, paint, rbox } from './kit.js'
+import { GLASS, LAMP, LAMP_SIZE, TAIL, box, clay, cyl, mesh, paint, rbox } from './kit.js'
 
 export const KINDS = {
   car: { len: 0.74, w: 0.38 },
@@ -19,16 +19,16 @@ export const KINDS = {
 const MIX = ['car', 'car', 'van', 'car', 'lorry', 'van', 'car', 'lorry'] // drawn by hash: cars most
 const POOL = 6 // of each kind, more than can be on the road at once
 
-const glass = paint(0x3d4a5c)
+const glass = paint(GLASS)
 const tyre = paint(0x262b31)
-const lamp = paint(0xeef0e6) // headlamps: pale
-const tail = paint(0xb8615a) // tail lamps: a muted red
+const lamp = paint(LAMP)
+const tail = paint(TAIL)
 // a part with no ink edges of its own (lamps): too small to outline
 const bare = (m) => ((m.userData.noEdges = true), m)
 const wheel = (g, r, x, z) => g.add(cyl(r, r, 0.05, tyre, { pos: [x, r, z], rot: [Math.PI / 2, 0, 0] }, 14))
 // a pair of lamps either side of centre, on the face at x (nose or tail)
-const lamps = (g, x, y, z, mat, size = 0.045) => {
-  for (const s of [-1, 1]) g.add(bare(box(0.012, size * 0.7, size, mat, { pos: [x, y, s * z] })))
+const lamps = (g, x, y, z, mat) => {
+  for (const s of [-1, 1]) g.add(bare(box(0.012, LAMP_SIZE[0], LAMP_SIZE[1], mat, { pos: [x, y, s * z] })))
 }
 // a side profile (x, y points, front at +x) extruded across the width, centred on z
 const prism = (pts, width, mat, opts) => {
@@ -75,9 +75,9 @@ function lorry() {
   g.add(rbox(0.34, 0.34, w - 0.02, 0.04, cab, { pos: [cx, 0.3, 0] }))
   g.add(bare(box(0.012, 0.12, w - 0.1, glass, { pos: [len / 2 + 0.002, 0.38, 0] })))
   for (const s of [-1, 1]) g.add(bare(box(0.2, 0.11, 0.012, glass, { pos: [cx + 0.03, 0.38, s * (w / 2 - 0.008)] })))
-  lamps(g, len / 2 + 0.002, 0.2, w / 2 - 0.07, lamp, 0.04)
+  lamps(g, len / 2 + 0.002, 0.2, w / 2 - 0.07, lamp)
   g.add(rbox(len - 0.4, 0.46, w, 0.02, clay(0xc2c8cf), { pos: [-0.18, 0.39, 0] }))
-  lamps(g, -len / 2 - 0.002, 0.2, w / 2 - 0.06, tail, 0.05)
+  lamps(g, -len / 2 - 0.002, 0.2, w / 2 - 0.06, tail)
   for (const x of [-0.45, -0.25, 0.45]) for (const s of [-1, 1]) wheel(g, 0.08, x, s * (w / 2 - 0.03))
   return g
 }

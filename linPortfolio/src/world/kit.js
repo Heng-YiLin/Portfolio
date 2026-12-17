@@ -63,6 +63,13 @@ export function clay(color) {
   })
 }
 
+// The vehicles' shared details, so every one reads the same: dark ink-blue
+// glass, pale headlamps and muted red tail lamps, all lamps one size (h x w)
+export const GLASS = 0x2c3542
+export const LAMP = 0xeef0e6
+export const TAIL = 0xb8615a
+export const LAMP_SIZE = [0.04, 0.06]
+
 // A real colour, for the few signal parts: accents, screens, LEDs.
 export function paint(color, extra) {
   return material(`paint|${color}|${JSON.stringify(extra ?? {})}`, () => lambert(color, extra))

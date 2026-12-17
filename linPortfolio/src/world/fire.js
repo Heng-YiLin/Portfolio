@@ -5,7 +5,7 @@
 // clock, so any moment can be drawn (seek), and the reduced-motion still has no
 // fire. Flames, smoke, spray and the extinguishers are one instanced mesh with a
 // colour per instance: one draw call, no shadows.
-import { BoxGeometry, BufferAttribute, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Quaternion, Euler, Vector2, Vector3 } from 'three'
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, EdgesGeometry, Group, InstancedMesh, LatheGeometry, LineSegments, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Quaternion, Euler, Vector2, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { box, clay } from './kit.js'
 
@@ -111,12 +111,17 @@ const tint = (g, hex) => {
   g.setAttribute('color', new BufferAttribute(new Float32Array(g.attributes.position.count * 3).map((_, i) => [c.r, c.g, c.b][i % 3]), 3))
   return g
 }
-const BOTTLE = mergeGeometries([
+const BODY = [
   tint(new LatheGeometry([[0, 0], [0.028, 0], [0.028, 0.105], [0.022, 0.122], [0.01, 0.13]].map(([x, y]) => new Vector2(x, y)), 12), 0xd64545),
-  tint(new CylinderGeometry(0.011, 0.011, 0.025, 8).translate(0, 0.14, 0), 0x2f343b), // the valve head
+  tint(new CylinderGeometry(0.011, 0.011, 0.025, 12).translate(0, 0.14, 0), 0x2f343b), // the valve head
   tint(new BoxGeometry(0.05, 0.008, 0.014).translate(-0.012, 0.156, 0).rotateZ(0.12), 0x2f343b), // its lever
+]
+const BOTTLE = mergeGeometries([
+  ...BODY,
   tint(new CylinderGeometry(0.006, 0.006, 0.1, 6).rotateX(0.32).translate(0, 0.095, 0.034), 0x2f343b), // the hose, down the front
 ])
+// its ink edges, like every other clay part (35 deg); the thin hose has none
+const BOTTLE_EDGES = new EdgesGeometry(mergeGeometries(BODY), 35).attributes.position.array
 
 const COL = {
   red: new Color(0xd64545),
@@ -132,7 +137,7 @@ const COL = {
  * terms; stationWorker(id), loadPhase(id) and clock(t, still) come from the factory;
  * walker is the lane walker.
  */
-export function createFire({ items, stationWorker, loadPhase, clock, cycle, walker }) {
+export function createFire({ items, stationWorker, loadPhase, clock, cycle, walker, ink }) {
   const parts = []
   const drills = DRILLS.map((d, i) => {
     const it = items[d.id]
@@ -192,6 +197,13 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
   ext.frustumCulled = false
   ext.userData.noEdges = true
   ext.raycast = () => {}
+  const extLines = new Float32Array(BOTTLE_EDGES.length * ext.instanceMatrix.count)
+  const extGeo = new BufferGeometry()
+  extGeo.setAttribute('position', new BufferAttribute(extLines, 3).setUsage(DynamicDrawUsage))
+  const extInk = new LineSegments(extGeo, ink)
+  extInk.frustumCulled = false
+  extInk.raycast = () => {}
+  const EV = new Vector3() // the bottle edges, per instance
   let ne = 0
   fx.castShadow = fx.receiveShadow = false
   fx.frustumCulled = false
@@ -219,7 +231,13 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
     const ay = Math.cos(tilt)
     const az = Math.cos(yaw) * Math.sin(tilt)
     M.compose(P.set(x, y, z), Q.setFromEuler(E.set(tilt, yaw, 0, 'YXZ')), S.set(1, 1, 1))
-    if (ne < ext.instanceMatrix.count) ext.setMatrixAt(ne++, M)
+    if (ne < ext.instanceMatrix.count) {
+      const o = ne * BOTTLE_EDGES.length
+      for (let k = 0; k < BOTTLE_EDGES.length; k += 3) {
+        EV.fromArray(BOTTLE_EDGES, k).applyMatrix4(M).toArray(extLines, o + k)
+      }
+      ext.setMatrixAt(ne++, M)
+    }
     return NOZ.set(x + ax * 0.15, y + ay * 0.15, z + az * 0.15)
   }
 
@@ -443,6 +461,8 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
     }
     fx.count = n
     ext.count = ne
+    extGeo.setDrawRange(0, (ne * BOTTLE_EDGES.length) / 3)
+    extGeo.attributes.position.needsUpdate = true
     ext.instanceMatrix.needsUpdate = true
     fx.instanceMatrix.needsUpdate = true
     if (fx.instanceColor) fx.instanceColor.needsUpdate = true
@@ -481,6 +501,6 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
   }
 
   const group = new Group()
-  group.add(fx, ext)
+  group.add(fx, ext, extInk)
   return { parts, mesh: group, pre, post, draw, schedule, drills, busy }
 }
