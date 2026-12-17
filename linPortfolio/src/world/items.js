@@ -1113,7 +1113,7 @@ function boeing() {
     p.group.scale.setScalar(1)
   }
   const parked = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, on: true }
-  const WATCH = { k: 0, x: 0, z: 0 }
+  const WATCH = LAUNCH_WATCH
   const watchPose = {}
   const watchAt = new Vector3()
   let lastLd = null
@@ -1135,17 +1135,20 @@ function boeing() {
     // climb away (last frame's delivery: before() runs ahead of live())
     before(t, still, wks) {
       for (const wk of [wks[1], wks[2]]) if (wk) wk.state.watch = null
+      WATCH.k = 0
+      WATCH.s = -1
       if (still || !lastLd || !wks[2]) return
       const s = lastLd.since
       const launching = ((lastLd.n % LAUNCH_EVERY) + LAUNCH_EVERY) % LAUNCH_EVERY === 0
-      if (!launching) return
-      WATCH.k = smooth(L.roll - 0.6, L.roll + 0.6, s) * (1 - smooth(L.lift + 2.5, L.lift + 3.5, s))
-      if (WATCH.k <= 0) return
+      if (!launching || s < L.roll - 1 || s > L.lift + 6) return
       const p = launchPose(s, watchPose)
       watchAt.set(p.x, 0, p.z)
       g.localToWorld(watchAt)
       WATCH.x = watchAt.x
       WATCH.z = watchAt.z
+      WATCH.s = s
+      WATCH.k = smooth(L.roll - 0.6, L.roll + 0.6, s) * (1 - smooth(L.lift + 2.5, L.lift + 3.5, s))
+      if (WATCH.k <= 0) return
       wks[1].state.watch = WATCH
       wks[2].state.watch = WATCH
     },
@@ -1211,6 +1214,11 @@ export const builders = {
 }
 
 // Where each object stands in the world (x, z). The camera looks from +x +z.
+// where the aircraft is while it rolls and climbs away, and how much to watch it
+// (k, 0..1): the Boeing bay's builder sets it each frame, before the workers
+// update, and the commons' people turn to it (world.js)
+export const LAUNCH_WATCH = { k: 0, x: 0, z: 0, s: -1 } // s: seconds since the part went in, -1 off a launch
+
 export const layout = {
   henry: [0, 0.12],
   thesis: [-3.6, -4.4],
