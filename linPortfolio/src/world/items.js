@@ -1050,7 +1050,7 @@ function hangar() {
 function boeing() {
   const g = new Group()
   g.add(hangar().group)
-  // two airframes take turns: one launches while the next rises into the bay
+  // two airframes take turns: one launches while the next comes up on the lift
   const planes = [jet(), jet()]
   for (const p of planes) {
     p.group.userData.live = true
@@ -1072,11 +1072,14 @@ function boeing() {
   com.group.position.set(KIT.comms[0], -0.1, KIT.comms[1])
   g.add(com.group)
   const pose = {}
+  // k < 1: still coming up on the bay's lift, under the floor (the plinth hides
+  // what is below its top, so it surfaces fins first)
+  const SUNK = 0.72 // deeper than the aircraft is tall
   const place = (p, at, k = 1) => {
     p.group.visible = at.on && k > 0.001
-    p.group.position.set(at.x, at.y, at.z)
+    p.group.position.set(at.x, at.y - SUNK * (1 - k), at.z)
     p.group.rotation.set(0, at.yaw, at.pitch)
-    p.group.scale.setScalar(Math.max(0.001, k))
+    p.group.scale.setScalar(1)
   }
   const parked = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, on: true }
   const WATCH = { k: 0, x: 0, z: 0 }
@@ -1134,7 +1137,7 @@ function boeing() {
         worked = pick(base)
         place(worked, launchPose(s, pose))
         const fresh = pick(base + 1)
-        place(fresh, parked, s < L.fresh ? 0 : 1 - (1 - Math.min(1, (s - L.fresh) / L.freshUp)) ** 3)
+        place(fresh, parked, s < L.fresh ? 0 : smooth(0, 1, (s - L.fresh) / (L.freshUp * 1.5))) // a lift: eased both ends
         fresh.hatch.rotation.x = -1.25
         for (const r of fresh.rudders) r.rotation.y = 0
       } else {
