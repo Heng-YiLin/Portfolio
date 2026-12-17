@@ -117,9 +117,10 @@ const SLOT = 30
 const SPREAD = 10
 const FLY_R = 17 // where a pass starts and ends: well out of frame at any zoom
 const FLY_V = 2.1 // cruise speed, units a second
-// The flight directions avoid one run along the line of sight, and they never come
-// in over the delivery pad's approach (see factory.js), so the two never cross.
+// The flight directions avoid one run along the line of sight. A pass that would
+// come near the courier is left out (factory.js, `flyAt`).
 const HEADINGS = [0.35, 1.25, 2.2, 3.4, 4.1, 5.3]
+export const flySlot = (t) => Math.floor(t / SLOT)
 export function flyBy(t, out) {
   const i = Math.floor(t / SLOT)
   const start = i * SLOT + hash(i) * SPREAD
