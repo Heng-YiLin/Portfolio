@@ -168,7 +168,7 @@ function route() {
   const id = location.hash.startsWith('#/') ? location.hash.slice(2) : ''
   if (body.dataset.mode === 'list') {
     // no 3D: the hash scrolls to the entry, and focus moves to its heading
-    // (without a second scroll) so the next Tab stop is inside it
+    // (without a second scroll) so tabbing continues from here
     setTitle(id)
     const entry = id && document.getElementById(`entry-${id}`)
     if (entry) {
