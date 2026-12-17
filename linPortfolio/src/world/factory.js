@@ -776,6 +776,9 @@ const ROAD_X = 9.2 // the road runs along z here, in from the front of the floor
 // zoom (the floor is endless).
 export const X_FAR = 34
 const GATE = [ROAD_X, DOCK.z + 3.3] // the barrier across the road, south of the bay
+// the guard house by the pivot post, on the lab side: a person and half again
+// either side, a little taller than the posts (0.48)
+const BOOTH = { w: 0.5, sill: 0.15, head: 0.5, h: 0.56, x: GATE[0] - GATE_POST - 0.4, z: GATE[1] + 0.32 }
 
 // The three legs, for the rear axles' midpoint. In: along the main road from the
 // west in the near (eastbound) lane, a left turn up the lab road, and nose-first to
@@ -1023,6 +1026,30 @@ export function createFactory({ ink }) {
   gate.rotation.y = Math.PI / 2 // across the road, the arm along x
   gate.userData.noFrame = true
   add(gate, GATE[0], GATE[1])
+  // the guard house: a booth by the boom's pivot post, on the lab side of the
+  // kerb. Walls to the counter, a window band on the two sides that face the
+  // road (east and south), a door on the lab side (west) and a flat roof that
+  // overhangs. The window is open, its far walls a darker paint, so the guard
+  // inside reads against them; only the outline and the window frame are inked.
+  const booth = new Group()
+  const BW = BOOTH.w / 2
+  const plain = (o) => ((o.userData.noEdges = true), o)
+  booth.add(box(BOOTH.w, BOOTH.sill, BOOTH.w, clay(0xdfe3e8), { pos: [0, BOOTH.sill / 2, 0] })) // walls to the counter
+  const band = BOOTH.head - BOOTH.sill
+  const bandY = BOOTH.sill + band / 2
+  booth.add(box(0.04, band, BOOTH.w, clay(0xdfe3e8), { pos: [-BW + 0.02, bandY, 0] })) // the west wall, with the door
+  booth.add(box(BOOTH.w - 0.04, band, 0.04, clay(0xdfe3e8), { pos: [0.02, bandY, -BW + 0.02] })) // the north wall
+  booth.add(box(0.045, band, 0.045, clay(0xdfe3e8), { pos: [BW - 0.0225, bandY, BW - 0.0225] })) // the corner post between the windows
+  const pane = paint(0xa3abb5) // the far walls' insides: the window's darker pane
+  booth.add(plain(box(0.004, band, BOOTH.w - 0.08, pane, { pos: [-BW + 0.042, bandY, 0.02], shadow: false })))
+  booth.add(plain(box(BOOTH.w - 0.08, band, 0.004, pane, { pos: [0.02, bandY, -BW + 0.042], shadow: false })))
+  booth.add(box(BOOTH.w, BOOTH.h - BOOTH.head, BOOTH.w, clay(0xdfe3e8), { pos: [0, (BOOTH.head + BOOTH.h) / 2, 0] })) // over the window
+  booth.add(box(BOOTH.w + 0.1, 0.04, BOOTH.w + 0.1, frameMat, { pos: [0, BOOTH.h + 0.02, 0] })) // the roof, overhanging
+  // the counter: a sill under both windows, standing proud of the wall
+  booth.add(box(0.05, 0.022, BOOTH.w + 0.02, frameMat, { pos: [BW + 0.015, BOOTH.sill + 0.011, 0.01], shadow: false }))
+  booth.add(box(BOOTH.w - 0.03, 0.022, 0.05, frameMat, { pos: [-0.005, BOOTH.sill + 0.011, BW + 0.015], shadow: false }))
+  booth.add(plain(box(0.006, BOOTH.head - 0.02, 0.17, paint(0x8a939e), { pos: [-BW - 0.003, (BOOTH.head - 0.02) / 2, 0.04], shadow: false }))) // the door
+  add(booth, BOOTH.x, BOOTH.z)
   const dock = new Group()
   dock.add(box(0.5, 0.05, 1.3, clay(0x9aa2ab), { pos: [0, 0.025, 0] }))
   for (const s of [-1, 1]) {
@@ -1057,30 +1084,11 @@ export function createFactory({ ink }) {
   workers.push(padWorker)
   const toPad = yawOf(PADS[0].box[0] - PAD_WORKER[0], PADS[0].box[1] - PAD_WORKER[1])
   padWorker.group.rotation.y = toPad
-  // The gate guard stands by the boom's pivot post, outside the kerb, facing the
-  // road; the traffic controllers stand on the junction's verges, never in a
-  // lane: one on each corner of the lab road, holding the main road's traffic,
-  // and one across the T, waving the truck round.
-  const GUARD = [GATE[0] - GATE_POST - 0.32, GATE[1] + 0.3]
+  // The gate guard stands in the guard house, at its road windows, facing the road
+  const GUARD = [BOOTH.x + 0.1, BOOTH.z - 0.03]
   const guard = createWorker({ role: 'station', pos: [GUARD[0], 0, GUARD[1]], hat: true })
   workers.push(guard)
   const near = { x: 0, z: 0 } // the truck nearest the gate, each frame
-  const L0 = ROAD_X - ROAD_W / 2 // the lab road's kerbs
-  const L1 = ROAD_X + ROAD_W / 2
-  const MN = MAIN_Z - MAIN_W / 2 // the main road's kerbs
-  const MS = MAIN_Z + MAIN_W / 2
-  const CONTROL = [
-    // [x, z, yaw at rest, yaw holding, role]: the corners sit inside the kerb
-    // returns' circles (centres KERB_M back from both kerbs), 0.3 from the kerb
-    { at: [L0 - KERB_M - 0.25, MN - 0.3], rest: Math.PI * 0.75, hold: -Math.PI / 2, job: 'hold' }, // west corner: stops traffic from the west
-    { at: [L1 + KERB_M + 0.25, MN - 0.3], rest: -Math.PI * 0.75, hold: Math.PI / 2, job: 'hold' }, // east corner: from the east
-    { at: [ROAD_X, MS + 0.35], rest: Math.PI, hold: Math.PI, job: 'wave' }, // across the T: waves the truck round
-  ].map((cfg) => {
-    const wk = createWorker({ role: 'station', pos: [cfg.at[0], 0, cfg.at[1]], hat: true, paddle: cfg.job === 'hold' })
-    wk.group.rotation.y = cfg.rest
-    workers.push(wk)
-    return { ...cfg, wk }
-  })
   const turnAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
   function crew(c, bk, still) {
     // the guard: watches each truck come up, works the boom (a hand to the post's
@@ -1091,14 +1099,6 @@ export function createFactory({ ink }) {
     const rising = still ? 0 : boomK(c + 0.2) - bk // > 0 while the arm goes up
     guard.state.reach = Math.min(0.45, Math.max(0, rising) * 30)
     guard.state.wave = still ? 0 : smooth(0.97, 1, bk) // waves it through while the arm is fully up
-    // the controllers: hold from 1.5 s before a truck turns through the junction
-    // to 0.8 s after
-    for (const cr of CONTROL) {
-      const k = still ? 0 : holdK(c, 1.5, 0.8)
-      cr.wk.group.rotation.y = turnAng(cr.rest, cr.hold, k)
-      cr.wk.state.hold = cr.job === 'hold' ? k : 0
-      cr.wk.state.wave = cr.job === 'wave' ? smooth(0.6, 1, k) : 0
-    }
   }
   const courier = droneModel() // the delivery drone
   const flyer = droneModel() // the one that only passes over
@@ -1266,14 +1266,6 @@ export function createFactory({ ink }) {
     const cc = mod(c, CYCLE)
     let k = 0
     for (const [a, b] of boomWindows) k = Math.max(k, smooth(a - BOOM_UP, a, cc) * (1 - smooth(b, b + BOOM_DOWN, cc)))
-    return k
-  }
-  // the junction windows, merged likewise, for the traffic controllers
-  const holdWindows = [TURN_IN, TURN_OUT].flatMap(([a, b]) => [-1, 0, 1, 2].map((k) => [a + k * CYCLE, b + k * CYCLE]))
-  const holdK = (c, lead, lag) => {
-    const cc = mod(c, CYCLE)
-    let k = 0
-    for (const [a, b] of holdWindows) k = Math.max(k, smooth(a - lead - 0.6, a - lead, cc) * (1 - smooth(b + lag, b + lag + 0.6, cc)))
     return k
   }
   if (import.meta.env.DEV) {
@@ -1569,7 +1561,7 @@ export function createFactory({ ink }) {
     }
     const bk = still ? 0 : boomK(c)
     arm.rotation.x = -1.35 * bk
-    /* the gate guard and the junction's traffic controllers */
+    /* the gate guard */
     crew(c, bk, still)
     traffic.draw(t, still)
 
