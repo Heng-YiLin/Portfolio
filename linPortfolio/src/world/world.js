@@ -22,7 +22,7 @@ import {
   WebGLRenderer,
 } from 'three'
 import { ACCENT, CSS, INK, PAPER, clay, mergeStatic, mesh, rbox, textTexture } from './kit.js'
-import { builders, layout } from './items.js'
+import { LAUNCH_WATCH, builders, layout } from './items.js'
 import { CYCLE, EDGE, createFactory } from './factory.js'
 import { KIT_BOXES, L, LAUNCH_EVERY, launchPose, runwayPieces } from './airfield.js'
 import { COMMONS_PEOPLE, commonsPieces } from './commons.js'
@@ -202,12 +202,34 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   }
   const floorParts = [] // things that grow out of the floor in the intro, besides the objects
   let laneWalker = null
+  // The commons' people watch each takeoff: each turns over 0.4 s (eased) a
+  // moment after the roll starts, and drifts back to their loop at their own time
+  const lookers = []
   for (const t of [...TRAFFIC, ...COMMONS_PEOPLE]) {
     const wk = createWorker({ ...t, pos: t.pos ?? [t.path[0][0], 0, t.path[0][1]] })
     if (t.role === 'walk') laneWalker = wk
+    if (t.role === 'script') lookers.push({ wk, w: { k: 0, x: 0, z: 0 }, d0: 0, d1: 0 })
     scene.add(wk.group)
     workers.push(wk)
     floorParts.push({ o: wk.group, pop: true })
+  }
+
+  lookers.forEach((o, i) => {
+    o.d0 = 0.15 + ((i * 0.37) % 1) * 0.6 // 0.15-0.75 s after the roll starts
+    o.d1 = ((i * 0.61 + 0.2) % 1) * 1.8 // back 2-3.8 s after lift-off
+    o.wk.state.watch = o.w
+  })
+  const smooth = (a, b, x) => {
+    const k = Math.min(1, Math.max(0, (x - a) / (b - a)))
+    return k * k * (3 - 2 * k)
+  }
+  function commonsWatch() {
+    const s = LAUNCH_WATCH.s
+    for (const { w, d0, d1 } of lookers) {
+      w.k = s < 0 ? 0 : smooth(L.roll + d0, L.roll + d0 + 0.4, s) * (1 - smooth(L.lift + 2 + d1, L.lift + 2.4 + d1, s))
+      w.x = LAUNCH_WATCH.x
+      w.z = LAUNCH_WATCH.z
+    }
   }
 
   /* ---- the factory floor: the line, the stations' spurs, the dock ---- */
@@ -282,6 +304,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       for (const [wk, id] of watchers) wk.state.ld = factory.loads(id)
       fire.pre(tt, false)
       for (const b of befores) b(tt, false)
+      commonsWatch()
       for (const wk of workers) wk.update(tt)
       for (const live of lives) live(tt, false)
       fire.post(tt, false)
@@ -723,6 +746,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     for (const [wk, id] of watchers) wk.state.ld = factory.loads(id)
     fire.pre(t, still)
     for (const b of befores) b(still ? 0 : t, still)
+    commonsWatch()
     for (const wk of workers) {
       wk.state.still = still // the commons' scripts show their busiest moment
       wk.update(still ? 0 : t)

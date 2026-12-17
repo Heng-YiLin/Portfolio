@@ -569,6 +569,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         f.armL.rotation.z = -0.14
         f.armR.rotation.z = 0.14
         f.head.rotation.set(0, 0, 0)
+        state.onFoot = !!seg.walk // for the watch: walkers only turn their heads
         if (seg.walk) {
           const d = (Math.min(1, (T - seg.t0) / (seg.t1 - seg.t0))) * seg.len
           const leg = seg.legs.find((l) => d <= l.s0 + l.l) ?? seg.legs[seg.legs.length - 1]
@@ -754,10 +755,18 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     if (wa && wa.k > 0 && !(al && al.k > 0)) {
       const wp = g.getWorldPosition(tmp)
       const toward = Math.atan2(wa.x - wp.x, wa.z - wp.z)
-      if (yawBefore === null) yawBefore = g.rotation.y
-      g.rotation.y = turnTo(g.rotation.y, toward, wa.k * (perched ? 0.6 : 0.85))
-      f.head.rotation.x = lerp(f.head.rotation.x, -0.12, wa.k)
-      f.head.rotation.y = lerp(f.head.rotation.y, 0, wa.k)
+      // seated and walking script figures turn only their heads (and not right round)
+      const headOnly = role === 'script' && (state.onFoot || seatK > 0.5)
+      if (headOnly) {
+        const rel = Math.atan2(Math.sin(toward - g.rotation.y), Math.cos(toward - g.rotation.y))
+        f.head.rotation.y = lerp(f.head.rotation.y, Math.max(-0.9, Math.min(0.9, rel)), wa.k)
+        f.head.rotation.x = lerp(f.head.rotation.x, -0.12, wa.k)
+      } else {
+        if (yawBefore === null) yawBefore = g.rotation.y
+        g.rotation.y = turnTo(g.rotation.y, toward, wa.k * (perched ? 0.6 : 0.85))
+        f.head.rotation.x = lerp(f.head.rotation.x, -0.12, wa.k)
+        f.head.rotation.y = lerp(f.head.rotation.y, 0, wa.k)
+      }
     }
   }
   // for a walker: where its own loop has it at time t
