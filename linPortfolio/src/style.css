@@ -1047,4 +1047,29 @@ button {
     transition: opacity var(--in) var(--ease-out);
   }
 }
+/* With a mouse, a label shows only while its object or the label itself is
+   hovered (main.js adds .show, and drops it ~150 ms after the pointer leaves),
+   or while it has keyboard focus. Hidden labels take no pointer events; the
+   object is still the click target. Touch keeps every label (no hover there). */
+@media (hover: hover) and (pointer: fine) {
+  .tags .tag {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--out) var(--ease-in);
+  }
+  .tags .tag.show,
+  .tags .tag:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity var(--in) var(--ease-out);
+  }
+  /* the open item's label stays shown (the layer itself fades while a panel is open) */
+  .tags .tag.on {
+    opacity: 1;
+  }
+  /* while a panel is open the layer is faded out: nothing in it takes clicks */
+  [data-open] .tags .tag {
+    pointer-events: none;
+  }
+}
 

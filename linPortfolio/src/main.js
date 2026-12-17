@@ -201,8 +201,27 @@ document.addEventListener('keydown', (e) => {
   } else if (current) go(null)
 })
 
-// hovering a label lights its object, and the other way round
-const hoverTag = (id) => tags.forEach((t) => t.classList.toggle('hover', t.dataset.id === id))
+// hovering a label lights its object, and the other way round. With a mouse the
+// labels are hidden until their object (or the label) is hovered: .show fades one
+// in, and moving off lets it go after a short grace, so the pointer can cross from
+// the object to its label and click it (CSS: the hover block in style.css).
+let shown = null
+let hideTimer = 0
+const showTag = (id) => {
+  clearTimeout(hideTimer)
+  if (id) {
+    shown = id
+    tags.forEach((t) => t.classList.toggle('show', t.dataset.id === id))
+  } else
+    hideTimer = setTimeout(() => {
+      shown = null
+      tags.forEach((t) => t.classList.remove('show'))
+    }, 150)
+}
+const hoverTag = (id) => {
+  tags.forEach((t) => t.classList.toggle('hover', t.dataset.id === id))
+  showTag(id)
+}
 tagsEl.addEventListener('pointerover', (e) => world?.setHovered(e.target.closest('.tag')?.dataset.id ?? null))
 tagsEl.addEventListener('pointerout', () => world?.setHovered(null))
 tagsEl.addEventListener('focusin', (e) => world?.setHovered(e.target.closest('.tag')?.dataset.id ?? null))
