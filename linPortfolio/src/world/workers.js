@@ -367,6 +367,13 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         f.body.position.y = TORSO_Y + Math.sin(p * 1.5) * 0.006
         // walking: a carry station's worker taking the part to the machine (factory.js)
         legs(state.step ?? 0, 0.4 * (state.walking ?? 0))
+        // hold: 0..1, the right arm out straight ahead, palm out: stop (the
+        // junction's traffic controllers)
+        const hd = state.hold ?? 0
+        if (hd > 0) {
+          f.armR.rotation.x = lerp(f.armR.rotation.x, -1.6, hd)
+          f.armR.rotation.z = lerp(f.armR.rotation.z, 0.02, hd)
+        }
         // wave: 0..1, the right arm up and waving from the shoulder (the drone pad)
         const w = state.wave ?? 0
         if (w > 0) {
