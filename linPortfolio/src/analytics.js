@@ -5,7 +5,7 @@
 // counts on your website" must be on (it defaults to off).
 // count.js already ignores localhost and private networks, so dev runs don't count.
 
-export const GOATCOUNTER_CODE = ''
+export const GOATCOUNTER_CODE = 'henrylin'
 
 const site = () => `https://${GOATCOUNTER_CODE}.goatcounter.com`
 
