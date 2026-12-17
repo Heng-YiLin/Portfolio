@@ -808,13 +808,15 @@ function printer() {
   const LANE_Z = -0.28 // the slide's line, clear of the posts and of the tech
   const SHELF_Y = 0.32 // the shelf's top, level with the base's
   const SHELF_X = 1.42 // a print's centre on the shelf
-  const BIN_X = 2.04 // and in the hopper
+  const BIN_X = 1.925 // and in the hopper, a bin two-thirds the shelf's depth
   const BIN_TOP = 0.26
   const shelfMat = clay(0x9aa2ab)
   g.add(box(0.96, 0.04, 0.6, shelfMat, { pos: [1.23, SHELF_Y - 0.02, LANE_Z] })) // the run-out plate, flush with the base
   g.add(box(0.58, SHELF_Y + 0.06, 0.58, m, { pos: [SHELF_X, (SHELF_Y + 0.06) / 2 - 0.1, LANE_Z] })) // its cabinet, floor (-0.1) to the plate
-  g.add(box(0.58, BIN_TOP + 0.1, 0.58, light, { pos: [BIN_X, (BIN_TOP + 0.1) / 2 - 0.1, LANE_Z] })) // the hopper
-  const mouth = box(0.48, 0.004, 0.48, paint(0x2f343b), { pos: [BIN_X, BIN_TOP + 0.002, LANE_Z] })
+  g.add(box(0.39, BIN_TOP + 0.1, 0.39, light, { pos: [BIN_X, (BIN_TOP + 0.1) / 2 - 0.1, LANE_Z] })) // the hopper, its top below the shelf's
+  // its mouth inset 5 cm so the rim reads; the tread slats' deep grey, not ink
+  // (painted: clay() would lift it to the hopper's own tone)
+  const mouth = box(0.29, 0.004, 0.29, paint(0x7f8892), { pos: [BIN_X, BIN_TOP + 0.002, LANE_Z] })
   mouth.userData.noEdges = true
   g.add(mouth)
   // a finished copy of each shape, one shown at a time (two in the push):
@@ -911,10 +913,15 @@ function printer() {
         // the shelf's old one, pushed on over the end and down the hopper's mouth
         const p = smooth(1.05, 1.3, s)
         const x2 = SHELF_X + (BIN_X - SHELF_X) * p
-        const y2 = SHELF_Y - (SHELF_Y - BIN_TOP) * smooth(1.71, 1.85, x2) - 0.6 * smooth(1.3, 1.45, s)
-        if (s < 1.45) sit(wrap(ld.n - 2), x2, y2)
+        const sink = smooth(1.3, 1.45, s)
+        const y2 = SHELF_Y - (SHELF_Y - BIN_TOP) * smooth(1.71, BIN_X, x2) - 0.6 * sink
+        if (s < 1.45) {
+          sit(wrap(ld.n - 2), x2, y2)
+          copies[wrap(ld.n - 2)].scale.setScalar(1 - 0.45 * sink) // narrowing through the mouth
+        }
       } else {
         print.position.set(0, BED, 0)
+        for (const c of copies) c.scale.setScalar(1)
         sit(last, SHELF_X, SHELF_Y) // reduced motion too: the last print on show
       }
       const k = still ? 1 : cue(ld, 2.2, 5)

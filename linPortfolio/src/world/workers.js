@@ -539,14 +539,15 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         f.body.rotation.x = 0.06 * s
         f.head.rotation.x = lerp(-0.45, 0.15, s) // up at the head while it prints
         if (reach > 0) {
-          // both arms up and forward to the bed's top, the hands drawing it out
+          // leaning in ~13 deg, both arms up and forward at the bed's top: a push,
+          // then the hands drawing the print out along the lane
           const pull = Math.sin(smooth(0.6, 1.4, ld.since) * Math.PI) * 0.25
-          f.armR.rotation.x = lerp(f.armR.rotation.x, -2.45 + pull, reach)
-          f.armL.rotation.x = lerp(f.armL.rotation.x, -2.45 + pull, reach)
+          f.armR.rotation.x = lerp(f.armR.rotation.x, -2.1 + pull, reach)
+          f.armL.rotation.x = lerp(f.armL.rotation.x, -2.1 + pull, reach)
           f.armR.rotation.z = lerp(f.armR.rotation.z, -0.08, reach)
           f.armL.rotation.z = lerp(f.armL.rotation.z, 0.08, reach)
           f.head.rotation.x = lerp(f.head.rotation.x, -0.35, reach)
-          f.body.rotation.x = lerp(f.body.rotation.x, 0.08, reach)
+          f.body.rotation.x = lerp(f.body.rotation.x, 0.22, reach)
         }
         break
       }
