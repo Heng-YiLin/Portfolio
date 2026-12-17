@@ -1001,6 +1001,23 @@ function consoleBox() {
   lid.add(cyl(0.5, 0.5, 0.04, clay(0xa9aeb5), { pos: [0, 0, 0.5] }, 40))
   lid.add(cyl(0.06, 0.06, 0.03, dark, { pos: [0, 0.03, 0.5] }, 16))
   g.add(lid)
+  // under the lid, a disc on its spindle: it spins while the lid is up and
+  // runs down to a stop as it shuts (hidden once shut, under the lid). Paper
+  // grey with a darker hub and one faint sector so the spin reads; no marks.
+  const spinner = new Group()
+  spinner.userData.live = true
+  spinner.position.set(-0.2, Hc + 0.004, -0.05)
+  spinner.add(cyl(0.4, 0.4, 0.008, paint(0xd3d8de), { pos: [0, 0, 0] }, 40))
+  const hub = cyl(0.07, 0.07, 0.016, paint(0x6b737d), { pos: [0, 0.004, 0], shadow: false }, 16)
+  hub.userData.noEdges = true
+  spinner.add(hub)
+  const sector = box(0.26, 0.002, 0.07, paint(0xbcc2ca), { pos: [0.2, 0.005, 0], shadow: false })
+  sector.userData.noEdges = true
+  spinner.add(sector)
+  g.add(spinner)
+  const OPEN = [0.2, 1.3, 2.6, 1.3] // the lid's pulse: start, up, held, down
+  const open = (x) => pulse({ since: x }, ...OPEN)
+  const SPIN = 9 // rad/s with the lid fully up
   for (let i = 0; i < 3; i++) g.add(cyl(0.06, 0.06, 0.04, dark, { pos: [0.45 + i * 0.17, Hc + 0.015, 0.35] }, 16))
   g.add(box(0.5, 0.06, 0.02, dark, { pos: [-0.3, 0.2, D / 2 + 0.01] }))
   // a disc leaning on the side, being pushed along
@@ -1021,7 +1038,15 @@ function consoleBox() {
       { role: 'point', pos: [W / 2 + 0.48, 0, -0.3], rot: -Math.PI * 0.6 },
     ],
     live(t, still, ld) {
-      lid.rotation.x = -1.1 * pulse(ld, 0.2, 1.3, 2.6, 1.3)
+      const k = open(ld.since)
+      lid.rotation.x = -1.1 * k
+      spinner.visible = k > 0.02
+      if (still) return
+      // the angle so far: the spin rate follows the lid, so it winds down as it shuts
+      const end = Math.min(ld.since, OPEN.reduce((a, b) => a + b))
+      let turned = 0
+      for (let x = OPEN[0]; x < end; x += 0.05) turned += open(x) * 0.05
+      spinner.rotation.y = -SPIN * turned
     },
   }
 }
