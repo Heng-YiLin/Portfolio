@@ -2,6 +2,9 @@
 // entry in `items`; ids must match the builders there. Copy marked DRAFT was
 // written by Claude and needs Henry to check it (see TODO.md).
 
+// shown under the contact links (not Henry's voice: a plain site notice)
+export const privacyNote = 'Anonymous visit counts via GoatCounter. No cookies.'
+
 export const profile = {
   name: 'Henry Lin',
   role: 'Software engineer, Brisbane',

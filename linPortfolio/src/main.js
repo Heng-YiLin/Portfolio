@@ -1,8 +1,9 @@
 import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
-import { books, education, experience, experienceGroups, items, profile, skills } from './content.js'
+import { books, education, experience, experienceGroups, items, privacyNote, profile, skills } from './content.js'
 import { createLoop } from './loop.js'
+import { countEntry, loadAnalytics } from './analytics.js'
 
 const body = document.body
 const entriesEl = document.getElementById('entries')
@@ -44,6 +45,7 @@ function extras(item) {
       <ul class="rows">${profile.links
         .map((l) => `<li><span>${esc(l.label)}</span><a href="${esc(l.href)}" target="_blank" rel="noreferrer">${esc(l.text)}</a></li>`)
         .join('')}</ul>
+      <p class="note">${esc(privacyNote)}</p>
       <h3 class="h3">Books I have read</h3>
       <ul class="rows">${books.map((b) => `<li><strong>${esc(b.title)}</strong><span>${esc(b.author)}</span></li>`).join('')}</ul>`
   }
@@ -119,6 +121,7 @@ let pushedFromOverview = false
 const baseTitle = document.title
 function setTitle(id) {
   document.title = id && byId[id] ? `${byId[id].title} – Henry Lin` : baseTitle
+  if (id && byId[id]) countEntry(id)
 }
 
 function announce(text) {
@@ -415,3 +418,5 @@ async function start() {
 
 if (webgl() && !new URLSearchParams(location.search).has('list')) start().catch(listMode)
 else listMode()
+
+loadAnalytics()
