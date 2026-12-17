@@ -91,7 +91,8 @@ export function mesh(geometry, mat, { pos = [0, 0, 0], rot = [0, 0, 0], scale, s
   return m
 }
 export const box = (w, h, d, mat, opts) => mesh(new BoxGeometry(w, h, d), mat, opts)
-export const rbox = (w, h, d, r, mat, opts) => mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat, opts)
+// a fine rounding (r 0.02 or less, a pixel or two at the overview) is one bevel, not two
+export const rbox = (w, h, d, r, mat, opts) => mesh(new RoundedBoxGeometry(w, h, d, r <= 0.02 ? 1 : 2, r), mat, opts)
 // Segments scale with size: small parts need few, but never under 12, or the
 // 35 deg edge lines start drawing every facet of a cylinder.
 const segs = (r, max) => (max <= 8 ? max : Math.max(12, Math.min(max, Math.round(10 + r * 30)))) // <= 8 is a deliberate polygon
