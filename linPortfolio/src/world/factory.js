@@ -609,8 +609,8 @@ const TURN_END = (() => {
 // the main road, a through road across the bottom of the world (MAIN_Z), in a
 // second T-junction with wider returns (KERB_M) for the truck's turns and a
 // dashed give-way line. All in plan (x, z).
-const ROAD_W = 2.2 // two lanes, so the truck coming in can pass the one going out
-const LAB_LANE = 0.5 // a lane's centre, off the centre line
+const ROAD_W = 2.4 // two lanes, so the truck coming in can pass the one going out
+const LAB_LANE = 0.6 // a lane's centre, off the centre line
 const SPUR_W = 2.0 // wide enough for the reverse in from the near lane
 const KERB_R = 0.5 // the corner returns
 const KERB_M = 1.1 // the returns where the lab road meets the main road
@@ -762,7 +762,7 @@ const LEG_BACK = integrate(NORTH_X, STOP_Z, Math.PI / 2, [turn90(1), straight(NO
 // into its lane would swing the cab over the far kerb); then a step left into the
 // lane, and down the lab road to the second turn
 const OUT_A = ROAD_X - PARK[0] - TURN_END[0]
-const OUT_STEP = 4.8
+const OUT_STEP = 5.0
 const OUT_B = EAST_Z - TURN_END[0] - DOCK.z - TURN_END[1]
 const LEG_OUT = integrate(PARK[0], PARK[1], 0, [
   straight(OUT_A),
