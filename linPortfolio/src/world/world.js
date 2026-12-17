@@ -130,6 +130,16 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     }
     return y
   }
+  // whether a figure at (x, z) has a foot on a plinth's or deck's rounded lip:
+  // within the bevel, or close enough outside that a foot overhangs it
+  const FOOT_M = 0.04 // a foot's radius plus half the stance, in world units
+  function onEdge(x, z) {
+    for (const [cx, cz, w, d, top] of floors) {
+      const din = Math.min(w / 2 - Math.abs(x - cx), d / 2 - Math.abs(z - cz))
+      if (din > -FOOT_M && din < EDGE_R + FOOT_M && top > 0) return true
+    }
+    return false
+  }
   const standOn = (wk) => {
     const o = wk.group
     const px = o.parent?.position.x ?? 0
@@ -250,9 +260,11 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   // across a cycle: logs [feet] clear or the offenders
   if (import.meta.env.DEV) {
     const bad = new Map()
+    const edge = new Map() // figure: [seconds on a lip so far, longest, where]
+    const STEP = CYCLE / 640
     // nine cycles: one with each of the three fire drills
-    for (let k = 0; k <= 9 * 160; k++) {
-      const tt = (k * CYCLE) / 160
+    for (let k = 0; k <= 9 * 640; k++) {
+      const tt = k * STEP
       for (const [wk, id] of watchers) wk.state.ld = factory.loads(id)
       fire.pre(tt, false)
       for (const wk of workers) wk.update(tt)
@@ -264,8 +276,19 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
         const p = wk.group.getWorldPosition(new Vector3())
         const off = wk.lowest() - groundAt(p.x, p.z)
         if (Math.abs(off) > 0.004 && !(bad.get(wk)?.[0] >= Math.abs(off))) bad.set(wk, [Math.abs(off), `${wk.role} at ${p.x.toFixed(2)},${p.z.toFixed(2)} t ${tt.toFixed(1)}: ${off > 0 ? 'floats' : 'sinks'} ${off.toFixed(3)}`])
+        // a step on or off a plinth may cross its lip; standing on it may not
+        const e = edge.get(wk) ?? [0, 0, '']
+        const oe = onEdge(p.x, p.z)
+        e[0] = oe ? e[0] + STEP : 0
+        if (e[0] > e[1]) {
+          e[1] = e[0]
+          e[2] = `${p.x.toFixed(2)},${p.z.toFixed(2)} t ${tt.toFixed(1)}`
+        }
+        edge.set(wk, e)
       }
     }
+    const lip = [...edge].filter(([, e]) => e[1] > 0.3)
+    console.info(lip.length ? lip.map(([wk, e]) => `[feet] on edge: ${wk.role} ${e[2]} (${e[1].toFixed(1)} s)`).join('\n') : '[feet] edges clear')
     console.info(bad.size ? `[feet] ${bad.size} offenders:\n${[...bad.values()].map((b) => b[1]).join('\n')}` : `[feet] clear (${grounded.length} figures)`)
   }
   // every figure, drawn instanced

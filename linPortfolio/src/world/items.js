@@ -239,7 +239,7 @@ function work() {
     workers: [
       // two chatting by the board: one points at it now and then, the other nods
       { role: 'talk', pos: [-0.2, 0, 0.2], rot: 1.13 },
-      { role: 'listen', pos: [0.3, 0, 0.44], rot: 1.13 - Math.PI },
+      { role: 'listen', pos: [0.3, 0, 0.37], rot: 1.13 - Math.PI },
     ],
   }
 }
@@ -525,7 +525,7 @@ function blockchain() {
     group: g,
     size: [2.8, 1.8],
     workers: [
-      { role: 'point', pos: [1.35, 0, 0.35], rot: -Math.PI / 2 },
+      { role: 'point', pos: [1.27, 0, 0.35], rot: -Math.PI / 2 },
       // the inspector under the verdict lamp, with a clipboard: aim faces the returns cage
       { role: 'inspect', pos: [-1.3, 0, 0.45], rot: Math.PI / 2, aim: 1.25, watch: true },
     ],
@@ -726,7 +726,7 @@ function printer() {
     group: g,
     size: [2.2, 1.9],
     workers: [
-      { role: 'point', pos: [-0.35, 0, D / 2 + 0.3], rot: Math.PI },
+      { role: 'point', pos: [-0.35, 0, D / 2 + 0.38], rot: Math.PI },
       { role: 'notes', pos: [0.4, 0, -1.0], rot: 0.2, phase: 5 },
       // the printer's tech, at the base's side panel between prints
       { role: 'tinker', pos: [0.86, 0, 0.12], rot: -Math.PI / 2, hat: true, watch: true },
@@ -779,7 +779,7 @@ function digicam() {
     size: [2.3, 1.4],
     workers: [
       { role: 'hammer', pos: [0.6, Hc, -0.05], rot: Math.PI * 0.9, speed: 0.7, hat: true },
-      { role: 'point', pos: [-0.25, 0, D / 2 + 0.45], rot: Math.PI * 0.85 },
+      { role: 'point', pos: [-0.25, 0, D / 2 + 0.53], rot: Math.PI * 0.85 },
       { role: 'idle', pos: [0.75, 0, 0.95], rot: Math.PI * 1.15 },
     ],
     live(t, still, ld) {
@@ -805,9 +805,9 @@ function lifting() {
     size: [2.5, 1.2],
     label: [1.1, -0.1, 0.45],
     workers: [
-      { role: 'push', pos: [0, 0, 0], path: [[-1.0, 0.55], [-0.2, 0.55]], rot: 0 },
-      { role: 'lift', pos: [0.4, 0, 0.6], rot: Math.PI * 0.85, hat: true },
-      { role: 'point', pos: [1.0, 0, 0.6], rot: -Math.PI * 0.75 },
+      { role: 'push', pos: [0, 0, 0], path: [[-1.0, 0.47], [-0.2, 0.47]], rot: 0 },
+      { role: 'lift', pos: [0.4, 0, 0.68], rot: Math.PI * 0.85, hat: true },
+      { role: 'point', pos: [1.0, 0, 0.68], rot: -Math.PI * 0.75 },
     ],
   }
 }
@@ -861,7 +861,7 @@ function consoleBox() {
     size: [2.5, 2.2],
     workers: [
       { role: 'sit', pos: [-0.2, 0.16, D / 2 + 0.58], rot: Math.PI },
-      { role: 'point', pos: [W / 2 + 0.4, 0, -0.3], rot: -Math.PI * 0.6 },
+      { role: 'point', pos: [W / 2 + 0.48, 0, -0.3], rot: -Math.PI * 0.6 },
     ],
     live(t, still, ld) {
       lid.rotation.x = -1.1 * pulse(ld, 0.2, 1.3, 2.6, 1.3)
