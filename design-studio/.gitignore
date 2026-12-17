@@ -1,0 +1,4 @@
+# Raw before/after frames from tools/shot.mjs: regenerable and large, so they stay local.
+shots/*/
+# Before/after sheets are for review only: never committed, and deleted once their branch is merged.
+compare/
