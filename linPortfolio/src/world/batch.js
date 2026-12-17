@@ -37,7 +37,8 @@ export function createBatches(scene) {
     if (!host || !o.isMesh || o.isInstancedMesh || o.isBatchedMesh || o.layers.mask !== 1) return
     const m = o.material
     if (!m || Array.isArray(m) || !m.isMeshLambertMaterial || m.vertexColors || m.map || m.transparent || m.side !== FrontSide) return
-    if (m.emissive?.getHex() || o.geometry.type === 'TubeGeometry' || Object.keys(o.geometry.morphAttributes).length) return
+    // (a mesh whose geometry is rebuilt as it runs, userData.rebuilt, stays its own)
+    if (m.emissive?.getHex() || o.geometry.type === 'TubeGeometry' || o.userData.rebuilt || Object.keys(o.geometry.morphAttributes).length) return
     let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()
     for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a)
     if (!g.attributes.normal) return

@@ -7,6 +7,7 @@
 import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, TubeGeometry, Vector3 } from 'three'
 import { BAY, KIT, L, LAUNCH_EVERY, bench, comms, launchPose, mq28, radar, setGear, smallRack } from './airfield.js'
 import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
+import { SHAPES, createPrint } from './printshapes.js'
 
 const screenMat = (tex) => paint(0xffffff, { map: tex })
 
@@ -788,14 +789,15 @@ function printer() {
   const HEAD_TOP = 0.115
   yCar.add(head)
 
-  // the print: a vase that grows, then starts again
+  // the print: each delivery prints the next of a cone, a sphere, a lamp and a
+  // box (printshapes.js), layer by layer; grey: the accent stays on the filament
   const print = new Group()
   print.userData.live = true
-  const VASE = 0.5
-  const vase = cyl(0.2, 0.28, VASE, clay(0xc2c8cf), { pos: [0, VASE / 2, 0] }, 20) // a grey print: the accent stays on the filament
-  print.add(vase)
+  const job = createPrint(clay(0xc2c8cf))
+  print.add(job.mesh, job.lines)
   print.position.set(0, BED, 0)
   g.add(print)
+  let inked = false
   // the spool, turning on its axle as it feeds; wound with the same filament
   const spool = new Group()
   spool.userData.live = true
@@ -829,12 +831,12 @@ function printer() {
     strand.geometry.dispose()
     strand.geometry = next
   }
-  // nozzle 5 mm over the print's top, whatever its height
-  const place = (c) => {
-    const top = BED + VASE * c
-    zStage.position.y = top + 0.005 - TIP
+  // the nozzle 5 mm over the print's top, whatever its shape and height
+  const place = (shape, h) => {
+    const top = job.show(shape, h) // the top layer printed so far
+    zStage.position.y = BED + top + 0.005 - TIP
   }
-  place(0.05)
+  place(0, 0.02)
   feed(0, zStage.position.y + HEAD_TOP, 0)
 
   return {
@@ -848,20 +850,28 @@ function printer() {
       { role: 'tinker', pos: [0.86, 0, 0.12], rot: -Math.PI / 2, hat: true, watch: true },
     ],
     live(t, still, ld) {
-      // every spool delivered prints a quarter of the vase: the head runs its
-      // layers round the vase's wall for five seconds, then parks; the fourth
-      // clears the bed
-      const phase = ld.n % 4
+      if (!inked) {
+        // the print's ink follows the printer's own (hover turns it blue)
+        g.traverse((o) => o.isLineSegments && o !== job.lines && o.material !== job.lines.material && (job.lines.material = o.material))
+        inked = true
+      }
+      // every spool delivered prints the next shape: the last one is cleared
+      // off the bed (unprinted, top down, in half a second), then the head runs
+      // the new one's layers round its wall for five seconds and parks
+      const shape = ((ld.n % SHAPES.length) + SHAPES.length) % SHAPES.length
+      const last = (shape + SHAPES.length - 1) % SHAPES.length
       const k = cue(ld, 0.4, 5)
       const run = k > 0 && k < 1 ? 1 : 0
-      const clear = phase === 0 ? 1 - cue(ld, 0, 0.5) : 0
-      const c = Math.max(0.02, phase === 0 && ld.since < 0.5 ? clear : (phase + k) / 4)
-      place(c)
+      const clearing = ld.since < 0.5
+      const now = clearing ? last : shape
+      const h = Math.max(0.004, job.height(now) * (clearing ? 1 - cue(ld, 0, 0.5) : k))
+      place(now, h)
       const w = smoothRun(ld, 0.4, 5)
-      head.position.x = Math.sin(t * 2.3) * 0.2 * w
-      yCar.position.z = Math.cos(t * 2.3) * 0.2 * w
+      const a = t * 2.3
+      const r = job.wallAt(now, h, a) * w
+      head.position.x = Math.sin(a) * r
+      yCar.position.z = Math.cos(a) * r
       spool.rotation.x = -t * 1.4 * run
-      print.scale.set(1, c, 1)
       feed(head.position.x, zStage.position.y + HEAD_TOP, yCar.position.z)
     },
   }
