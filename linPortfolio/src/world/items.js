@@ -1127,6 +1127,9 @@ function boeing() {
     live(t, still, ld) {
       lastLd = ld
       rad.spin.rotation.y = still ? 0.6 : t * 0.9
+      // the mast talks to the aircraft harder from the roll until it's well up
+      const talking = !still && ((ld.n % LAUNCH_EVERY) + LAUNCH_EVERY) % LAUNCH_EVERY === 0
+      com.waves(t, still, talking ? smooth(L.roll - 0.5, L.roll + 0.5, ld.since) * (1 - smooth(L.lift + 3, L.lift + 5, ld.since)) : 0)
       if (still) {
         // reduced motion: one aircraft parked in the bay, its hatch shut
         place(planes[0], parked)
