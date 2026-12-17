@@ -119,13 +119,36 @@ const presenter = [
 // turn round in his chair (items.js: 11.2-14.7 s of every 16), chat, and go back.
 const desk = [0.8, -0.04] // on the office carpet, at the end of Henry's desk
 const henrySeat = [0.04, -0.2]
-const reading = [2.3, -0.45]
+const reading = [1.7, -0.72] // between the office's side wall and the mail's way (x 1.95)
 const visitor = [
-  { to: 8.5, pose: 'notes', at: reading, yaw: -Math.PI * 0.75 },
-  { to: 11, walk: [reading, [1.75, -0.04], desk] }, // brisk and square across the carpet's two lips
+  { to: 8.5, pose: 'notes', at: reading, yaw: Math.PI * 0.5 },
+  { to: 11, walk: [reading, [1.7, -0.04], desk] }, // brisk and square across the carpet's two lips
   { to: 15.2, pose: 'talk', at: desk, yaw: yawTo(desk, henrySeat) },
-  { to: 17.7, walk: [desk, [1.75, -0.04], reading] },
-  { to: PERIOD, pose: 'notes', at: reading, yaw: -Math.PI * 0.75 },
+  { to: 17.7, walk: [desk, [1.7, -0.04], reading] },
+  { to: PERIOD, pose: 'notes', at: reading, yaw: Math.PI * 0.5 },
+]
+
+// Two colleagues walking and talking on the open floor right of the office,
+// inside the loop (in full view; behind the office its partitions would hide
+// them): they talk at the back, stroll side by side to the front, talk there,
+// and stroll back. Clear of the mail's way (x 1.95) and the line (x 3.9).
+const BACK = -1.6
+const FRONT = 1.75
+const XA = 2.5
+const XB = 2.82
+const pairA = [
+  { to: 10, pose: 'talk', at: [XA, BACK], yaw: E },
+  { to: 20, walk: [[XA, BACK], [XA, FRONT]] },
+  { to: 30, pose: 'nod', at: [XA, FRONT], yaw: E },
+  { to: 40, walk: [[XA, FRONT], [XA, BACK]] },
+  { to: PERIOD, pose: 'talk', at: [XA, BACK], yaw: E },
+]
+const pairB = [
+  { to: 10, pose: 'nod', at: [XB, BACK], yaw: W },
+  { to: 20, walk: [[XB, BACK], [XB, FRONT]] },
+  { to: 30, pose: 'talk', at: [XB, FRONT], yaw: W },
+  { to: 40, walk: [[XB, FRONT], [XB, BACK]] },
+  { to: PERIOD, pose: 'nod', at: [XB, BACK], yaw: W },
 ]
 
 export const COMMONS_PEOPLE = [
@@ -134,6 +157,8 @@ export const COMMONS_PEOPLE = [
   { role: 'script', script: colleague, hat: true },
   { role: 'script', script: presenter },
   { role: 'script', script: visitor },
+  { role: 'script', script: pairA },
+  { role: 'script', script: pairB, hat: true },
 ].map((w) => ({ ...w, pos: [w.script[0].at[0], 0, w.script[0].at[1]] }))
 
 // the presenter's screen, which they turn to point at

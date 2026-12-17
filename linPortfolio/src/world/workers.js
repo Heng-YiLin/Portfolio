@@ -608,6 +608,14 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
             f.body.position.y = TORSO_Y + Math.sin(p2 * 1.5) * 0.008
             break
           }
+          case 'nod': {
+            // standing, listening: nods along, hands at the sides, a shift of weight
+            f.head.rotation.x = Math.max(0, Math.sin(p2 * 1.6)) * 0.1
+            f.head.rotation.y = Math.sin(p2 * 0.3) * 0.15
+            f.armL.rotation.x = f.armR.rotation.x = -0.08
+            f.body.position.y = TORSO_Y + Math.sin(p2 * 1.5) * 0.008
+            break
+          }
           case 'notes':
             // reading and writing on the clipboard, head down, a look up now and then
             holdBoard()
