@@ -15,15 +15,39 @@ const TORSO_Y = 0.56 // the torso spans 0.34 to 0.78
 // Joints sit inside the torso, and each limb's round top cap is centred on its
 // pivot, so however far a limb swings its end stays a circle inside the body: one
 // shape, never a gap. Only the head floats (the pictogram look).
-const SHOULDER = { x: 0.098, y: 0.665 }
+// The figure's build: 0 the original slim figure, 0.5 mild, 1 bold. It widens
+// the torso towards a flatter, squarer shoulder line, sets the arms out to
+// match, and lifts the hard hat a touch so the head reads clearly under it.
+// No new triangles or draw calls whatever the value.
+export const FIGURE_BOLD = 1
+const BUILD = FIGURE_BOLD
+const SHOULDER = { x: 0.098 + 0.03 * BUILD, y: 0.665 }
 const HIP = { x: 0.056, y: 0.44 }
 const ARM = { r: 0.045, l: 0.26 } // capsule radius and straight length
 const LEG = { r: 0.05, l: HIP.y - 0.05 } // the foot's cap just touches the floor
 const KNEE = LEG.l / 2 // thigh and shin, for the figures that kneel
 
+// the torso's shoulder line, with no new triangles: the capsule widened more
+// towards its top, and its top cap flattened so the shoulders square off
+function shoulders(g) {
+  if (!BUILD) return g
+  const p = g.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i)
+    const up = Math.min(1, Math.max(0, (y + 0.1) / 0.25)) // 0 low in the body, 1 at the shoulders
+    const k = 1 + BUILD * (0.06 + 0.22 * up * up * (3 - 2 * up))
+    p.setX(i, p.getX(i) * k)
+    p.setZ(i, p.getZ(i) * (1 + 0.05 * BUILD))
+    if (y > 0.11) p.setY(i, 0.11 + (y - 0.11) * (1 - 0.4 * BUILD))
+  }
+  g.computeVertexNormals()
+  g.computeBoundingSphere()
+  return g
+}
+
 const geo = {
   head: new SphereGeometry(0.1, 14, 9),
-  torso: new CapsuleGeometry(0.11, 0.22, 3, 8), // the outline comes from the caps' profile, not the sides
+  torso: shoulders(new CapsuleGeometry(0.11, 0.22, 3, 8)), // the outline comes from the caps' profile, not the sides
   arm: new CapsuleGeometry(ARM.r, ARM.l, 2, 6), // unlit ink: only the outline shows, so few sides will do
   leg: new CapsuleGeometry(LEG.r, LEG.l, 2, 6),
   crate: new BoxGeometry(0.34, 0.24, 0.26),
@@ -34,8 +58,8 @@ const geo = {
   // narrow rim round the sides and back, and a ridge from front to back
   hat: mergeGeometries([
     new SphereGeometry(0.113, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.18, 1.04),
-    new CylinderGeometry(0.122, 0.122, 0.012, 18).scale(1, 1, 1.04),
-    new CylinderGeometry(0.16, 0.16, 0.012, 14, 1, false, -Math.PI / 2, Math.PI).scale(0.76, 1, 1).translate(0, 0.002, 0),
+    new CylinderGeometry(0.122, 0.122, 0.012, 18).scale(1 + 0.1 * BUILD, 1, 1.04 + 0.1 * BUILD), // the rim, wider as built up
+    new CylinderGeometry(0.16, 0.16, 0.012, 14, 1, false, -Math.PI / 2, Math.PI).scale(0.76 + 0.06 * BUILD, 1, 1).translate(0, 0.002, 0),
     new BoxGeometry(0.026, 0.024, 0.2).translate(0, 0.128, 0),
   ]),
   board: new BoxGeometry(0.17, 0.22, 0.016),
@@ -225,7 +249,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
   if (role === 'hammer') {
     f.armR.add(part('tool', [0, -0.3, 0.06], [Math.PI / 2, 0, 0]))
   }
-  if (hat) f.head.add(part('hat', [0, 0.012, 0], [-0.06, 0, 0]))
+  if (hat) f.head.add(part('hat', [0, 0.012 + 0.022 * BUILD, 0], [-0.06, 0, 0])) // built up: more of the head under the brim
   if (role === 'inspect' || role === 'patrol' || role === 'notes' || script?.some((x) => x.pose === 'notes')) {
     // a clipboard held at the chest, tilted up to be read, and a pencil
     f.root.add(part('board', [-0.02, 0.5, 0.2], [-1.0, 0, 0.12]))
