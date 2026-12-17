@@ -513,14 +513,38 @@ function truck() {
   for (const s of [-1, 1]) g.add(box(0.04, H + 0.04, 0.05, frameMat, { pos: [rear + 0.02, y0 + H / 2, s * (w / 2 - 0.025)] }))
   g.add(box(bed - 0.2, 0.05, 0.012, trim, { pos: [rear + bed / 2, y0 + 0.25, w / 2 + 0.006] }))
   g.add(box(bed - 0.2, 0.05, 0.012, trim, { pos: [rear + bed / 2, y0 + 0.25, -w / 2 - 0.006] }))
-  // the cab
-  const cl = len - bed - 0.04
-  const cx = rear + bed + 0.04 + cl / 2
+  // under the box: a low side skirt between the axles, an underrun bar at the back and the rear lamps either side of it
+  for (const sd of [-1, 1]) {
+    g.add(box(0.26, 0.09, 0.02, frameMat, { pos: [0.11, 0.2, sd * (w / 2 - 0.04)] }))
+    const tl = box(0.014, 0.05, 0.09, paint(0xb8615a), { pos: [rear - 0.007, y0 + 0.07, sd * (w / 2 - 0.1)] })
+    tl.userData.noEdges = true
+    g.add(tl)
+  }
+  g.add(box(0.04, 0.04, w - 0.12, darkMat, { pos: [rear + 0.04, 0.15, 0] }))
+  // the cab: narrower than the box, with a gap before it; a dark windscreen and
+  // side windows, a grille, a bumper, two pale headlamps and wing mirrors on short
+  // arms (the mirrors stay inside the box's width, so the footprint holds). Bold
+  // parts only: anything that reads only in a close-up is left out
+  const gap = 0.07
+  const cl = len - bed - gap
+  const front = len / 2
+  const cx = front - cl / 2
+  const cw = w - 0.14
   const cabMat = clay(0xa9b0b8)
-  g.add(rbox(cl, 0.5, w - 0.04, 0.05, cabMat, { pos: [cx, y0 + 0.25, 0] }))
-  g.add(rbox(cl * 0.8, 0.24, w - 0.08, 0.04, cabMat, { pos: [cx - cl * 0.08, y0 + 0.6, 0] }))
-  g.add(box(0.012, 0.16, w - 0.16, paint(0x3d4a5c), { pos: [cx + cl * 0.32 + 0.01, y0 + 0.6, 0], rot: [0, 0, -0.3] }))
-  g.add(box(0.03, 0.06, w - 0.12, darkMat, { pos: [len / 2 + 0.005, y0 + 0.08, 0] }))
+  const glass = paint(0x2c3542)
+  const bare = (m) => ((m.userData.noEdges = true), m)
+  g.add(rbox(cl, 0.72, cw, 0.05, cabMat, { pos: [cx, y0 + 0.36, 0] }))
+  g.add(rbox(cl - 0.08, 0.06, cw - 0.06, 0.02, cabMat, { pos: [cx - 0.03, y0 + 0.75, 0] })) // the roof cap
+  g.add(bare(box(0.012, 0.22, cw - 0.1, glass, { pos: [front + 0.006, y0 + 0.5, 0] })))
+  for (const sd of [-1, 1]) g.add(bare(box(cl - 0.12, 0.2, 0.012, glass, { pos: [cx + 0.03, y0 + 0.5, sd * (cw / 2 + 0.006)] })))
+  g.add(box(0.014, 0.1, cw - 0.24, darkMat, { pos: [front + 0.007, y0 + 0.2, 0] })) // the grille
+  for (const sd of [-1, 1]) g.add(bare(box(0.014, 0.05, 0.08, paint(0xeef0e6), { pos: [front + 0.007, y0 + 0.2, sd * (cw / 2 - 0.07)] })))
+  g.add(box(0.05, 0.07, cw + 0.02, darkMat, { pos: [front - 0.022, y0 + 0.04, 0] })) // the bumper
+  for (const sd of [-1, 1]) {
+    const z = sd * (cw / 2)
+    g.add(box(0.016, 0.016, 0.05, darkMat, { pos: [front - 0.05, y0 + 0.58, z + sd * 0.025] }))
+    g.add(box(0.03, 0.12, 0.014, darkMat, { pos: [front - 0.05, y0 + 0.54, sd * (w / 2 - 0.01)] }))
+  }
   // the roll-up door: a live panel that slides up into the roof
   const door = new Group()
   door.userData.live = true
