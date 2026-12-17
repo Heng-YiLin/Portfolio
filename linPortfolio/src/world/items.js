@@ -5,6 +5,7 @@
 //   live:    optional (t) => void for moving parts, which are marked userData.live
 // Ids match `items` in src/content.js.
 import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, TubeGeometry, Vector3 } from 'three'
+import { BAY, KIT, L, LAUNCH_EVERY, bench, comms, launchPose, mq28, radar, smallRack } from './airfield.js'
 import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
 
 const screenMat = (tex) => paint(0xffffff, { map: tex })
@@ -201,24 +202,35 @@ function boardCards() {
   return textTexture(512, 340, (ctx, w, h) => {
     ctx.fillStyle = '#d8c9ad'
     ctx.fillRect(0, 0, w, h)
+    // five cards in two columns, pinned a little unevenly; the newest job is the
+    // highlighted one. Text shrinks to fit its card.
+    const W = 226
+    const H = 92
     const cards = [
-      [30, 30, 'Fortus', 'Full Stack React Dev', true],
-      [270, 40, 'Just Keep It Fresh', 'Detailer, team lead', false],
-      [40, 190, 'UQ', 'B.Eng (Software) Hons', false],
-      [280, 190, 'UQ', 'Student Staff Partner', false],
+      [22, 16, 'Boeing Australia', 'Graduate Software Engineer', true],
+      [264, 26, 'UQ', 'B.Eng (Software) Hons', false],
+      [22, 124, 'Fortus', 'Full Stack React Dev', false],
+      [264, 134, 'UQ', 'Student Staff Partner', false],
+      [22, 232, 'Just Keep It Fresh', 'Detailer, team lead', false],
     ]
+    const fit = (text, weight, size, room = W - 28) => {
+      for (; size > 12; size--) {
+        ctx.font = `${weight} ${size}px ${FONT}`
+        if (ctx.measureText(text).width <= room) break
+      }
+    }
     for (const [x, y, t, s, hot] of cards) {
       ctx.fillStyle = hot ? '#e7edfb' : CSS.surface
-      ctx.fillRect(x, y, 200, 110)
+      ctx.fillRect(x, y, W, H)
       ctx.fillStyle = hot ? CSS.accent : CSS.ink
-      ctx.font = `600 26px ${FONT}`
-      ctx.fillText(t, x + 16, y + 44)
+      fit(t, 600, 24, W - 48) // the title keeps clear of the pin
+      ctx.fillText(t, x + 14, y + 40)
       ctx.fillStyle = CSS.muted
-      ctx.font = `400 19px ${FONT}`
-      ctx.fillText(s, x + 16, y + 78)
+      fit(s, 400, 18)
+      ctx.fillText(s, x + 14, y + 70)
       ctx.fillStyle = CSS.accent
       ctx.beginPath()
-      ctx.arc(x + 100, y + 8, 7, 0, Math.PI * 2)
+      ctx.arc(x + W - 16, y + 14, 7, 0, Math.PI * 2) // the pin, in the corner clear of the text
       ctx.fill()
     }
   })
@@ -1008,8 +1020,118 @@ function consoleBox() {
   }
 }
 
+/* --------------------------------------------------------------- boeing */
+
+// Boeing Australia: an open assembly bay for an uncrewed jet, a short runway behind
+// it, and radar, comms and small server racks round it (src/world/airfield.js).
+// No markings, names or logos. jet() and hangar() are the model seams here (the
+// aircraft itself is airfield.js's mq28()); keep their returns ({ group, hatch,
+// rudder } and { group }) and the plinth size, and the cues in live() keep working.
+// Built along +x: the aircraft's nose faces the line (+x); it leaves backwards off
+// the bay's back edge (-x) onto the runway.
+function jet() {
+  return mq28()
+}
+
+// the open bay: no roof or walls, just the floor's stand line and two workbenches
+// along the back edge, clear of where the aircraft backs out
+function hangar() {
+  const g = new Group()
+  g.add(box(1.7, 0.004, 0.04, clay(0xf2f4f7), { pos: [0.05, 0.002, 0], shadow: false }))
+  const a = bench()
+  a.group.position.set(0.75, 0, -0.78)
+  g.add(a.group)
+  const b = bench()
+  b.group.position.set(-0.55, 0, -0.8)
+  g.add(b.group)
+  return { group: g }
+}
+
+function boeing() {
+  const g = new Group()
+  g.add(hangar().group)
+  // two airframes take turns: one launches while the next rises into the bay
+  const planes = [jet(), jet()]
+  for (const p of planes) {
+    p.group.userData.live = true
+    p.group.rotation.order = 'YZX'
+    g.add(p.group)
+  }
+  planes[1].group.visible = false
+  // the kit round the bay
+  for (const [x, z, r] of KIT.racks) {
+    const k = smallRack()
+    k.group.position.set(x, -0.1, z)
+    k.group.rotation.y = r
+    g.add(k.group)
+  }
+  const rad = radar()
+  rad.group.position.set(KIT.radar[0], -0.1, KIT.radar[1])
+  g.add(rad.group)
+  const com = comms()
+  com.group.position.set(KIT.comms[0], -0.1, KIT.comms[1])
+  g.add(com.group)
+  const pose = {}
+  const place = (p, at, k = 1) => {
+    p.group.visible = at.on && k > 0.001
+    p.group.position.set(at.x, at.y, at.z)
+    p.group.rotation.set(0, at.yaw, at.pitch)
+    p.group.scale.setScalar(Math.max(0.001, k))
+  }
+  const parked = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, on: true }
+  return {
+    group: g,
+    size: [BAY.w, BAY.d],
+    workers: [
+      // the inspector walks across the nose with a clipboard, stopping at each end
+      { role: 'patrol', pos: [1.05, 0, -0.45], path: [[1.05, -0.45], [1.05, 0.72]], stops: [[0, -Math.PI / 2], [1, -Math.PI / 2]], hat: true, phase: 12 },
+      // at the first bench with a screwdriver
+      { role: 'tinker', pos: [0.75, 0, -0.58], rot: Math.PI, hat: true },
+      // kneeling by the nose gear with a wrench and the toolbox
+      { role: 'fix', pos: [0.62, 0, 0.6], rot: Math.PI * 0.85, hat: true, phase: 6 },
+    ],
+    live(t, still, ld) {
+      rad.spin.rotation.y = still ? 0.6 : t * 0.9
+      if (still) {
+        // reduced motion: one aircraft parked in the bay, its hatch shut
+        place(planes[0], parked)
+        planes[1].group.visible = false
+        planes[0].hatch.rotation.x = 0
+        for (const r of planes[0].rudders) r.rotation.y = 0
+        return
+      }
+      const n = ld.n
+      const s = ld.since
+      const base = Math.floor(n / LAUNCH_EVERY)
+      const pick = (k) => planes[((k % 2) + 2) % 2]
+      const launching = ((n % LAUNCH_EVERY) + LAUNCH_EVERY) % LAUNCH_EVERY === 0
+      let worked
+      if (launching) {
+        // this delivery's aircraft goes; the next one rises in as it rolls
+        worked = pick(base)
+        place(worked, launchPose(s, pose))
+        const fresh = pick(base + 1)
+        place(fresh, parked, s < L.fresh ? 0 : 1 - (1 - Math.min(1, (s - L.fresh) / L.freshUp)) ** 3)
+        fresh.hatch.rotation.x = -1.25
+        for (const r of fresh.rudders) r.rotation.y = 0
+      } else {
+        worked = pick(base + 1)
+        place(worked, parked)
+        pick(base).group.visible = false
+      }
+      // the hatch stands open; the part goes in, it swings shut, the tails are
+      // moved through a check, and it opens again (or stays shut for the launch)
+      const shut = launching ? cue(ld, 0.2, 0.9) : pulse(ld, 0.2, 0.9, 5.5, 1.0)
+      worked.hatch.rotation.x = -1.25 * (1 - shut)
+      const swing = 0.4 * Math.sin((ld.since - 2.4) * 3.2) * pulse(ld, 2.4, 0.3, 2.0, 0.4)
+      for (const r of worked.rudders) r.rotation.y = swing
+    },
+  }
+}
+
 export const builders = {
   henry,
+  boeing,
   work,
   thesis,
   fortus,
@@ -1033,4 +1155,5 @@ export const layout = {
   digicam: [-3.3, 4.9],
   lifting: [-0.3, 5.0],
   console: [2.9, 4.9],
+  boeing: [-6.5, -2.9], // the hangar: 2.4 x 1.8, open toward the line (+x) and the camera (+z)
 }

@@ -24,6 +24,8 @@ import {
 import { ACCENT, CSS, INK, PAPER, clay, mergeStatic, mesh, rbox, textTexture } from './kit.js'
 import { builders, layout } from './items.js'
 import { CYCLE, EDGE, createFactory } from './factory.js'
+import { KIT_BOXES, L, LAUNCH_EVERY, launchPose, runwayPieces } from './airfield.js'
+import { flyBy } from './drones.js'
 import { createFire } from './fire.js'
 import { createInk } from './ink.js'
 import { HIDDEN, createBatches } from './batch.js'
@@ -45,7 +47,7 @@ const DIR = new Vector3(Math.cos(PITCH) * Math.sin(YAW), Math.sin(PITCH), Math.c
 
 // a few workers crossing the floor on the open lanes between the loop and the stations
 const TRAFFIC = [
-  { role: 'walk', path: [[-7.1, -2.4], [-7.1, 2.6]], speed: 0.8, hat: true }, // also the homelab's fire responder
+  { role: 'walk', path: [[-7.1, -1.6], [-7.1, 2.6]], speed: 0.8, hat: true }, // also the homelab's fire responder
   // the floor walker: a slow round inside the main line, in a hard hat with a
   // clipboard, stopping to look at the console, lifting and the homelab
   {
@@ -227,7 +229,9 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const rings = new Map()
   const framed = new Box3() // what the overview fits: every factory part but the road out
   const obstacles = [] // dev: what the truck must clear, before the parts are merged
-  for (const part of [...factory.parts, ...fire.parts]) {
+  // the Boeing airfield's runway, behind its bay (noFrame: not in the overview's fit)
+  const runway = runwayPieces(...layout.boeing)
+  for (const part of [...factory.parts, ...fire.parts, runway]) {
     if (!part.userData.noFrame) framed.union(new Box3().setFromObject(part))
     if (import.meta.env.DEV && !part.userData.live && !part.userData.noFrame && !part.userData.dock) {
       const b = new Box3().setFromObject(part)
@@ -269,6 +273,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     const bad = new Map()
     const edge = new Map() // figure: [seconds on a lip so far, longest, where]
     const STEP = CYCLE / 640
+    const launchHits = new Map()
+    let launchN = 0
     // nine cycles: one with each of the three fire drills
     for (let k = 0; k <= 9 * 640; k++) {
       const tt = k * STEP
@@ -280,6 +286,36 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       fire.post(tt, false)
       for (const wk of grounded) standOn(wk)
       scene.updateMatrixWorld()
+      // the Boeing launch: no figure, kit or drone in the aircraft's way
+      const ld = factory.loads('boeing')
+      if (((ld.n % LAUNCH_EVERY) + LAUNCH_EVERY) % LAUNCH_EVERY === 0 && ld.since > L.back && ld.since < L.gone) {
+        const a = launchPose(ld.since, {})
+        const [ox, oz] = layout.boeing
+        const foot = { x: ox + a.x, z: oz + a.z, hx: Math.cos(a.yaw), hz: -Math.sin(a.yaw) }
+        // in plan the aircraft is a cross: the fuselage, the wing, the tails
+        // ([centre along, length, width], in its own frame)
+        const parts = [[-0.03, 1.9, 0.32], [-0.12, 0.46, 1.22], [-0.72, 0.4, 0.62]]
+        const inFoot = (x, z, r) => {
+          const dx = x - foot.x
+          const dz = z - foot.z
+          const u = dx * foot.hx + dz * foot.hz
+          const v = -dx * foot.hz + dz * foot.hx
+          return parts.some(([c, l, w]) => Math.abs(u - c) < l / 2 + r && Math.abs(v) < w / 2 + r)
+        }
+        if (a.y < 0.6) {
+          for (const wk of grounded) {
+            const p = wk.group.getWorldPosition(new Vector3())
+            if (inFoot(p.x, p.z, 0.08)) launchHits.set(wk.role, `${wk.role} at ${p.x.toFixed(2)},${p.z.toFixed(2)} t ${tt.toFixed(1)}`)
+          }
+          for (const [x0, z0, x1, z1] of KIT_BOXES) {
+            for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]])
+              if (inFoot(ox + x, oz + z, 0)) launchHits.set(`kit${x0}`, `kit at ${(ox + x).toFixed(2)},${(oz + z).toFixed(2)} t ${tt.toFixed(1)}`)
+          }
+        }
+        const f = flyBy(factory.clock(tt), {})
+        if (f.on && Math.hypot(f.x - foot.x, f.y - a.y, f.z - foot.z) < 1.4) launchHits.set('drone', `fly-by drone ${Math.hypot(f.x - foot.x, f.y - a.y, f.z - foot.z).toFixed(2)} away at t ${tt.toFixed(1)}`)
+        launchN++
+      }
       for (const wk of grounded) {
         const p = wk.group.getWorldPosition(new Vector3())
         const off = wk.lowest() - groundAt(p.x, p.z)
@@ -295,6 +331,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
         edge.set(wk, e)
       }
     }
+    console.info(launchHits.size ? `[launch] ${launchHits.size} in the way:\n${[...launchHits.values()].join('\n')}` : `[launch] clear (${(launchN * STEP).toFixed(0)} s of launches: figures, kit and the fly-by drone)`)
     const lip = [...edge].filter(([, e]) => e[1] > 0.3)
     console.info(lip.length ? lip.map(([wk, e]) => `[feet] on edge: ${wk.role} ${e[2]} (${e[1].toFixed(1)} s)`).join('\n') : '[feet] edges clear')
     console.info(bad.size ? `[feet] ${bad.size} offenders:\n${[...bad.values()].map((b) => b[1]).join('\n')}` : `[feet] clear (${grounded.length} figures)`)

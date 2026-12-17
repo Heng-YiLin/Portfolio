@@ -52,6 +52,15 @@ export const items = [
     experienceId: 'fortus', // bullet points come from `experience` below
   },
   {
+    id: 'boeing',
+    kind: 'project',
+    title: 'Boeing Australia',
+    tag: 'Graduate Software Engineer, Feb 2026 to now',
+    // title and dates only: the work itself is defence work (Henry's call)
+    body: ['Graduate Software Engineer at Boeing Australia in Brisbane, since February 2026.'],
+    experienceId: 'boeing', // its bullet list is empty, so nothing more shows
+  },
+  {
     id: 'blockchain',
     kind: 'project',
     title: 'Blockchain Buster',
