@@ -13,7 +13,7 @@ Prune finished items; history lives in git. Items marked (Henry) need his input.
 ## Phase 2: quality and performance
 - [ ] Test on a real phone: pan, pinch zoom, tapping labels, the bottom sheet, dragging thesis diagram variables. (Only checked in a 390 px iframe.)
 - [ ] Turn on OS reduced motion on a real device and check the still frame and that camera moves jump. (Checked in emulated headless Chrome; in dev, `?motion` ignores the setting.)
-- [ ] 3D chunk is ~593 KB (155 KB gzip), lazy-loaded behind a loader. Check load time on mobile after deploy. A frame is ~149 draw calls and ~105k triangles (`__world.stats()` in dev).
+- [ ] 3D chunk is ~593 KB (155 KB gzip), lazy-loaded behind a loader. Check load time on mobile after deploy. A frame is ~48 draw calls (cap 80) and ~120k triangles (`__world.stats()` in dev).
 - [ ] (Henry) Canonical URL and an absolute og:image URL once the domain is known. `public/og.png` is made with headless Chrome at 1200x630 from `/?shot` (see the commit that added it).
 
 ## Phase 3: ship

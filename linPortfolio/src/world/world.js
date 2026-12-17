@@ -630,6 +630,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const proj = new Vector3()
   let t = 0
   const labels = entries.map((e) => ({ id: e.id, x: 0, y: 0 }))
+  const BUDGET = 80 // draw calls a frame, shadow pass included (see CLAUDE.md)
+  let peak = 0
   function frame() {
     requestAnimationFrame(frame)
     timer.update()
@@ -680,6 +682,14 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     onFrame?.(labels)
     renderer.render(scene, camera)
     dirty = false
+    // dev: the draw-call budget (shadow pass included); warn on each new peak over it
+    if (import.meta.env.DEV) {
+      const calls = renderer.info.render.calls
+      if (calls > BUDGET && calls > peak) {
+        peak = calls
+        console.warn(`[budget] ${calls} draw calls (cap ${BUDGET}) at t=${t.toFixed(1)}: see __world.breakdown()`)
+      }
+    }
   }
 
   resize()
