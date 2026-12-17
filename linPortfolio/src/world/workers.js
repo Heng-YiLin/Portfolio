@@ -189,7 +189,7 @@ const SIT_T = 0.7 // seconds to sit down or stand up
  * path: [[x, z], [x, z]] for walk/carry/push (walks there and back);
  * climb: { from, to } heights for climb.
  */
-export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1, perch = false, script }) {
+export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1, perch = false, script, paddle = false }) {
   // a fixed phase from where it stands, so every run (and every seek) looks the same
   phase ??= (((pos[0] * 7.13 + pos[2] * 3.71) % 10) + 10) % 10
   const f = figure()
@@ -239,6 +239,19 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       return { thigh, shin }
     })
     feet = knees.flatMap((k) => [k.thigh.children[0], k.shin.children[0]])
+  }
+  // a stop paddle (the junction's traffic controllers): a pole and a sign from
+  // the props already drawn (two 'tool' lengths and the clipboard's board), on a
+  // pivot in the hand that undoes the arm's swing, so it always stands upright:
+  // by their side at rest, up at shoulder height when they hold the traffic
+  let paddlePivot = null
+  if (paddle) {
+    paddlePivot = new Group()
+    paddlePivot.position.set(0, -0.3, 0.02)
+    paddlePivot.add(part('tool', [0, -0.12, 0]))
+    paddlePivot.add(part('tool', [0, 0.1, 0]))
+    paddlePivot.add(part('board', [0, 0.3, 0.012], [0, 0, 0], 0.95))
+    f.armR.add(paddlePivot)
   }
   if (role === 'ladder') f.armR.add(part('wrench', [0, -0.3, 0.01], [0.2, 0, 0]))
   if (role === 'tinker') f.armR.add(part('tool', [0, -0.37, 0.0], [0, 0, 0], 0.55)) // the screwdriver, on along the arm
@@ -706,6 +719,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       return
     }
     roleUpdate(t)
+    if (paddlePivot) paddlePivot.rotation.set(-f.armR.rotation.x, 0, -f.armR.rotation.z)
     const al = state.alarm
     if (al && al.k > 0) {
       const wp = g.getWorldPosition(tmp)
