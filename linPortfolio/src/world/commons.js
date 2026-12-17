@@ -97,12 +97,12 @@ const typistA = [
   { to: PERIOD, pose: 'type', at: SEATS[0], yaw: N },
 ]
 const typistB = [{ to: PERIOD, pose: 'type', at: SEATS[1], yaw: N }]
-const chat = [-5.22, 2.3]
+const chat = [-5.22, 2.3] // the colleague walks x -5.2: clear of the second drone pad's pusher (x -4.84)
 const colleague = [
   { to: 11, pose: 'talk', at: chat, yaw: yawTo(chat, SEATS[1]) },
-  { to: 16.5, walk: [chat, [-5.02, 2.1], [-5.02, 0.55], front(STOOLS[1], W)] },
+  { to: 16.5, walk: [chat, [-5.2, 2.1], [-5.2, 0.55], front(STOOLS[1], W)] },
   { to: 41.6, pose: 'listen', at: STOOLS[1], yaw: W, glance: -0.5 },
-  { to: 47.1, walk: [front(STOOLS[1], W), [-5.02, 0.55], [-5.02, 2.1], chat] },
+  { to: 47.1, walk: [front(STOOLS[1], W), [-5.2, 0.55], [-5.2, 2.1], chat] },
   { to: PERIOD, pose: 'talk', at: chat, yaw: yawTo(chat, SEATS[1]) },
 ]
 const cup = [COUNTER[0] + 0.33, COUNTER[1]]
