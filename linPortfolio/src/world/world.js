@@ -740,13 +740,14 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     breakdown() {
       const out = {}
       scene.traverseVisible((o) => {
-        if (!(o.isMesh || o.isLine || o.isPoints)) return
+        if (!(o.isMesh || o.isLine || o.isPoints) || !o.layers.test(camera.layers)) return
         const kind = o.isInstancedMesh ? 'instanced' : o.isLineSegments ? 'lines' : o.material?.vertexColors ? 'merged-vc' : o.material?.map ? 'textured' : o.material?.isMeshBasicMaterial ? 'basic' : 'mesh'
         let top = o
         while (top.parent && top.parent !== scene) top = top.parent
         const where = top.userData.id ?? top.name ?? ''
         const k = kind + (o.castShadow ? '+shadow' : '')
         out[k] = (out[k] ?? 0) + 1
+        if (kind === 'mesh' || kind === 'basic' || kind === 'textured') (out.list ??= []).push(`${kind} ${where || top.type} ${o.material.type}${o.material.transparent ? ' transparent' : ''}${o.material.side === 2 ? ' double' : ''} ${o.geometry.type} @${o.getWorldPosition(new Vector3()).toArray().map((v) => v.toFixed(1))}`)
         out['@' + kind + ':' + (where || top.type)] = (out['@' + kind + ':' + (where || top.type)] ?? 0) + 1
       })
       return out

@@ -6,7 +6,8 @@
 // each source's world matrix and its material's colour and opacity, and the
 // shader places and colours every vertex from it. Hover (an object's ink going
 // blue) therefore works unchanged: it still just sets that object's material.
-// Lines rebuilt every frame (the box batches') are left to draw themselves.
+// Lines rebuilt every frame (the box batches') come too: their vertices are
+// copied in each frame, into one range at the end of the buffer.
 import { BufferAttribute, BufferGeometry, DataTexture, DynamicDrawUsage, FloatType, LineSegments, NearestFilter, RGBAFormat, ShaderMaterial } from 'three'
 
 const HIDDEN = 31 // a layer the camera never renders: the sources are kept, not drawn
@@ -16,9 +17,12 @@ export function createInk(scene) {
   scene.traverse((o) => {
     if (!o.isLineSegments || !o.material?.isLineBasicMaterial || o.material.vertexColors) return
     const pos = o.geometry.attributes.position
-    if (!pos || pos.usage === DynamicDrawUsage || o.geometry.isInstancedBufferGeometry || o.userData.ownInk) return
+    if (!pos || o.geometry.isInstancedBufferGeometry || o.userData.ownInk) return
     sources.push(o)
   })
+  // the ones rebuilt every frame go last, so their copy is one upload range
+  const dynamic = (o) => o.geometry.attributes.position.usage === DynamicDrawUsage
+  sources.sort((a, b) => dynamic(a) - dynamic(b))
   let total = 0
   const geos = sources.map((o) => {
     const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry
@@ -39,7 +43,18 @@ export function createInk(scene) {
     at += p.count
   })
   const geo = new BufferGeometry()
-  geo.setAttribute('position', new BufferAttribute(position, 3))
+  const posAttr = new BufferAttribute(position, 3)
+  geo.setAttribute('position', posAttr)
+  const live = [] // [source, its first vertex]
+  {
+    let v = 0
+    geos.forEach((g, i) => {
+      if (dynamic(sources[i])) live.push([sources[i], v])
+      v += g.attributes.position.count
+    })
+  }
+  const liveFrom = live.length ? live[0][1] : total
+  if (live.length) posAttr.setUsage(DynamicDrawUsage)
   geo.setAttribute('slot', new BufferAttribute(slot, 1))
 
   // per source, five texels: the matrix's four columns, then colour and opacity
@@ -81,6 +96,12 @@ export function createInk(scene) {
     return o.material.visible
   }
   function sync() {
+    if (live.length) {
+      for (const [o, v] of live) position.set(o.geometry.attributes.position.array, v * 3)
+      posAttr.clearUpdateRanges()
+      posAttr.addUpdateRange(liveFrom * 3, (total - liveFrom) * 3)
+      posAttr.needsUpdate = true
+    }
     sources.forEach((o, i) => {
       const k = i * W * 4
       if (!shown(o) || o.material.opacity <= 0) {
