@@ -31,7 +31,7 @@ export const DRILLS = [
     id: 'printer',
     fire: [-0.35, 0.36, 0.3], // on the bed, beside the print
     responder: { station: 'printer' },
-    toStand: [[4.32, 2.92]],
+    toStand: [[4.18, 2.5]], // straight off the plinth's side, not along its corner
     stand: [4.28, 3.42],
     toSpot: [[4.7, 3.62]],
     spot: [5.05, 3.25],
