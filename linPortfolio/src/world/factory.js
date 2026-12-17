@@ -861,7 +861,8 @@ const STATIONS = [
   { id: 'console', branch: [-0.3, -2.0], end: [-0.3, -1.2], worker: [0.15, -1.18], drop: [0.55, -1.35], load: [0.0, 0.5, -0.4], part: 'cartridge', cage: [-0.85, -1.35] },
   { id: 'lifting', branch: [0.0, -2.1], end: [0.0, -0.7], worker: [0.45, -0.7], drop: [0.85, -0.81], load: [1.12, 0.48, 0.0], part: 'plate', cage: [-0.55, -0.85] },
   { id: 'digicam', branch: [0.3, -2.0], end: [0.3, -0.8], worker: [0.75, -0.75], drop: [1.37, -0.45], load: [0.55, 1.18, -0.05], part: 'battery', cage: [-0.3, -0.95] },
-  { id: 'homelab', branch: [1.85, 0], end: [0.95, 0], worker: [1.1, -0.5], drop: [1.1, -0.95], load: [0.0, 0.62, 0.42], part: 'blade', cage: [1.3, 0.75] },
+  // the blade is carried up to the rack's front and slid into its tray
+  { id: 'homelab', branch: [0.0, 1.85], end: [0.0, 0.85], worker: [0.45, 0.95], drop: [0.6, 1.25], load: [0.0, 0.62, 0.42], carry: [0.38, 0.6], part: 'blade', cage: [1.05, 1.45] },
   { id: 'thesis', branch: [1.0, 1.8], end: [1.0, 0.75], worker: [1.45, 0.73], drop: [1.75, 0.95], load: [0.6, 1.05, 0.06], part: 'card', cage: [0.45, 0.95] },
   { id: 'fortus', branch: [-0.4, 1.9], end: [-0.4, 0.75], worker: [0.15, 0.6], drop: [0.5, 0.95], load: [0.0, 1.05, 0.1], part: 'panel', cage: [-0.95, 0.93] },
   // the hangar's part is carried in: the unpacker walks it to the hatch by the nose

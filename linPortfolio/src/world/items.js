@@ -1151,7 +1151,7 @@ export const layout = {
   blockchain: [4.3, -4.2],
   work: [5.7, -1.0],
   printer: [5.45, 1.9],
-  homelab: [-5.75, 0.3],
+  homelab: [1.75, -4.45], // between Fortus and the coin, clear of the airfield's view
   digicam: [-3.3, 4.9],
   lifting: [-0.3, 5.0],
   console: [2.9, 4.9],

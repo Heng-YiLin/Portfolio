@@ -47,7 +47,7 @@ const DIR = new Vector3(Math.cos(PITCH) * Math.sin(YAW), Math.sin(PITCH), Math.c
 
 // a few workers crossing the floor on the open lanes between the loop and the stations
 const TRAFFIC = [
-  { role: 'walk', path: [[-7.1, -1.6], [-7.1, 2.6]], speed: 0.8, hat: true }, // also the homelab's fire responder
+  { role: 'walk', path: [[-7.1, -1.6], [-7.1, 2.6]], speed: 0.8, hat: true }, // a walker on the airfield side
   // the floor walker: a slow round inside the main line, in a hard hat with a
   // clipboard, stopping to look at the console, lifting and the homelab
   {
