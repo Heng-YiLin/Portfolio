@@ -86,7 +86,30 @@ function lorry(cab) {
   for (const x of [-0.45, -0.25, 0.45]) for (const s of [-1, 1]) wheel(g, 0.08, x, s * (w / 2 - 0.03))
   return g
 }
+// a small shuttle bus for the lab's visitors: a long box on four wheels, a band
+// of windows down both sides, a deep windscreen and one glazed door on its left
+// (local -z) near the front. Wheels at x -0.33 and 0.37.
+export const BUS = { len: 1.2, w: 0.5, axle: -0.33 }
+function bus(body) {
+  const g = new Group()
+  const { len, w } = BUS
+  g.add(rbox(len, 0.34, w, 0.05, body, { pos: [0, 0.26, 0] }))
+  const band = box(len - 0.24, 0.1, w + 0.008, glass, { pos: [-0.04, 0.35, 0] }) // through the body: a strip on each side
+  band.userData.noEdges = true
+  g.add(band)
+  g.add(bare(box(0.012, 0.16, w - 0.08, glass, { pos: [len / 2 + 0.002, 0.33, 0] }))) // the windscreen
+  g.add(bare(box(0.15, 0.24, 0.012, glass, { pos: [len / 2 - 0.2, 0.22, -(w / 2 + 0.002)] }))) // the door
+  lamps(g, len / 2 + 0.002, 0.17, w / 2 - 0.07, lamp)
+  lamps(g, -len / 2 - 0.002, 0.17, w / 2 - 0.06, tail)
+  for (const x of [-0.33, 0.37]) for (const s of [-1, 1]) wheel(g, 0.075, x, s * (w / 2 - 0.03))
+  return g
+}
 const BUILD = { car, van, lorry }
+// the visitors' car (wheels at x -0.24 and 0.24) and the shuttle bus, in the
+// traffic's style, for arrivals.js
+export const visitorCar = (body) => car(body)
+export const visitorBus = (body) => bus(body)
+export const CLAY_GREYS = GREYS
 
 // a stable pseudo-random number in [0, 1) from two numbers
 const hash = (a, b) => {

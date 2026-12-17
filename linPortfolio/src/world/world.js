@@ -30,6 +30,7 @@ import { createFire } from './fire.js'
 import { createInk } from './ink.js'
 import { HIDDEN, createBatches } from './batch.js'
 import { createWorker, workerMeshes } from './workers.js'
+import { weekVisitors } from '../analytics.js'
 
 // The floor runs on forever: one plane far bigger than any view (pan is clamped to
 // the content and zoom-out to 1.15x the overview), so no edge is ever on screen.
@@ -362,6 +363,59 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     console.info(launchHits.size ? `[launch] ${launchHits.size} in the way:\n${[...launchHits.values()].join('\n')}` : `[launch] clear (${(launchN * STEP).toFixed(0)} s of launches: figures, kit and both drones)`)
     const lip = [...edge].filter(([, e]) => e[1] > 0.3)
     console.info(lip.length ? lip.map(([wk, e]) => `[feet] on edge: ${wk.role} ${e[2]} (${e[1].toFixed(1)} s)`).join('\n') : '[feet] edges clear')
+    // the visitors (arrivals.js), with the car (no count) and with the bus (12):
+    // their vehicles clear of the trucks and traffic and under a raised arm, and
+    // the visitors on the floor, off the plinths' lips and out of everyone's way
+    for (const count of [0, 12]) {
+      const T0 = factory.clock(0)
+      factory.arrivals.start(count, 0)
+      const span = count ? 300 : 160
+      const v = factory.arrivals.check(T0, span)
+      const vis = factory.arrivals.visitors
+      const others = grounded.filter((wk) => !vis.includes(wk))
+      const boxes = obstacles.map((b) => [b.min.x, b.min.z, b.max.x, b.max.z])
+      const issues = new Map()
+      const lipT = new Map()
+      const ST = 0.1
+      const q = new Vector3()
+      for (let tt = 0; tt < span; tt += ST) {
+        for (const [wk, id] of watchers) wk.state.ld = factory.loads(id)
+        fire.pre(tt, false)
+        for (const b of befores) b(tt, false)
+        commonsWatch()
+        for (const wk of workers) wk.update(tt)
+        for (const live of lives) live(tt, false)
+        fire.post(tt, false)
+        for (const wk of grounded) standOn(wk)
+        scene.updateMatrixWorld()
+        const shown = vis.filter((wk) => wk.group.scale.x > 1e-3) // hidden ones are scaled to nothing
+        for (const wk of shown) {
+          const p = wk.group.getWorldPosition(new Vector3())
+          const tag = `${count ? 'bus' : 'car'} visitor ${vis.indexOf(wk)}`
+          const off = wk.lowest() - groundAt(p.x, p.z)
+          if (Math.abs(off) > 0.004 && !issues.has(`${tag} y`)) issues.set(`${tag} y`, `${tag} ${off > 0 ? 'floats' : 'sinks'} ${off.toFixed(3)} at ${p.x.toFixed(2)},${p.z.toFixed(2)} t ${tt.toFixed(1)}`)
+          const lt = onEdge(p.x, p.z) ? (lipT.get(wk) ?? 0) + ST : 0
+          lipT.set(wk, lt)
+          if (lt > 0.3 && !issues.has(`${tag} lip`)) issues.set(`${tag} lip`, `${tag} on a lip at ${p.x.toFixed(2)},${p.z.toFixed(2)} t ${tt.toFixed(1)}`)
+          for (let i = 0; i < boxes.length; i++) {
+            const [x0, z0, x1, z1] = boxes[i]
+            if (p.x > x0 - 0.08 && p.x < x1 + 0.08 && p.z > z0 - 0.08 && p.z < z1 + 0.08 && !issues.has(`${tag} box ${i}`)) issues.set(`${tag} box ${i}`, `${tag} in box ${i} (${x0.toFixed(2)}..${x1.toFixed(2)}, ${z0.toFixed(2)}..${z1.toFixed(2)}) at ${p.x.toFixed(2)},${p.z.toFixed(2)} t ${tt.toFixed(1)}`)
+          }
+          for (const o of [...others, ...shown.filter((x) => x !== wk)]) {
+            if (o.group.scale.x < 1e-3) continue
+            o.group.getWorldPosition(q)
+            const d = Math.hypot(q.x - p.x, q.z - p.z)
+            const lim = vis.includes(o) ? 0.16 : 0.24
+            const key = `${tag} near ${o.role}${vis.includes(o) ? vis.indexOf(o) : ''}`
+            if (d < lim && !issues.has(key)) issues.set(key, `${key}: ${d.toFixed(2)} at ${p.x.toFixed(2)},${p.z.toFixed(2)} t ${tt.toFixed(1)}`)
+          }
+        }
+      }
+      const tt = factory.arrivals.timetable()
+      const lines = [...v.hits, ...(v.late !== null ? [`the arm not fully up at T ${v.late.toFixed(1)}`] : []), ...issues.values()]
+      console.info(lines.length ? `[arrivals] ${count ? 'bus' : 'car'}: ${lines.length} problems:\n${lines.slice(0, 16).join('\n')}\n${JSON.stringify(tt)}` : `[arrivals] ${count ? 'bus' : 'car'} clear (${v.samples} vehicle samples; ${JSON.stringify(tt)})`)
+      factory.arrivals.reset()
+    }
     console.info(bad.size ? `[feet] ${bad.size} offenders:\n${[...bad.values()].map((b) => b[1]).join('\n')}` : `[feet] clear (${grounded.length} figures)`)
   }
   // every figure, drawn instanced
@@ -422,6 +476,29 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       }
     }
     console.info(hits.size ? `[truck sweep] ${hits.size} contacts:\n${[...hits].slice(0, 12).join('\n')}` : '[truck sweep] clear')
+    // the visitors' car and bus, every route, the same way (a margin of 0.04)
+    const vh = new Set()
+    for (const [x, z, hx, hz, ex0, ez0] of factory.arrivals.sweep()) {
+      const ex = ex0 + 0.04
+      const ez = ez0 + 0.04
+      for (let i = 0; i < boxes.length; i++) {
+        const [x0, z0, x1, z1] = boxes[i]
+        const cx = (x0 + x1) / 2 - x
+        const cz = (z0 + z1) / 2 - z
+        const bx = (x1 - x0) / 2
+        const bz = (z1 - z0) / 2
+        if (Math.abs(cx) > ex * Math.abs(hx) + ez * Math.abs(hz) + bx || Math.abs(cz) > ex * Math.abs(hz) + ez * Math.abs(hx) + bz) continue
+        if (Math.abs(cx * hx + cz * hz) > ex + bx * Math.abs(hx) + bz * Math.abs(hz)) continue
+        if (Math.abs(-cx * hz + cz * hx) > ez + bx * Math.abs(hz) + bz * Math.abs(hx)) continue
+        vh.add(`box ${i} at ${x.toFixed(2)},${z.toFixed(2)}`)
+      }
+      for (const [px, pz] of kerbs) {
+        const dx = px - x
+        const dz = pz - z
+        if (Math.abs(dx * hx + dz * hz) < ex && Math.abs(-dx * hz + dz * hx) < ez) vh.add(`kerb ${px.toFixed(2)},${pz.toFixed(2)} at ${x.toFixed(2)},${z.toFixed(2)}`)
+      }
+    }
+    console.info(vh.size ? `[arrivals sweep] ${vh.size} contacts:\n${[...vh].slice(0, 12).join('\n')}` : '[arrivals sweep] clear (car in, bus in, back and out)')
     // and the drones' flights against the same boxes, in 3D: a drone is 0.25 across
     const solids = [...obstacles, ...entries.map((e) => e.bounds)]
     const near = new Map() // one line per object hit, the first contact
@@ -469,6 +546,13 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   // with reduced motion nothing moves on its own, so a frame is drawn only when
   // something changed: the view, a hover, the size
   let dirty = true
+  // the week's visitors (analytics.js): asked once, never waited on; the lab's
+  // visitors arrive once it is in and the intro has finished (arrivals.js)
+  let visitorCount
+  weekVisitors().then((n) => {
+    visitorCount = n ?? 0
+    dirty = true
+  })
   reducedQuery.addEventListener('change', () => (dirty = true))
   function apply() {
     dirty = true
@@ -737,6 +821,10 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       apply()
     }
     stepIntro(dt)
+    if (builds.done && visitorCount !== undefined && !factory.arrivals.started()) {
+      factory.arrivals.start(visitorCount, t, still)
+      dirty = true
+    }
     if (still) {
       for (const e of entries) {
         const on = e.id === hovered || e.id === focused ? 1 : 0
@@ -828,6 +916,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     // dev checks: draw calls, clock
     // dev: jump the clock, e.g. to look at a moment of the truck's cycle
     seek: (to) => void (t = to),
+    arrivals: () => ({ offset: factory.clock(0), ...factory.arrivals.timetable() }), // dev: the visitors' timetable, in factory time (world time + offset)
     drills: (from = 0) => fire.schedule(from), // dev: when each fire drill next starts
     // dev: the world time of an item's next delivery after t (its part goes in)
     nextLoad(id, from = 0) {

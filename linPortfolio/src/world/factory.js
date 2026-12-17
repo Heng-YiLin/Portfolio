@@ -45,6 +45,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ACCENT, GLASS, LAMP, LAMP_SIZE, TAIL, box, clay, cyl, mesh, paint, rbox, textTexture, textured } from './kit.js'
 import { DRONE, approach, droneModel, flyBy, flySlot, hash } from './drones.js'
 import { createTraffic, overlap } from './traffic.js'
+import { createArrivals } from './arrivals.js'
 import { layout } from './items.js'
 import { createWorker } from './workers.js'
 
@@ -652,17 +653,19 @@ export const MAIN_W = 2.0 // two lanes; traffic keeps left
 export const LANE = MAIN_W / 4 // a lane's centre, off the centre line
 const MAIN_END = 60 // the main road runs on past any view either way
 const KERB = { w: 0.06, h: 0.035 }
+// the car park's front (z), back (x), its corners' radii and the gap in its front kerb
+export const CAR_PARK = { zP: -0.3, x0: 6.88, rS: 0.15, rN: 0.12, gap: [7.1, 7.75] }
 const GATE_POST = ROAD_W / 2 + 0.1 // the barrier posts, either side of the centre line
 const roadEdges = (z0) => {
   const xw = ROAD_X - ROAD_W / 2
   const xe = ROAD_X + ROAD_W / 2
   const zA = DOCK.z - SPUR_W / 2
   const zB = DOCK.z + SPUR_W / 2
-  const arc = (cx, cz, a0, a1) => {
+  const arc = (cx, cz, a0, a1, r = KERB_R) => {
     const out = []
     for (let i = 0; i <= 12; i++) {
       const a = a0 + ((a1 - a0) * i) / 12
-      out.push([cx + Math.cos(a) * KERB_R, cz + Math.sin(a) * KERB_R])
+      out.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r])
     }
     return out
   }
@@ -672,6 +675,12 @@ const roadEdges = (z0) => {
   const arcM = (cx, cz, a0, a1) => arc(cx, cz, a0, a1).map(([x, z]) => [cx + (x - cx) * (KERB_M / KERB_R), cz + (z - cz) * (KERB_M / KERB_R)])
   const eastReturn = arcM(xe + KERB_M, zN - KERB_M, Math.PI, Math.PI / 2) // from the lab road's east kerb round onto the main road
   const westReturn = arcM(xw - KERB_M, zN - KERB_M, Math.PI / 2, 0) // from the main road round into the lab road's west kerb
+  // the visitors' car park, off the spur's north side between the noticeboard and
+  // the lab road: in round a return at its mouth, along its front (with a gap to
+  // walk through), round two tight corners and back to the spur's kerb
+  const { zP, x0, rS, rN, gap } = CAR_PARK
+  const parkIn = arc(xw - KERB_R, zP + KERB_R, 0, -Math.PI / 2)
+  const parkBack = [...arc(x0 + rS, zP - rS, Math.PI / 2, Math.PI, rS), ...arc(x0 - rN, zB + rN, 0, -Math.PI / 2, rN)]
   return {
     // the surface's outline, round both junctions
     outline: [
@@ -683,7 +692,8 @@ const roadEdges = (z0) => {
       [-MAIN_END, zS],
       [-MAIN_END, zN],
       ...westReturn,
-      ...arc(xw - KERB_R, zB + KERB_R, 0, -Math.PI / 2),
+      ...parkIn,
+      ...parkBack,
       [xBay, zB],
       [xBay, zA],
       ...arc(xw - KERB_R, zA - KERB_R, Math.PI / 2, 0),
@@ -694,10 +704,11 @@ const roadEdges = (z0) => {
     kerbs: [
       [[xw, z0], [xe, z0], ...eastReturn, [MAIN_END, zN]],
       [[xBay + 0.05, zA], ...arc(xw - KERB_R, zA - KERB_R, Math.PI / 2, 0), [xw, z0]],
-      [[-MAIN_END, zN], ...westReturn, ...arc(xw - KERB_R, zB + KERB_R, 0, -Math.PI / 2), [xBay + 0.05, zB]],
+      [[-MAIN_END, zN], ...westReturn, ...parkIn, [gap[1], zP]],
+      [[gap[0], zP], ...parkBack, [xBay + 0.05, zB]],
       [[-MAIN_END, zS], [MAIN_END, zS]],
     ],
-    mouth: zB + KERB_R, // where the lab road's centre dashes start
+    mouth: zP + KERB_R, // where the lab road's centre dashes start
     end: zN - 0.32, // and where they stop, short of the give-way line
     giveWay: xw - 0.12,
     mainGiveWay: zN - 0.1,
@@ -1090,13 +1101,14 @@ export function createFactory({ ink }) {
   workers.push(guard)
   const near = { x: 0, z: 0 } // the truck nearest the gate, each frame
   const turnAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
-  function crew(c, bk, still) {
-    // the guard: watches each truck come up, works the boom (a hand to the post's
-    // control as it rises), and waves the truck through while it is up
-    const watch = still ? 0 : Math.max(bk, boomK(c + 2.5))
+  function crew(T, bk, still) {
+    // the guard: watches each truck (or visitors' car or bus) come up, works the
+    // boom (a hand to the post's control as it rises), and waves it through while
+    // it is up
+    const watch = still ? 0 : Math.max(bk, boomAt(T + 2.5))
     const rest = yawOf(1, 0.35)
     guard.group.rotation.y = turnAng(rest, yawOf(near.x - GUARD[0], near.z - GUARD[1]), watch * 0.9)
-    const rising = still ? 0 : boomK(c + 0.2) - bk // > 0 while the arm goes up
+    const rising = still ? 0 : boomAt(T + 0.2) - bk // > 0 while the arm goes up
     guard.state.reach = Math.min(0.45, Math.max(0, rising) * 30)
     guard.state.wave = still ? 0 : smooth(0.97, 1, bk) // waves it through while the arm is fully up
   }
@@ -1299,6 +1311,76 @@ export function createFactory({ ink }) {
   }
   const traffic = createTraffic({ cycle: CYCLE, far: X_FAR, v: V_MAIN, east: EAST_Z, west: WEST_Z, clash })
   traffic.parts.forEach((g) => add(g))
+
+  /* the visitors' car, or bus (arrivals.js), kept clear of the trucks and traffic */
+  const cornersIn = (f, box) => {
+    for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const x = f.x + f.hx * a * (f.len / 2) - f.hz * b * (f.w / 2)
+      const z = f.z + f.hz * a * (f.len / 2) + f.hx * b * (f.w / 2)
+      if (x > box.x0 && x < box.x1 && z > box.z0 && z < box.z1) return true
+    }
+    return false
+  }
+  const tp3 = newPose()
+  // would a visitors' vehicle with footprint f at factory time T touch a truck or
+  // a passing car, or share the junction with a truck turning through it?
+  const busy = (T, f) => {
+    const k = Math.floor(T / CYCLE)
+    const inJ = cornersIn(f, JUNCTION)
+    for (const kk of [k - 1, k, k + 1]) {
+      const p = truckPose(T - kk * CYCLE, tp3)
+      if (!p.on) continue
+      if (overlap(f, { ...footOf(p), len: TRUCK.len + 0.7 }, 0.05)) return true
+      if (inJ && inJunction(p)) return true
+    }
+    for (const g of traffic.footprints(T)) if (overlap(f, { ...g, len: g.len + 1.2 }, 0.05)) return true
+    return false
+  }
+  const overArmOf = (f, m = 0.12) => {
+    for (const [x, z] of armPts) {
+      const u = (x - f.x) * f.hx + (z - f.z) * f.hz
+      const v = -(x - f.x) * f.hz + (z - f.z) * f.hx
+      if (Math.abs(u) < f.len / 2 + m && Math.abs(v) < f.w / 2 + m) return true
+    }
+    return false
+  }
+  const arrivals = createArrivals({
+    add,
+    workers,
+    polyPath,
+    integrate,
+    sampleLeg,
+    timing,
+    straight,
+    sidestep,
+    lanes: { NORTH_X, SOUTH_X, EAST_Z, X_FAR },
+    speeds: { V_MAIN, V_TURN, V_LAB_IN, V_LAB, V_CRAWL },
+    busy,
+    overArm: overArmOf,
+    gateAt: GATE,
+  })
+  // the boom at factory time T: the trucks' passes and the visitors', merged the
+  // same way (a short gap keeps the arm up)
+  const boomAt = (T) => {
+    if (!arrivals.started()) return boomK(T)
+    const k = Math.floor(T / CYCLE)
+    const w = []
+    for (const kk of [k - 1, k, k + 1, k + 2]) for (const [a, b] of GATE_PASSES) w.push([a + kk * CYCLE - BOOM_M, b + kk * CYCLE + BOOM_M])
+    for (const [a, b] of arrivals.windowsNear(T)) w.push([a - BOOM_M, b + BOOM_M])
+    w.sort((x, y) => x[0] - y[0])
+    let kb = 0
+    let cur = null
+    const fold = () => cur && (kb = Math.max(kb, smooth(cur[0] - BOOM_UP, cur[0], T) * (1 - smooth(cur[1], cur[1] + BOOM_DOWN, T))))
+    for (const x of w) {
+      if (cur && x[0] - cur[1] < BOOM_UP + BOOM_DOWN) cur[1] = Math.max(cur[1], x[1])
+      else {
+        fold()
+        cur = [...x]
+      }
+    }
+    fold()
+    return kb
+  }
 
   // dev: the whole route as poses every few cm, for a clearance sweep
   const truckSweep = () => {
@@ -1559,10 +1641,23 @@ export function createFactory({ ink }) {
       tk.door.scale.y = sy
       tk.door.position.y = tk.y0 + tk.H - 0.02 - (sy * (tk.H - 0.04)) / 2
     }
-    const bk = still ? 0 : boomK(c)
+    // the visitors' car or bus, and the visitors; the guard watches the vehicle
+    // nearest the gate, theirs or a truck
+    for (const f of arrivals.draw(t, still)) {
+      const ax = f.x - (f.hx * f.len) / 2
+      const az = f.z - (f.hz * f.len) / 2
+      const kk = Math.max(0, Math.min(f.len, (GATE[0] - ax) * f.hx + (GATE[1] - az) * f.hz))
+      const gp = Math.hypot(GATE[0] - (ax + f.hx * kk), GATE[1] - (az + f.hz * kk))
+      if (gp < gap) {
+        gap = gp
+        near.x = f.x
+        near.z = f.z
+      }
+    }
+    const bk = still ? 0 : boomAt(t)
     arm.rotation.x = -1.35 * bk
     /* the gate guard */
-    crew(c, bk, still)
+    crew(t, bk, still)
     traffic.draw(t, still)
 
     /* every box of this cycle and the two before it */
@@ -1883,6 +1978,37 @@ export function createFactory({ ink }) {
     // for the fire drill: factory time from world time, when a station's part goes
     // into its machine within a cycle, and the station's worker
     clock: (t) => t + CYCLE * 3 + OPEN_C,
+    // the visitors (arrivals.js): start(count, world time) once the week's count is
+    // in; check() is the dev sweep of their vehicles against the trucks, the
+    // traffic and the boom
+    arrivals: {
+      start: (count, t, still) => arrivals.start(count, still ? STILL_T : t + CYCLE * 3 + OPEN_C),
+      started: arrivals.started,
+      mode: arrivals.mode,
+      timetable: arrivals.timetable,
+      sweep: arrivals.sweep,
+      reset: arrivals.reset,
+      visitors: arrivals.visitors,
+      check(t0, span) {
+        const hits = new Map()
+        let n = 0
+        let late = null
+        const p = newPose()
+        for (let T = t0; T < t0 + span; T += 0.05) {
+          const ours = arrivals.footprints(T)
+          if (!ours.length) continue
+          const others = traffic.footprints(T).map((f) => ({ ...f, who: 'car' }))
+          const k = Math.floor(T / CYCLE)
+          for (const kk of [k - 1, k, k + 1]) if (truckPose(T - kk * CYCLE, p).on) others.push({ ...footOf(p), who: `truck ${kk}` })
+          for (const f of ours) {
+            n++
+            for (const g of [...others, ...ours.filter((x) => x !== f)]) if (overlap(f, g, 0.02) && !hits.has(g.who ?? 'ours')) hits.set(g.who ?? 'ours', `${g.who ?? 'our other vehicle'} at T ${T.toFixed(2)} (${f.x.toFixed(2)},${f.z.toFixed(2)} vs ${g.x.toFixed(2)},${g.z.toFixed(2)}; busy ${busy(T, f)})`)
+            if (overArmOf(f, 0.05) && boomAt(T) < 0.999 && !late) late = T
+          }
+        }
+        return { hits: [...hits.values()], late, samples: n }
+      },
+    },
     loadPhase(id) {
       const st = stations.find((x) => x.id === id)
       return mod(T_OPEN + st.k * GAP + WALK + st.route / SPEED + LOAD_AT, CYCLE)
