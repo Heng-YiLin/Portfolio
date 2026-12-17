@@ -16,7 +16,7 @@ const STOOLS = [[-6.27, 0.55], [-5.43, 0.55], [-5.85, 0.97]] // west, east, sout
 const SCREEN = [-5.95, -0.2] // faces +z, over the table
 const DESK = [-5.85, 1.76] // a bench along x, its two seats on the +z side
 const SEATS = [[-6.07, 2.03], [-5.63, 2.03]]
-const COUNTER = [-6.75, 0.2] // the coffee counter, its front facing +x
+const COUNTER = [-6.8, -0.3] // the coffee counter, its front facing +x
 
 const SEAT_H = 0.16 // a seated figure's seat (as the other desks)
 
@@ -108,9 +108,9 @@ const cup = [COUNTER[0] + 0.33, COUNTER[1]]
 const stage = [-5.55, -0.06]
 const presenter = [
   { to: 12.5, pose: 'drink', at: cup, yaw: W },
-  { to: 16, walk: [cup, [-6.1, 0.02], stage] },
+  { to: 16, walk: [cup, [-6.1, 0.05], stage] },
   { to: 40, pose: 'present', at: stage, yaw: yawTo(stage, TABLE) },
-  { to: 43.5, walk: [stage, [-6.1, 0.02], cup] },
+  { to: 43.5, walk: [stage, [-6.1, 0.05], cup] },
   { to: PERIOD, pose: 'drink', at: cup, yaw: W },
 ]
 
