@@ -25,7 +25,7 @@ import { ACCENT, CSS, INK, PAPER, clay, mergeStatic, mesh, rbox, textTexture } f
 import { LAUNCH_WATCH, builders, layout } from './items.js'
 import { CYCLE, EDGE, createFactory } from './factory.js'
 import { KIT_BOXES, L, LAUNCH_EVERY, launchPose, runwayPieces } from './airfield.js'
-import { COMMONS_PEOPLE, commonsPieces } from './commons.js'
+import { COMMONS_FLOOR, COMMONS_PEOPLE, commonsPieces } from './commons.js'
 import { createFire } from './fire.js'
 import { createInk } from './ink.js'
 import { HIDDEN, createBatches } from './batch.js'
@@ -289,6 +289,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   }
   lives.push(factory.live)
   floors.push(...factory.decks)
+  floors.push(COMMONS_FLOOR) // the commons' plinth
   const grounded = workers.filter((wk) => wk.grounded)
   // dev: every grounded figure's feet (or knees) on the floor under it, sampled
   // across a cycle: logs [feet] clear or the offenders
