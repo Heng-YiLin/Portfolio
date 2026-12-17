@@ -8,7 +8,7 @@
 //
 // The vehicles are plain clay groups, so batch.js and ink.js draw them with
 // everything else: they add no draw calls. Each kind has a pool of them.
-import { ExtrudeGeometry, Group, Shape, Vector2 } from 'three'
+import { Color, ExtrudeGeometry, Group, Shape, Vector2 } from 'three'
 import { GLASS, LAMP, LAMP_SIZE, TAIL, box, clay, cyl, mesh, paint, rbox } from './kit.js'
 
 export const KINDS = {
@@ -18,6 +18,14 @@ export const KINDS = {
 }
 const MIX = ['car', 'car', 'van', 'car', 'lorry', 'van', 'car', 'lorry'] // drawn by hash: cars most
 const POOL = 6 // of each kind, more than can be on the road at once
+// Each pool is five clay greys and one muted colour (the car's blue, the van's
+// sage, the lorry cab's teal), and each vehicle draws its tone by hash, so about
+// one in COLOURED keeps a colour and the greys don't all read as one.
+// The greys are clay's own cool hue and saturation, over a wider lightness than
+// clay() gives (0.66 up), so the tones read apart on the road.
+const GREYS = [0.5, 0.78, 0.38, 0.9, 0.64].map((l) => new Color().setHSL(0.59, 0.1, l).getHex())
+const COLOUR = { car: 0x8d9cb3, van: 0xa7b2a5, lorry: 0x8aa3a6 }
+const COLOURED = 4.5
 
 const glass = paint(GLASS)
 const tyre = paint(0x262b31)
@@ -37,9 +45,8 @@ const prism = (pts, width, mat, opts) => {
   return mesh(g, mat, opts)
 }
 
-function car() {
+function car(body) {
   const g = new Group()
-  const body = paint(0x8d9cb3) // a muted blue
   const { len, w } = KINDS.car
   g.add(rbox(len, 0.14, w, 0.04, body, { pos: [0, 0.135, 0] }))
   g.add(rbox(0.4, 0.12, w - 0.04, 0.04, body, { pos: [-0.05, 0.255, 0] }))
@@ -50,9 +57,8 @@ function car() {
   return g
 }
 // a boxy van: a short nose under a raked windscreen, side windows up front
-function van() {
+function van(body) {
   const g = new Group()
-  const body = paint(0xa7b2a5) // a muted sage
   const { len, w } = KINDS.van
   const back = -len / 2
   const xs = len / 2 - 0.2 // where the screen meets the roof
@@ -66,10 +72,9 @@ function van() {
   return g
 }
 // a small lorry: a cab with a windscreen and side windows, a box on a chassis
-function lorry() {
+function lorry(cab) {
   const g = new Group()
   const { len, w } = KINDS.lorry
-  const cab = paint(0x8aa3a6) // a muted teal
   g.add(box(len - 0.06, 0.05, w - 0.12, clay(0x3b4148), { pos: [0, 0.12, 0] }))
   const cx = len / 2 - 0.17
   g.add(rbox(0.34, 0.34, w - 0.02, 0.04, cab, { pos: [cx, 0.3, 0] }))
@@ -110,8 +115,9 @@ export function createTraffic({ cycle, far, v, east, west, clash }) {
   const pools = Object.fromEntries(
     Object.keys(BUILD).map((kind) => [
       kind,
-      Array.from({ length: POOL }, () => {
-        const g = BUILD[kind]()
+      Array.from({ length: POOL }, (_, i) => {
+        // slot POOL - 1 is the coloured one
+        const g = BUILD[kind](paint(i < GREYS.length ? GREYS[i] : COLOUR[kind]))
         g.userData.live = true
         g.visible = false
         g.position.set(0, 0, east) // pops in with the road's ring in the intro
@@ -153,6 +159,8 @@ export function createTraffic({ cycle, far, v, east, west, clash }) {
       let t = k * cycle + hash(k, dir) * 4
       for (let i = 0; t < (k + 1) * cycle - GAP; i++) {
         const car = { k, i, dir, t0: t, kind: MIX[Math.floor(hash(k * 7 + i, dir * 3) * MIX.length)] }
+        const h = hash(k * 5 + i, dir * 11)
+        car.tone = h < 1 / COLOURED ? POOL - 1 : Math.floor(((h - 1 / COLOURED) / (1 - 1 / COLOURED)) * GREYS.length)
         if (clear(car)) out.push(car)
         else if (import.meta.env.DEV) dropped.push(car)
         t += GAP + hash(k + i * 13, dir) * 7.5
@@ -169,14 +177,21 @@ export function createTraffic({ cycle, far, v, east, west, clash }) {
     for (const kk of [k - 1, k]) if (kk >= 0) for (const car of cycleCars(kk)) if (T >= car.t0 && T < car.t0 + LIFE) out.push(car)
     return out
   }
-  const used = { car: 0, van: 0, lorry: 0 }
   const p = {}
+  // the vehicle's own tone if that slot is free, else the next free grey
+  const slot = (pool, tone) => {
+    if (!pool[tone].visible) return pool[tone]
+    for (let j = 1; j < GREYS.length; j++) {
+      const g = pool[(tone + j) % GREYS.length]
+      if (!g.visible) return g
+    }
+    return null
+  }
   function draw(T, still) {
     parts.forEach((g) => (g.visible = false))
     if (still) return // reduced motion: no traffic
-    used.car = used.van = used.lorry = 0
     for (const car of onRoad(T)) {
-      const g = pools[car.kind][used[car.kind]++]
+      const g = slot(pools[car.kind], car.tone)
       if (!g) continue
       at(car, T, p)
       g.visible = true
