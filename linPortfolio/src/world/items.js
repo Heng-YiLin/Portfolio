@@ -567,6 +567,8 @@ function homelab() {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.05, Hr, 0.05, frame, { pos: [sx * (W / 2 - 0.025), Hr / 2, sz * (D / 2 - 0.025)] }))
   g.add(box(W, 0.05, D, frame, { pos: [0, Hr, 0] }))
   g.add(box(W, 0.06, D, frame, { pos: [0, 0.03, 0] }))
+  // closed sides, so it reads as one cabinet; the front stays open for the LEDs and the tray
+  for (const sx of [-1, 1]) g.add(box(0.02, Hr - 0.06, D - 0.1, clay(0x4b525a), { pos: [sx * (W / 2 - 0.012), Hr / 2, 0] }))
   const units = [0.18, 0.28, 0.18, 0.12, 0.28, 0.18, 0.12]
   let y = 0.12
   const spots = []
