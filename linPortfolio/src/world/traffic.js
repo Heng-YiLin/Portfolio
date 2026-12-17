@@ -8,8 +8,8 @@
 //
 // The vehicles are plain clay groups, so batch.js and ink.js draw them with
 // everything else: they add no draw calls. Each kind has a pool of them.
-import { Group } from 'three'
-import { box, clay, cyl, paint, rbox } from './kit.js'
+import { ExtrudeGeometry, Group, Shape, Vector2 } from 'three'
+import { box, clay, cyl, mesh, paint, rbox } from './kit.js'
 
 export const KINDS = {
   car: { len: 0.74, w: 0.38 },
@@ -21,7 +21,22 @@ const POOL = 6 // of each kind, more than can be on the road at once
 
 const glass = paint(0x3d4a5c)
 const tyre = paint(0x262b31)
+const lamp = paint(0xeef0e6) // headlamps: pale
+const tail = paint(0xb8615a) // tail lamps: a muted red
+// a part with no ink edges of its own (lamps): too small to outline
+const bare = (m) => ((m.userData.noEdges = true), m)
 const wheel = (g, r, x, z) => g.add(cyl(r, r, 0.05, tyre, { pos: [x, r, z], rot: [Math.PI / 2, 0, 0] }, 14))
+// a pair of lamps either side of centre, on the face at x (nose or tail)
+const lamps = (g, x, y, z, mat, size = 0.045) => {
+  for (const s of [-1, 1]) g.add(bare(box(0.012, size * 0.7, size, mat, { pos: [x, y, s * z] })))
+}
+// a side profile (x, y points, front at +x) extruded across the width, centred on z
+const prism = (pts, width, mat, opts) => {
+  const shape = new Shape(pts.map(([x, y]) => new Vector2(x, y)))
+  const g = new ExtrudeGeometry(shape, { depth: width, bevelEnabled: false }).translate(0, 0, -width / 2)
+  return mesh(g, mat, opts)
+}
+
 function car() {
   const g = new Group()
   const body = paint(0x8d9cb3) // a muted blue
@@ -34,32 +49,35 @@ function car() {
   for (const x of [-0.24, 0.24]) for (const s of [-1, 1]) wheel(g, 0.065, x, s * (w / 2 - 0.02))
   return g
 }
+// a boxy van: a short nose under a raked windscreen, side windows up front
 function van() {
   const g = new Group()
   const body = paint(0xa7b2a5) // a muted sage
   const { len, w } = KINDS.van
-  g.add(rbox(len, 0.34, w, 0.04, body, { pos: [0, 0.25, 0] }))
-  const screen = box(0.012, 0.11, w - 0.08, glass, { pos: [len / 2 + 0.002, 0.33, 0] })
-  screen.userData.noEdges = true
-  g.add(screen)
-  for (const s of [-1, 1]) {
-    const side = box(0.16, 0.09, 0.012, glass, { pos: [len / 2 - 0.12, 0.33, s * (w / 2 + 0.002)] })
-    side.userData.noEdges = true
-    g.add(side)
-  }
+  const back = -len / 2
+  const xs = len / 2 - 0.2 // where the screen meets the roof
+  g.add(rbox(xs - back, 0.34, w, 0.04, body, { pos: [(xs + back) / 2, 0.25, 0] }))
+  g.add(rbox(0.22, 0.17, w, 0.04, body, { pos: [len / 2 - 0.11, 0.165, 0] })) // the nose
+  g.add(prism([[xs - 0.01, 0.25], [len / 2 - 0.06, 0.25], [xs - 0.01, 0.41]], w - 0.04, glass)) // the windscreen
+  for (const s of [-1, 1]) g.add(bare(box(0.16, 0.1, 0.012, glass, { pos: [xs - 0.1, 0.33, s * (w / 2 + 0.002)] })))
+  lamps(g, len / 2 + 0.002, 0.18, w / 2 - 0.07, lamp)
+  lamps(g, back - 0.002, 0.2, w / 2 - 0.06, tail)
   for (const x of [-0.3, 0.3]) for (const s of [-1, 1]) wheel(g, 0.07, x, s * (w / 2 - 0.02))
   return g
 }
+// a small lorry: a cab with a windscreen and side windows, a box on a chassis
 function lorry() {
   const g = new Group()
   const { len, w } = KINDS.lorry
   const cab = paint(0x8aa3a6) // a muted teal
   g.add(box(len - 0.06, 0.05, w - 0.12, clay(0x3b4148), { pos: [0, 0.12, 0] }))
-  g.add(rbox(0.34, 0.34, w - 0.02, 0.04, cab, { pos: [len / 2 - 0.17, 0.3, 0] }))
-  const screen = box(0.012, 0.11, w - 0.1, glass, { pos: [len / 2 + 0.002, 0.38, 0] })
-  screen.userData.noEdges = true
-  g.add(screen)
+  const cx = len / 2 - 0.17
+  g.add(rbox(0.34, 0.34, w - 0.02, 0.04, cab, { pos: [cx, 0.3, 0] }))
+  g.add(bare(box(0.012, 0.12, w - 0.1, glass, { pos: [len / 2 + 0.002, 0.38, 0] })))
+  for (const s of [-1, 1]) g.add(bare(box(0.2, 0.11, 0.012, glass, { pos: [cx + 0.03, 0.38, s * (w / 2 - 0.008)] })))
+  lamps(g, len / 2 + 0.002, 0.2, w / 2 - 0.07, lamp, 0.04)
   g.add(rbox(len - 0.4, 0.46, w, 0.02, clay(0xc2c8cf), { pos: [-0.18, 0.39, 0] }))
+  lamps(g, -len / 2 - 0.002, 0.2, w / 2 - 0.06, tail, 0.05)
   for (const x of [-0.45, -0.25, 0.45]) for (const s of [-1, 1]) wheel(g, 0.08, x, s * (w / 2 - 0.03))
   return g
 }
