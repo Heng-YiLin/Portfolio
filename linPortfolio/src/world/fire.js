@@ -129,6 +129,7 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
     stand.add(box(0.025, 0.2, 0.025, m, { pos: [-0.045, 0.1, 0] }))
     stand.add(box(0.05, 0.012, 0.05, m, { pos: [-0.02, 0.15, 0] }))
     stand.position.set(d.stand[0], 0, d.stand[1])
+    stand.userData.band = 3 // all in one ring, whose merge already has their grey: no extra draw calls
     parts.push(stand)
     return { ...d, i, it, fire, wk, home, lp: loadPhase(d.id) }
   })
@@ -443,5 +444,14 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
       return [dr.id, null]
     })
 
-  return { parts, mesh: fx, pre, post, draw, schedule, drills }
+  // whether a machine's drill is on at world time t (with a second either side)
+  const busy = (id, t) => {
+    for (const dt of [-1, 0, 1]) {
+      const a = active(clock(t + dt))
+      if (a && a.dr.id === id && a.tau < 20) return true
+    }
+    return false
+  }
+
+  return { parts, mesh: fx, pre, post, draw, schedule, drills, busy }
 }

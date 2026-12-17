@@ -19,6 +19,10 @@ const cue = (ld, start, dur) => {
 }
 // 0 at rest, 1 while a timed run is going, easing in and out over 0.4 s
 const smoothRun = (ld, start, dur) => cue(ld, start, 0.4) * (1 - cue(ld, start + dur - 0.4, 0.4))
+const smooth = (a, b, x) => {
+  const k = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return k * k * (3 - 2 * k)
+}
 const pulse = (ld, start, up, hold, down) => cue(ld, start, up) * (1 - cue(ld, start + up + hold, down))
 
 /* ------------------------------------------------------------ helpers */
@@ -566,6 +570,7 @@ function homelab() {
   const units = [0.18, 0.28, 0.18, 0.12, 0.28, 0.18, 0.12]
   let y = 0.12
   const spots = []
+  const unitAt = [] // each unit's first LED, and its height
   // one server is on rails: it slides out when a new blade arrives
   const tray = new Group()
   tray.userData.live = true
@@ -574,11 +579,15 @@ function homelab() {
     if (i === 4) tray.add(u)
     else g.add(u)
     const n = h > 0.2 ? 6 : 4
+    unitAt.push([spots.length, y + h / 2])
     for (let p = 0; p < n; p++) spots.push([-W / 2 + 0.12 + p * 0.06, y + h / 2, i === 4])
     y += h + 0.04
   })
   g.add(tray)
-  const leds = new InstancedMesh(new BoxGeometry(0.03, 0.03, 0.01), new MeshBasicMaterial({ toneMapped: false }), spots.length)
+  // the LEDs, and after them four halo squares (two beeps, each a square and the
+  // same turned 45 degrees, so it reads round), in the same instanced mesh
+  const HALO = spots.length
+  const leds = new InstancedMesh(new BoxGeometry(0.03, 0.03, 0.01), new MeshBasicMaterial({ toneMapped: false }), spots.length + 4)
   leds.userData.live = true
   const m4 = new Matrix4()
   const base = new Color(0xf2f4f7) // white status lights, with one blue
@@ -589,7 +598,46 @@ function homelab() {
     leds.setMatrixAt(i, m4.makeTranslation(x, yy, D / 2 - 0.035))
     leds.setColorAt(i, base)
   })
+  for (let i = HALO; i < HALO + 4; i++) {
+    leds.setMatrixAt(i, m4.makeScale(0, 0, 0))
+    leds.setColorAt(i, base)
+  }
   g.add(leds)
+  // the beeps: every 16 s two units beep green (a quick double blink with a halo);
+  // every third period one goes red instead and blinks until the ladder fixer has
+  // climbed to it and worked on it, then beeps green. All by the clock, so seekable;
+  // none near the rack's fire drill. The LEDs sit on the left, clear of its vent.
+  const P = 16
+  const GREEN = new Color(0x2f9e5b)
+  const RED = new Color(0xd64545)
+  const faceA = new Color(0x3b4148)
+  const faceB = new Color(0x4b525a)
+  const RED_AT = 3.5 // within a red period: red from here,
+  const FIXED_AT = 10.5 // and green again here
+  const bump = (x, a, b) => (x > a && x < b ? Math.sin(((x - a) / (b - a)) * Math.PI) : 0)
+  const beep = (x) => Math.max(bump(x, 0, 0.14), bump(x, 0.24, 0.38), x > 0.38 ? 0.35 * (1 - smooth(0.38, 1.1, x)) : 0)
+  const unitOf = (q, j) => [1, 5, 2, 6, 0, 3][(q * 2 + j * 3) % 6] // never the tray (unit 4)
+  let quietFn = () => false
+  const events = (t) => {
+    // the beeps on at t: [unit, colour, brightness]
+    const q = Math.floor(t / P)
+    const u = t - q * P
+    if (quietFn(q * P) || quietFn(q * P + P / 2) || quietFn(q * P + P)) return { q, u, list: [], red: null }
+    const red = q % 3 === 1 ? unitOf(q, 0) : null
+    const list = []
+    if (red === null) {
+      list.push([unitOf(q, 0), GREEN, beep(u - 2.0)])
+      list.push([unitOf(q, 1), GREEN, beep(u - 9.0)])
+    } else {
+      // a beep, then a slow red blink until it is fixed, then a green beep
+      const blink = u > RED_AT + 0.6 && Math.sin((u - RED_AT) * 5) > 0.3 ? 0.75 : 0
+      list.push([red, RED, u >= RED_AT && u < FIXED_AT ? Math.max(beep(u - RED_AT), 0.25 + blink) : 0])
+      list.push([red, GREEN, beep(u - FIXED_AT)])
+    }
+    return { q, u, list, red }
+  }
+  const FIX = { k: 0, y: 0, moving: false }
+  const LOOK = { k: 0, x: 0, z: 0 }
   // cable down to a patch box on the floor
   g.add(box(0.3, 0.16, 0.24, clay(0x5d656e), { pos: [0.75, 0.08, 0.35] }))
   g.add(cyl(0.015, 0.015, 0.8, clay(0x3a4048), { pos: [0.6, 0.4, 0.38], rot: [0, 0, 0.55] }, 8))
@@ -598,9 +646,37 @@ function homelab() {
   l.rotation.y = 0.5
   g.add(l)
   const tmp = new Color()
+  const hm = new Matrix4()
+  const hr = new Matrix4()
+  const hr2 = new Matrix4()
   return {
     group: g,
     size: [1.9, 1.5],
+    before(t, still, wks, quiet) {
+      quietFn = quiet
+      const [fixer, typist] = wks
+      if (!fixer) return
+      fixer.state.fix = null
+      if (still) return
+      const ev = events(t)
+      if (ev.red === null) return
+      // the fixer climbs to the unit, works on it, and climbs back to its round
+      const u = ev.u
+      const up = [RED_AT + 0.4, RED_AT + 2.2]
+      const down = [FIXED_AT + 0.6, FIXED_AT + 2.4]
+      FIX.k = smooth(up[0], up[1], u) * (1 - smooth(down[0], down[1], u))
+      FIX.y = Math.min(1.1, Math.max(0.05, unitAt[ev.red][1] + 0.1 - 0.42))
+      FIX.moving = (u > up[0] && u < up[1]) || (u > down[0] && u < down[1])
+      fixer.state.fix = FIX
+      // the one at the patch box looks round at it
+      if (typist && !typist.state.alarm) {
+        const p = fixer.group.parent?.position
+        LOOK.k = smooth(RED_AT + 0.2, RED_AT + 0.9, u) * (1 - smooth(RED_AT + 2.6, RED_AT + 3.4, u))
+        LOOK.x = (p?.x ?? 0) - 0.2
+        LOOK.z = (p?.z ?? 0) + D / 2
+        typist.state.alarm = LOOK.k > 0 ? LOOK : null
+      }
+    },
     workers: [
       { role: 'ladder', pos: [-0.72, 0.1, 0.52], rot: Math.PI + 0.5, climb: { from: 0.05, to: 0.8 }, hat: true, phase: 8 },
       { role: 'type', pos: [0.75, 0.16, 0.6], rot: Math.PI },
@@ -614,6 +690,26 @@ function homelab() {
       phases.forEach(([ph, rate], i) => {
         leds.setColorAt(i, tmp.copy(Math.sin(t * rate + ph) > -0.2 ? (i === 3 ? blue : base) : off))
       })
+      // the beeps over them: the unit's first LED takes the colour, with a halo
+      let h = HALO
+      for (let i = HALO; i < HALO + 4; i++) leds.setMatrixAt(i, m4.makeScale(0, 0, 0))
+      if (!still) {
+        for (const [unit, col, b] of events(t).list) {
+          if (b < 0.02 || h >= HALO + 4) continue
+          const [i, yy] = unitAt[unit]
+          const x = spots[i][0]
+          leds.setColorAt(i, tmp.copy(off).lerp(col, Math.min(1, 0.35 + b)))
+          const hs = 1.4 + 1.6 * b
+          const hc = tmp.copy(unit % 2 ? faceB : faceA).lerp(col, 0.25 + 0.3 * b)
+          for (const rz of [0, Math.PI / 4]) {
+            hm.makeTranslation(x, yy, D / 2 - 0.039).multiply(hr.makeRotationZ(rz)).multiply(hr2.makeScale(hs, hs, 0.05))
+            leds.setMatrixAt(h, hm)
+            leds.setColorAt(h, hc)
+            h++
+          }
+        }
+      }
+      leds.instanceMatrix.needsUpdate = true
       leds.instanceColor.needsUpdate = true
     },
   }
@@ -762,12 +858,41 @@ function digicam() {
   const D = 0.5
   g.add(rbox(W, Hc, D, 0.12, body, { pos: [0, Hc / 2, 0] }))
   g.add(cyl(0.36, 0.38, 0.14, body, { pos: [0.2, Hc / 2, D / 2 + 0.07], rot: [Math.PI / 2, 0, 0] }, 36))
-  // the lens barrel: with a fresh battery in, it extends, holds, and draws back
-  const lens = new Group()
+  // the lens: with a fresh battery in, the barrel telescopes out in two rings,
+  // the iris opens on the glass, the camera takes a shot (a quick blink of the
+  // blades), and then it all closes and draws back in
+  const lens = new Group() // the outer ring, out of the body
   lens.userData.live = true
-  lens.add(cyl(0.28, 0.28, 0.16, dark, { pos: [0, 0, 0.09], rot: [Math.PI / 2, 0, 0], shadow: false }, 36))
-  lens.add(cyl(0.22, 0.22, 0.2, body, { pos: [0, 0, 0.0], rot: [Math.PI / 2, 0, 0], shadow: false }, 32))
-  lens.add(cyl(0.16, 0.16, 0.02, clay(0x5d656e), { pos: [0, 0, 0.17], rot: [Math.PI / 2, 0, 0], shadow: false }, 28))
+  lens.add(cyl(0.28, 0.28, 0.16, dark, { pos: [0, 0, 0.0], rot: [Math.PI / 2, 0, 0], shadow: false }, 36))
+  const inner = new Group() // the inner ring, out of the outer one
+  inner.userData.live = true
+  inner.add(cyl(0.22, 0.22, 0.16, body, { pos: [0, 0, 0.0], rot: [Math.PI / 2, 0, 0], shadow: false }, 32))
+  // the glass, deep blue-grey with a small paper-white highlight: plain colours,
+  // so they merge into the inner ring's one mesh
+  inner.add(cyl(0.165, 0.165, 0.004, paint(0x26354a), { pos: [0, 0, 0.081], rot: [Math.PI / 2, 0, 0], shadow: false }, 32))
+  inner.add(cyl(0.032, 0.032, 0.004, paint(0xeef1f4), { pos: [-0.06, 0.07, 0.0835], rot: [Math.PI / 2, 0, 0], scale: [1.5, 1, 0.8], shadow: false }, 16))
+  // the iris: six flat blades, each a wedge from the rim to the centre, that draw
+  // back toward the rim (and turn a little) to open
+  const blade = new BufferGeometry().setFromPoints([new Vector3(0, 0, 0), new Vector3(Math.sin(0.58) * 0.165, Math.cos(0.58) * 0.165, 0), new Vector3(-Math.sin(0.58) * 0.165, Math.cos(0.58) * 0.165, 0)].map((v) => v.sub(new Vector3(0, 0.165, 0))))
+  blade.computeVertexNormals()
+  const blades = new InstancedMesh(blade, new MeshBasicMaterial({ side: DoubleSide }), 6)
+  blades.position.z = 0.087
+  const shade = [new Color(0x1b2027), new Color(0x262c34)]
+  for (let i = 0; i < 6; i++) blades.setColorAt(i, shade[i % 2])
+  inner.add(blades)
+  const bm = new Matrix4()
+  const bq = new Matrix4()
+  const setIris = (open) => {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + open * 0.5
+      // the blade's base sits on the rim; it shrinks toward it as the iris opens
+      bm.makeRotationZ(a).multiply(bq.makeTranslation(0, 0.165, 0)).multiply(bq.makeScale(1, Math.max(0.04, 1 - open), 1))
+      blades.setMatrixAt(i, bm)
+    }
+    blades.instanceMatrix.needsUpdate = true
+  }
+  setIris(0)
+  lens.add(inner)
   lens.position.set(0.2, Hc / 2, D / 2)
   g.add(lens)
   g.add(box(0.34, 0.14, 0.03, paint(0xf3f5f8), { pos: [-0.55, Hc - 0.18, D / 2 + 0.01] })) // flash
@@ -783,7 +908,19 @@ function digicam() {
       { role: 'idle', pos: [0.75, 0, 0.95], rot: Math.PI * 1.15 },
     ],
     live(t, still, ld) {
-      lens.position.z = D / 2 + 0.2 * pulse(ld, 0.3, 1.2, 3.0, 1.2)
+      if (still) {
+        // reduced motion: closed and drawn in
+        lens.position.z = D / 2 + 0.08
+        inner.position.z = 0
+        setIris(0)
+        return
+      }
+      // out over 0.8 s, the outer ring leading; the iris opens; a shot at 2.9 s; it
+      // holds, closes at 4.4 s, and the barrel draws back in from 4.9 s
+      lens.position.z = D / 2 + 0.08 + 0.12 * pulse(ld, 0.3, 0.5, 4.5, 0.5)
+      inner.position.z = 0.16 * pulse(ld, 0.6, 0.5, 3.9, 0.5)
+      const blink = ld.since > 2.9 && ld.since < 3.05 ? Math.sin(((ld.since - 2.9) / 0.15) * Math.PI) : 0
+      setIris(pulse(ld, 1.15, 0.45, 2.8, 0.45) * (1 - blink))
     },
   }
 }
