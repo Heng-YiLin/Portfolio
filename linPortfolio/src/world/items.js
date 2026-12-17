@@ -1066,29 +1066,43 @@ function hangar() {
   return { group: g }
 }
 
+// A generic, unmarked swept-wing jet; not modelled on any real type. One turned
+// fuselage with a pointed nose, low swept wings with two pods under them, a tall
+// swept fin with its rudder, a small swept tailplane, dark glass at the flight
+// deck and three gear legs. Nose at +x, inside x -1.05..0.95 and |z| < 0.62.
 function jet() {
   const g = new Group()
   const skin = clay(0xd5dae0)
   const dark = clay(0x3b4148)
-  const R = 0.13 // the fuselage's radius
+  const R = 0.12 // the fuselage's radius
   const Y = 0.38 // its centreline
-  const along = [0, 0, Math.PI / 2] // a cylinder turned to lie along x
-  g.add(cyl(R, R, 1.4, skin, { pos: [-0.05, Y, 0], rot: along }, 16))
-  g.add(cyl(0.02, R, 0.32, skin, { pos: [0.81, Y, 0], rot: [0, 0, -Math.PI / 2] }, 16)) // the nose
-  g.add(cyl(R, 0.04, 0.3, skin, { pos: [-0.9, Y + 0.03, 0], rot: along }, 16)) // the tail cone
-  g.add(box(0.012, 0.05, 0.16, paint(0x2c3542), { pos: [0.74, Y + 0.07, 0], rot: [0, 0, -0.5] })) // the flight-deck windows
-  g.add(box(0.34, 0.03, 1.2, skin, { pos: [-0.1, Y - 0.07, 0] })) // the wings
-  for (const s of [-1, 1]) g.add(cyl(0.06, 0.06, 0.26, dark, { pos: [0.0, Y - 0.16, s * 0.34], rot: along }, 12)) // the engines
-  g.add(box(0.18, 0.02, 0.5, skin, { pos: [-0.95, Y + 0.08, 0] })) // the tailplane
-  g.add(box(0.22, 0.32, 0.02, skin, { pos: [-0.93, Y + 0.24, 0] })) // the fin
+  // the fuselage, turned about its own axis: a pointed nose, a long parallel body
+  // and a tapering tail cone
+  const body = [[0.95, 0], [0.89, 0.04], [0.8, 0.08], [0.68, 0.108], [0.56, R], [-0.5, R], [-0.78, 0.09], [-1.0, 0.035]]
+  const lathe = new LatheGeometry(body.map(([x, r]) => new Vector2(r, x)).reverse(), 16).rotateZ(-Math.PI / 2).translate(0, Y, 0)
+  g.add(mesh(lathe, skin))
+  // the flight-deck glass: one dark band wrapped over the top of the nose, just
+  // proud of the skin
+  const deck = [[0.65, 0.114], [0.7, 0.106], [0.76, 0.093]].map(([x, r]) => new Vector2(r, x))
+  const glass = mesh(new LatheGeometry(deck, 10, 1.5 * Math.PI - 0.95, 1.9).rotateZ(-Math.PI / 2).translate(0, Y, 0), paint(GLASS), { shadow: false })
+  glass.userData.noEdges = true
+  g.add(glass)
+  // the wings: one swept plan through the fuselage, low on it
+  g.add(mesh(plan([[0.42, 0], [0.05, 0.6], [-0.12, 0.6], [-0.2, 0], [-0.12, -0.6], [0.05, -0.6]], 0.03).translate(0, 0.29, 0), skin))
+  // two engine pods slung under the wings
+  for (const s of [-1, 1]) g.add(cyl(0.05, 0.045, 0.24, dark, { pos: [0.18, 0.23, s * 0.3], rot: [0, 0, Math.PI / 2] }, 16))
+  // the tailplane: a small swept plan at the tail
+  g.add(mesh(plan([[-0.7, 0], [-0.88, 0.28], [-0.97, 0.28], [-0.95, 0], [-0.97, -0.28], [-0.88, -0.28]], 0.02).translate(0, Y + 0.05, 0), skin))
+  // the fin: tall and swept, its trailing edge upright where the rudder hangs
+  g.add(mesh(profile([[-0.56, Y + 0.06], [-0.9, Y + 0.06], [-0.9, 0.98], [-0.8, 0.98]], 0.024), skin))
   // the rudder: a live panel hinged on the fin's trailing edge
   const rudder = new Group()
   rudder.userData.live = true
-  rudder.position.set(-1.04, Y + 0.24, 0)
-  rudder.add(box(0.08, 0.28, 0.016, skin, { pos: [-0.04, 0, 0] }))
+  rudder.position.set(-0.9, (Y + 0.12 + 0.96) / 2, 0)
+  rudder.add(box(0.09, 0.96 - Y - 0.12, 0.018, skin, { pos: [-0.045, 0, 0] }))
   g.add(rudder)
   // the gear: a nose leg and two mains, each a strut and a wheel
-  for (const [x, z] of [[0.55, 0], [-0.15, 0.17], [-0.15, -0.17]]) {
+  for (const [x, z] of [[0.6, 0], [-0.12, 0.17], [-0.12, -0.17]]) {
     g.add(box(0.025, Y - R - 0.05, 0.025, dark, { pos: [x, (Y - R + 0.05) / 2, z] }))
     g.add(cyl(0.05, 0.05, 0.05, dark, { pos: [x, 0.05, z], rot: [Math.PI / 2, 0, 0] }, 12))
   }
@@ -1096,7 +1110,7 @@ function jet() {
   // edge, where the delivered part goes in
   const hatch = new Group()
   hatch.userData.live = true
-  hatch.position.set(0.55, Y + 0.06, R - 0.005)
+  hatch.position.set(0.55, Y + 0.06, R + 0.005)
   hatch.add(box(0.16, 0.12, 0.012, skin, { pos: [0, -0.06, 0.006] }))
   g.add(hatch)
   return { group: g, hatch, rudder }
