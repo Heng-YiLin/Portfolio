@@ -683,6 +683,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   let t = 0
   const labels = entries.map((e) => ({ id: e.id, x: 0, y: 0 }))
   const BUDGET = 80 // draw calls a frame, shadow pass included (see CLAUDE.md)
+  const TRI_BUDGET = 150000 // triangles a frame, both passes (see CLAUDE.md)
+  let triPeak = 0
   let peak = 0
   function frame() {
     requestAnimationFrame(frame)
@@ -743,6 +745,12 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       if (calls > BUDGET && calls > peak) {
         peak = calls
         console.warn(`[budget] ${calls} draw calls (cap ${BUDGET}) at t=${t.toFixed(1)}: see __world.breakdown()`)
+      }
+      // and triangles, both passes: warn on each new peak over the guide
+      const tris = renderer.info.render.triangles
+      if (tris > TRI_BUDGET && tris > triPeak) {
+        triPeak = tris
+        console.warn(`[budget] ${(tris / 1000).toFixed(1)}k triangles (guide ${TRI_BUDGET / 1000}k) at t=${t.toFixed(1)}`)
       }
     }
   }
