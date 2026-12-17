@@ -725,7 +725,7 @@ const LEG_OUT = integrate(PARK[0], PARK[1], 0, [straight(ROAD_X - PARK[0] - TURN
 // worker stands, where the box is set down and opened, where the part goes (with
 // its height), which part, and where the returns cage stands.
 const STATIONS = [
-  { id: 'blockchain', branch: [0.0, 1.6], end: [0.0, 0.95], worker: [-0.45, 0.85], drop: [-0.5, 1.22], load: [-0.25, 0.45, 0.75], part: 'coin', cage: [0.55, 1.13] },
+  { id: 'blockchain', branch: [0.0, 1.6], end: [0.0, 0.95], worker: [-0.42, 1.0], drop: [-0.5, 1.22], load: [-0.25, 0.45, 0.75], part: 'coin', cage: [0.55, 1.13] },
   { id: 'work', branch: [-1.8, 0], end: [-1.15, 0], worker: [-1.0, 0.5], drop: [-0.6, 0.71], load: [-0.25, 0.7, 0.04], part: 'card', cage: [-1.3, -0.55] },
   { id: 'printer', branch: [-1.55, 0], end: [-1.15, 0], worker: [-0.95, 0.6], drop: [-0.95, 1.16], load: [-0.62, 0.9, 0.25], part: 'spool', cage: [-1.0, -1.18] },
   { id: 'console', branch: [-0.3, -2.0], end: [-0.3, -1.2], worker: [0.15, -1.1], drop: [0.55, -1.35], load: [0.0, 0.5, -0.4], part: 'cartridge', cage: [-0.85, -1.35] },
@@ -795,7 +795,7 @@ export function createFactory({ ink }) {
     const cage = w(st.cage)
     add(returnsCage(), cage[0], cage[1])
     const wp = w(st.worker)
-    const wk = createWorker({ role: 'station', pos: [wp[0], 0, wp[1]] })
+    const wk = createWorker({ role: 'station', pos: [wp[0], 0, wp[1]], hat: i % 2 === 0 }) // every other one in a hard hat
     wk.group.rotation.y = yawOf(e[0] - wp[0], e[1] - wp[1])
     workers.push(wk)
     return {
@@ -854,7 +854,7 @@ export function createFactory({ ink }) {
 
   /* who moves the boxes and the mail */
   const carriers = [-0.17, 0.17].map((oz) => {
-    const wk = createWorker({ role: 'haul', pos: [DOCK.x - 0.2, 0, DOCK.z + oz] })
+    const wk = createWorker({ role: 'haul', pos: [DOCK.x - 0.2, 0, DOCK.z + oz], hat: true })
     workers.push(wk)
     return { wk, oz }
   })

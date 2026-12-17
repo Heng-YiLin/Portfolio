@@ -236,8 +236,9 @@ function work() {
     size: [2.1, 1.0],
     label: [0.2, -0.35, 0.5],
     workers: [
-      { role: 'hammer', pos: [-0.18, 0, 0.22], rot: Math.PI },
-      { role: 'point', pos: [0.3, 0, 0.45], rot: Math.PI * 0.9 },
+      // two chatting by the board: one points at it now and then, the other nods
+      { role: 'talk', pos: [-0.2, 0, 0.2], rot: 1.13 },
+      { role: 'listen', pos: [0.3, 0, 0.44], rot: 1.13 - Math.PI },
     ],
   }
 }
@@ -448,7 +449,7 @@ function coinFace() {
   })
 }
 
-const LAMP = [1.05] // on the arch's right-hand post
+const LAMP = [-1.05] // on the arch's left-hand post, in view of the inspector
 const LAMP_OFF = new Color(0x8c949e)
 const LAMP_OK = new Color(0x2f9e5b)
 const LAMP_BAD = new Color(0xd64545)
@@ -524,7 +525,8 @@ function blockchain() {
     size: [2.8, 1.8],
     workers: [
       { role: 'point', pos: [1.35, 0, 0.35], rot: -Math.PI / 2 },
-      { role: 'idle', pos: [-1.35, 0, 0.5], rot: Math.PI / 2 },
+      // the inspector under the verdict lamp, with a clipboard: aim faces the returns cage
+      { role: 'inspect', pos: [-1.3, 0, 0.45], rot: Math.PI / 2, aim: 1.25, watch: true },
     ],
     live(t, still, ld) {
       // each new coin delivered: the big coin turns a quarter, the scan beam
@@ -599,7 +601,7 @@ function homelab() {
     group: g,
     size: [1.9, 1.5],
     workers: [
-      { role: 'climb', pos: [-0.72, 0.1, 0.52], rot: Math.PI + 0.5, climb: { from: 0.05, to: 0.8 } },
+      { role: 'ladder', pos: [-0.72, 0.1, 0.52], rot: Math.PI + 0.5, climb: { from: 0.05, to: 0.8 }, hat: true, phase: 8 },
       { role: 'type', pos: [0.75, 0.16, 0.6], rot: Math.PI },
     ],
     live(t, still, ld) {
@@ -724,8 +726,9 @@ function printer() {
     size: [2.2, 1.9],
     workers: [
       { role: 'point', pos: [-0.35, 0, D / 2 + 0.3], rot: Math.PI },
-      { role: 'point', pos: [0.4, 0, -1.0], rot: 0.2 },
-      { role: 'idle', pos: [0.95, 0, 0.55], rot: -Math.PI / 2 },
+      { role: 'notes', pos: [0.4, 0, -1.0], rot: 0.2, phase: 5 },
+      // the printer's tech, at the base's side panel between prints
+      { role: 'tinker', pos: [0.86, 0, 0.12], rot: -Math.PI / 2, hat: true, watch: true },
     ],
     live(t, still, ld) {
       // every spool delivered prints a quarter of the vase: the head runs its
@@ -774,7 +777,7 @@ function digicam() {
     group: g,
     size: [2.3, 1.4],
     workers: [
-      { role: 'hammer', pos: [0.6, Hc, -0.05], rot: Math.PI * 0.9, speed: 0.7 },
+      { role: 'hammer', pos: [0.6, Hc, -0.05], rot: Math.PI * 0.9, speed: 0.7, hat: true },
       { role: 'point', pos: [-0.25, 0, D / 2 + 0.45], rot: Math.PI * 0.85 },
       { role: 'idle', pos: [0.75, 0, 0.95], rot: Math.PI * 1.15 },
     ],
@@ -802,7 +805,7 @@ function lifting() {
     label: [1.1, -0.1, 0.45],
     workers: [
       { role: 'push', pos: [0, 0, 0], path: [[-1.0, 0.55], [-0.2, 0.55]], rot: 0 },
-      { role: 'lift', pos: [0.4, 0, 0.6], rot: Math.PI * 0.85 },
+      { role: 'lift', pos: [0.4, 0, 0.6], rot: Math.PI * 0.85, hat: true },
       { role: 'point', pos: [1.0, 0, 0.6], rot: -Math.PI * 0.75 },
     ],
   }

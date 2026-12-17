@@ -1,11 +1,13 @@
 // The little workers: clean pictogram people. Every figure is identical, one flat
 // unlit ink colour with smooth rounded parts and no outlines or details, so they read
-// as signs standing in the clay world. Limbs pivot at the shoulders and hips; each
+// as signs standing in the clay world. At Henry's request some carry simple props:
+// a hard hat, a clipboard and pencil, a wrench or screwdriver, a toolbox. Limbs pivot at the shoulders and hips; each
 // role is a small procedural loop. Figures are drawn instanced: each body part of
 // every worker is one InstancedMesh (see workerMeshes), fed from the placeholder
 // objects in each figure's hierarchy, so 50 workers cost a handful of draw calls.
-import { BoxGeometry, CapsuleGeometry, Group, InstancedMesh, MeshBasicMaterial, Object3D, SphereGeometry, Vector3 } from 'three'
-import { INK, paint } from './kit.js'
+import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, InstancedMesh, MeshBasicMaterial, Object3D, SphereGeometry, Vector3 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { INK, clay, paint } from './kit.js'
 
 const H = 1 // figure is built 1 unit tall, then scaled by SIZE
 export const SIZE = 0.36 // worker height in world units
@@ -17,6 +19,7 @@ const SHOULDER = { x: 0.098, y: 0.665 }
 const HIP = { x: 0.056, y: 0.44 }
 const ARM = { r: 0.045, l: 0.26 } // capsule radius and straight length
 const LEG = { r: 0.05, l: HIP.y - 0.05 } // the foot's cap just touches the floor
+const KNEE = LEG.l / 2 // thigh and shin, for the figures that kneel
 
 const geo = {
   head: new SphereGeometry(0.1, 14, 9),
@@ -24,17 +27,44 @@ const geo = {
   arm: new CapsuleGeometry(ARM.r, ARM.l, 3, 8),
   leg: new CapsuleGeometry(LEG.r, LEG.l, 3, 8),
   crate: new BoxGeometry(0.34, 0.24, 0.26),
-  tool: new BoxGeometry(0.05, 0.22, 0.05),
+  tool: new BoxGeometry(0.05, 0.22, 0.05), // the hammer; scaled down, a pencil or a screwdriver
+  // the props: a hard hat (a dome and a brim) sat on the head, a clipboard, an
+  // open-ended wrench along -y from the hand, and a toolbox
+  // a hard hat: a tall dome over the head's top half, a short peak in front, a
+  // narrow rim round the sides and back, and a ridge from front to back
+  hat: mergeGeometries([
+    new SphereGeometry(0.113, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.18, 1.04),
+    new CylinderGeometry(0.122, 0.122, 0.012, 18).scale(1, 1, 1.04),
+    new CylinderGeometry(0.16, 0.16, 0.012, 14, 1, false, -Math.PI / 2, Math.PI).scale(0.76, 1, 1).translate(0, 0.002, 0),
+    new BoxGeometry(0.026, 0.024, 0.2).translate(0, 0.128, 0),
+  ]),
+  board: new BoxGeometry(0.17, 0.22, 0.016),
+  wrench: mergeGeometries([
+    new BoxGeometry(0.035, 0.2, 0.02).translate(0, -0.1, 0),
+    new BoxGeometry(0.1, 0.035, 0.02).translate(0, -0.215, 0),
+    new BoxGeometry(0.025, 0.05, 0.02).translate(-0.0375, -0.255, 0),
+    new BoxGeometry(0.025, 0.05, 0.02).translate(0.0375, -0.255, 0),
+  ]),
+  toolbox: mergeGeometries([new BoxGeometry(0.46, 0.22, 0.24).translate(0, 0.11, 0), new BoxGeometry(0.2, 0.04, 0.04).translate(0, 0.26, 0)]),
 }
 const ink = new MeshBasicMaterial({ color: INK })
-const mats = { crate: paint(0xc9b48f) }
+const mats = {
+  crate: paint(0xc9b48f),
+  hat: clay(0xeef1f4), // around the paper tone, so it reads against the ink
+  board: paint(0xe4e8ec),
+  wrench: clay(0x8c949e),
+  toolbox: clay(0x6d757e),
+}
+const PROPS = new Set(['hat', 'board', 'wrench', 'toolbox']) // small: no shadows
 
 // every placed part, by kind; workerMeshes() turns them into instanced meshes
-let slots = { head: [], torso: [], arm: [], leg: [], crate: [], tool: [] }
-function part(kind, pos = [0, 0, 0], rot = [0, 0, 0]) {
+const noSlots = () => Object.fromEntries(Object.keys(geo).map((k) => [k, []]))
+let slots = noSlots()
+function part(kind, pos = [0, 0, 0], rot = [0, 0, 0], scale = 1) {
   const o = new Object3D()
   o.position.set(...pos)
   o.rotation.set(...rot)
+  o.scale.setScalar(scale)
   slots[kind].push(o)
   return o
 }
@@ -71,14 +101,14 @@ export function workerMeshes() {
   const sets = Object.entries(slots)
     .filter(([, list]) => list.length)
     .map(([kind, list]) => {
-      const im = new InstancedMesh(geo[kind], kind === 'crate' ? mats.crate : ink, list.length)
-      im.castShadow = true
+      const im = new InstancedMesh(geo[kind], mats[kind] ?? ink, list.length)
+      im.castShadow = !PROPS.has(kind)
       im.frustumCulled = false // the instances move about
       im.userData.noEdges = true
       im.raycast = () => {}
       return { im, list }
     })
-  slots = { head: [], torso: [], arm: [], leg: [], crate: [], tool: [] }
+  slots = noSlots()
   return {
     meshes: sets.map((s) => s.im),
     sync() {
@@ -91,6 +121,36 @@ export function workerMeshes() {
 }
 
 const tmp = new Vector3()
+const smooth = (a, b, x) => {
+  const k = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return k * k * (3 - 2 * k)
+}
+const lerp = (a, b, k) => a + (b - a) * k
+// a slow ease-in-out from 0 to 1 over [start, start + dur] seconds after a delivery
+// (as cue() in items.js); before any delivery, since is Infinity and it rests at 1
+const cue = (ld, start, dur) => smooth(start, start + dur, ld.since)
+const NO_LOAD = { since: Infinity, n: 0 }
+// the shorter way round from angle a to b
+const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
+
+// A patrol's timetable: walk each leg of the path and back, stopping 6 s at each
+// stop ([pointIndex, yaw]) on the way out and on the way back.
+const PATROL_V = 0.24
+function patrolPlan(path, stops = []) {
+  const legs = []
+  const at = new Map(stops.map(([i, yaw]) => [i, yaw]))
+  const order = [...path.keys(), ...[...path.keys()].reverse().slice(1, -1)]
+  order.forEach((i, j) => {
+    const a = path[i]
+    const b = path[order[(j + 1) % order.length]]
+    const c = path[order[(j - 1 + order.length) % order.length]]
+    const heading = Math.atan2(b[0] - a[0], b[1] - a[1])
+    const from = Math.atan2(a[0] - c[0], a[1] - c[1])
+    if (at.has(i)) legs.push({ walk: false, a, dur: 6, yaw: at.get(i), from, on: heading })
+    legs.push({ walk: true, a, b, dur: Math.hypot(b[0] - a[0], b[1] - a[1]) / PATROL_V })
+  })
+  return { legs, period: legs.reduce((s, l) => s + l.dur, 0) }
+}
 
 /**
  * A worker. role: type | sit | hammer | walk | carry | climb | point | push | lift | idle.
@@ -98,7 +158,9 @@ const tmp = new Vector3()
  * path: [[x, z], [x, z]] for walk/carry/push (walks there and back);
  * climb: { from, to } heights for climb.
  */
-export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, phase = Math.random() * 10, speed = 1 }) {
+export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1 }) {
+  // a fixed phase from where it stands, so every run (and every seek) looks the same
+  phase ??= (((pos[0] * 7.13 + pos[2] * 3.71) % 10) + 10) % 10
   const f = figure()
   const g = new Group()
   g.add(f.root)
@@ -107,6 +169,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
   g.rotation.y = rot
   g.userData.live = true
   const base = new Vector3(...pos)
+  let sched = null
 
   let crate = null
   if (role === 'carry') {
@@ -116,13 +179,64 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
   if (role === 'hammer') {
     f.armR.add(part('tool', [0, -0.3, 0.06], [Math.PI / 2, 0, 0]))
   }
+  if (hat) f.head.add(part('hat', [0, 0.012, 0], [-0.06, 0, 0]))
+  if (role === 'inspect' || role === 'patrol' || role === 'notes') {
+    // a clipboard held at the chest, tilted up to be read, and a pencil
+    f.root.add(part('board', [-0.02, 0.5, 0.2], [-1.0, 0, 0.12]))
+    f.armR.add(part('tool', [0, -0.31, 0.02], [0.5, 0, 0], 0.45))
+  }
+  // a kneeler's legs bend at the knee: each straight leg is swapped for a thigh
+  // and a shin, the leg's length split in two
+  let knees = null
+  if (role === 'fix') {
+    f.armR.add(part('wrench', [0, -0.3, 0.01], [0.3, 0, 0]))
+    g.add(part('toolbox', [0.5, 0, 0.05], [0, 0.4, 0]))
+    knees = [f.legL, f.legR].map((pivot) => {
+      pivot.children[0].scale.setScalar(0.0001) // the straight leg, put away
+      const seg = (parent) => {
+        const p = new Group()
+        const c = part('leg', [0, -KNEE / 2, 0])
+        c.scale.set(1, KNEE / LEG.l, 1)
+        p.add(c)
+        parent.add(p)
+        return p
+      }
+      const thigh = seg(pivot)
+      const shin = seg(thigh)
+      shin.position.y = -KNEE
+      return { thigh, shin }
+    })
+  }
+  if (role === 'ladder') f.armR.add(part('wrench', [0, -0.3, 0.01], [0.2, 0, 0]))
+  if (role === 'tinker') f.armR.add(part('tool', [0, -0.37, 0.0], [0, 0, 0], 0.55)) // the screwdriver, on along the arm
   if (role === 'sit' || role === 'type') {
     // seated: thighs forward, body a little lower
     f.legL.rotation.x = f.legR.rotation.x = -1.45
     f.root.position.y = 0.18 - HIP.y // keeps the hips at seat height
   }
 
-  const state = {} // set from outside for the haul and station roles
+  const state = { ld: NO_LOAD } // set from outside: haul and station moves, and ld (factory.loads) for watchers
+  // writing on the clipboard: the pencil hand makes small strokes, head down
+  const write = (p, k = 1) => {
+    f.armR.rotation.x = lerp(-0.3, -0.98 + Math.sin(p * 6.5) * 0.05, k)
+    f.armR.rotation.z = lerp(0.14, -0.32 + Math.sin(p * 2.9) * 0.05, k)
+  }
+  const holdBoard = () => {
+    f.armL.rotation.x = -0.95
+    f.armL.rotation.z = 0.32
+  }
+  // on one knee (k = 1) or standing (k = 0): the back thigh straight down to its
+  // knee on the floor, that shin flat behind; the front thigh level, its shin down
+  // to a planted foot
+  const kneel = (k) => {
+    const [front, back] = knees
+    f.root.position.y = -KNEE * k
+    front.thigh.rotation.x = (-Math.PI / 2) * k
+    front.shin.rotation.x = (Math.PI / 2) * k
+    back.thigh.rotation.x = 0
+    back.shin.rotation.x = (Math.PI / 2) * k
+    f.body.rotation.x = 0.08 * k
+  }
   const legs = (s, amp) => {
     f.legL.rotation.x = Math.sin(s) * amp
     f.legR.rotation.x = -Math.sin(s) * amp
@@ -233,6 +347,152 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         const k = (Math.sin(p * 1.8) + 1) / 2
         f.armL.rotation.x = f.armR.rotation.x = -0.3 - k * 2.2
         f.body.position.y = TORSO_Y + k * 0.01
+        break
+      }
+      case 'inspect': {
+        // at the coin scanner's lamp (state.ld is Blockchain Buster's): looks up as
+        // it lights, nods on green; on red turns to point at the returns cage; then
+        // writes it down. Between coins, the odd note and a look about.
+        const ld = state.ld
+        const red = ld.n % 4 === 2 // as rejected() in items.js
+        const up = cue(ld, 2.6, 0.4) * (1 - cue(ld, 5.0, 0.6))
+        const turn = red ? cue(ld, 3.5, 0.7) * (1 - cue(ld, 5.6, 0.8)) : 0
+        const nod = red ? 0 : Math.sin(smooth(3.4, 4.6, ld.since) * Math.PI * 4) * 0.16
+        const writing = cue(ld, 5.2, 0.5) * (1 - cue(ld, 9.5, 0.6))
+        const idleNote = (1 - up) * (1 - writing) * smooth(0.55, 0.7, Math.sin(p * 0.35) * 0.5 + 0.5)
+        g.rotation.y = lerp(rot, aim, turn)
+        holdBoard()
+        write(p, Math.max(writing, idleNote))
+        const point = red ? cue(ld, 3.9, 0.5) * (1 - cue(ld, 5.2, 0.5)) : 0
+        if (point > 0) {
+          f.armR.rotation.x = lerp(f.armR.rotation.x, -1.75, point)
+          f.armR.rotation.z = lerp(f.armR.rotation.z, 0.25, point)
+        }
+        f.head.rotation.x = lerp(lerp(0.08, 0.38, Math.max(writing, idleNote)), -0.5, up) + nod
+        f.head.rotation.y = (1 - up) * Math.sin(p * 0.3) * 0.25
+        break
+      }
+      case 'notes': {
+        // stands by a machine: looks at it a while, then writes, and again
+        const c = (p * 0.11) % 1
+        const w = smooth(0.45, 0.52, c) * (1 - smooth(0.9, 0.97, c))
+        holdBoard()
+        write(p, w)
+        f.head.rotation.x = lerp(-0.12, 0.38, w)
+        f.head.rotation.y = (1 - w) * Math.sin(p * 0.4) * 0.2
+        break
+      }
+      case 'patrol': {
+        // a slow walk round a run of points; at each stop it turns to the machine,
+        // looks, writes, and moves on. stops: [[pointIndex, yaw]]
+        if (!sched) sched = patrolPlan(path, stops)
+        const { legs: plan, period } = sched
+        let u = (p / speed) % period
+        let seg = plan[0]
+        for (seg of plan) {
+          if (u < seg.dur) break
+          u -= seg.dur
+        }
+        holdBoard()
+        if (seg.walk) {
+          const k = smooth(0, seg.dur, u) * 0.6 + (u / seg.dur) * 0.4 // soft starts and stops
+          g.position.set(lerp(seg.a[0], seg.b[0], k), base.y, lerp(seg.a[1], seg.b[1], k))
+          g.rotation.y = Math.atan2(seg.b[0] - seg.a[0], seg.b[1] - seg.a[1])
+          const stride = p * 8
+          legs(stride, 0.45)
+          write(p, 0)
+          f.armR.rotation.x = Math.sin(stride) * 0.35
+          f.head.rotation.x = 0
+          f.root.position.y = Math.abs(Math.sin(stride)) * 0.02
+        } else {
+          g.position.set(seg.a[0], base.y, seg.a[1])
+          // turn to the machine, look 2 s, write 3 s, turn to the way on
+          const face = smooth(0, 0.8, u) * (1 - smooth(seg.dur - 0.8, seg.dur, u))
+          g.rotation.y = u < seg.dur / 2 ? turnTo(seg.from, seg.yaw, smooth(0, 0.8, u)) : turnTo(seg.yaw, seg.on, smooth(seg.dur - 0.8, seg.dur, u))
+          legs(0, 0)
+          f.root.position.y = 0
+          const w = smooth(2.6, 3.0, u) * (1 - smooth(5.6, 6.0, u))
+          write(p, w)
+          f.head.rotation.x = lerp(-0.15 * face, 0.38, w)
+        }
+        break
+      }
+      case 'fix': {
+        // kneels by a belt leg turning a wrench (slow pull, quick reset); every
+        // so often stands, stretches, and kneels again. Cycle 16 s.
+        const c = (p % 16) / 16
+        const stand = smooth(0.66, 0.72, c) * (1 - smooth(0.86, 0.92, c))
+        const stretch = smooth(0.73, 0.77, c) * (1 - smooth(0.82, 0.85, c))
+        kneel(1 - stand)
+        const r = (p * 0.7) % 1
+        const turn = r < 0.75 ? smooth(0, 0.75, r) : 1 - smooth(0.75, 1, r)
+        // the wrench on a bolt of the frame in front, the other hand steadying it
+        f.armR.rotation.x = lerp(lerp(-1.45, -0.2, stand), -2.9, stretch)
+        f.armR.rotation.z = lerp((0.02 + turn * 0.3) * (1 - stand), 0.15, stretch)
+        f.armL.rotation.x = lerp(lerp(-1.3, -0.1, stand), -2.9, stretch)
+        f.armL.rotation.z = lerp(0.12 * (1 - stand), -0.15, stretch)
+        f.head.rotation.x = lerp(0.12 * (1 - stand), -0.3, stretch)
+        break
+      }
+      case 'tinker': {
+        // the printer's tech (state.ld is the printer's): stands back to watch each
+        // print, and between prints steps in to work a screwdriver into the base's
+        // side panel
+        const ld = state.ld
+        const watch = cue(ld, 0, 0.8) * (1 - cue(ld, 6.0, 1.2))
+        const s = 1 - watch
+        g.position.set(base.x + watch * 0.12 * Math.sin(rot + Math.PI), base.y, base.z + watch * 0.12 * Math.cos(rot + Math.PI))
+        legs(0, 0)
+        // square on to the panel, both hands at it: the screwdriver hand twists
+        // in small turns, the other holds the panel
+        const r = (p * 0.9) % 1
+        const twist = (r < 0.7 ? smooth(0, 0.7, r) : 1 - smooth(0.7, 1, r)) * 0.16
+        f.armR.rotation.x = lerp(-0.2, -1.5, s)
+        f.armR.rotation.z = lerp(0.14, -0.12 + twist, s)
+        f.armL.rotation.x = lerp(-0.1, -1.45, s)
+        f.armL.rotation.z = lerp(-0.14, 0.14, s)
+        f.body.rotation.x = 0.06 * s
+        f.head.rotation.x = lerp(-0.45, 0.15, s) // up at the head while it prints
+        break
+      }
+      case 'ladder': {
+        // up a ladder: climbs, works a wrench over its head a while, climbs down.
+        // Cycle 18 s.
+        const c = (p % 18) / 18
+        const k = smooth(0.0, 0.17, c) * (1 - smooth(0.83, 1.0, c))
+        g.position.y = climb.from + (climb.to - climb.from) * k
+        const climbing = k > 0.01 && k < 0.99 ? 1 : 0
+        const s = p * 5
+        const r = (p * 0.6) % 1
+        const turn = r < 0.75 ? smooth(0, 0.75, r) : 1 - smooth(0.75, 1, r)
+        f.armL.rotation.x = -2.6 + Math.sin(s) * 0.3 * climbing
+        f.armR.rotation.x = climbing ? -2.6 - Math.sin(s) * 0.3 : -2.95
+        f.armR.rotation.z = climbing ? 0 : 0.1 + turn * 0.3
+        f.head.rotation.x = climbing ? 0 : -0.35
+        legs(s, 0.35 * climbing)
+        break
+      }
+      case 'talk': {
+        // chatting: talks with a hand now and then, points at the board, turns back
+        const c = (p * 0.09) % 1
+        const point = smooth(0.4, 0.46, c) * (1 - smooth(0.62, 0.68, c))
+        const hand = Math.max(0, Math.sin(p * 1.1)) * (1 - point)
+        f.armR.rotation.x = lerp(-0.25 - hand * 0.55, -1.7, point)
+        f.armR.rotation.z = lerp(0.14, 0.7, point)
+        f.armL.rotation.x = -0.1
+        f.head.rotation.y = point * 0.7 + Math.sin(p * 0.5) * 0.08
+        f.head.rotation.x = Math.sin(p * 0.8) * 0.04
+        break
+      }
+      case 'listen': {
+        // and the other nods along, with the odd glance where the first points
+        const c = (p * 0.09) % 1
+        const glance = smooth(0.42, 0.5, c) * (1 - smooth(0.62, 0.7, c))
+        const nod = Math.max(0, Math.sin(p * 1.6)) * 0.1 * smooth(0.55, 0.6, Math.sin(p * 0.45) * 0.5 + 0.5)
+        f.head.rotation.x = nod
+        f.head.rotation.y = -glance * 0.6
+        f.armL.rotation.x = -0.12
+        f.armR.rotation.x = -0.12
         break
       }
       default: {

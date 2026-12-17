@@ -42,6 +42,17 @@ const DIR = new Vector3(Math.cos(PITCH) * Math.sin(YAW), Math.sin(PITCH), Math.c
 // a few workers crossing the floor on the open lanes between the loop and the stations
 const TRAFFIC = [
   { role: 'walk', path: [[-7.1, -2.4], [-7.1, 2.6]], speed: 0.8 },
+  // the floor walker: a slow round inside the main line, in a hard hat with a
+  // clipboard, stopping to look at the console, lifting and the homelab
+  {
+    role: 'patrol',
+    path: [[3.3, 2.2], [0.4, 2.2], [-3.2, 2.2], [-3.2, 0.9]],
+    stops: [[0, -0.15], [1, 0], [3, -Math.PI / 2]],
+    hat: true,
+    phase: 30,
+  },
+  // the belt tech, kneeling at a leg of the line's front run with a wrench
+  { role: 'fix', pos: [1.2, 0, 3.27], rot: Math.PI, hat: true, phase: 3 },
 ]
 
 function floorTexture() {
@@ -102,6 +113,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   /* ---- objects ---- */
   const inkFor = (opacity = 0.7) => new LineBasicMaterial({ color: INK, transparent: true, opacity })
   const workers = []
+  const watchers = [] // [worker, item id]: figures that act on an item's deliveries
   const lives = []
   const entries = []
   for (const item of items) {
@@ -128,6 +140,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       if (scale !== 1) wk.group.scale.multiplyScalar(scale)
       root.add(wk.group)
       workers.push(wk)
+      if (cfg.watch) watchers.push([wk, item.id]) // answers the item's deliveries
     }
     // a machine's live(t, still, load) can answer its deliveries (factory.loads)
     if (built.live) lives.push((t, still) => built.live(t, still, factory.loads(item.id)))
@@ -144,7 +157,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   }
   const floorParts = [] // things that grow out of the floor in the intro, besides the objects
   for (const t of TRAFFIC) {
-    const wk = createWorker({ ...t, pos: [t.path[0][0], 0, t.path[0][1]] })
+    const wk = createWorker({ ...t, pos: t.pos ?? [t.path[0][0], 0, t.path[0][1]] })
     scene.add(wk.group)
     workers.push(wk)
     floorParts.push({ o: wk.group, pop: true })
@@ -542,6 +555,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       }
       if (!dirty) return
     }
+    for (const [wk, id] of watchers) wk.state.ld = factory.loads(id)
     for (const wk of workers) wk.update(still ? 0 : t)
     for (const live of lives) live(still ? 0 : t, still)
     for (const e of entries) {
