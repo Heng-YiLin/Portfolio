@@ -211,7 +211,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     f.armR.add(part('tool', [0, -0.3, 0.06], [Math.PI / 2, 0, 0]))
   }
   if (hat) f.head.add(part('hat', [0, 0.012, 0], [-0.06, 0, 0]))
-  if (role === 'inspect' || role === 'patrol' || role === 'notes') {
+  if (role === 'inspect' || role === 'patrol' || role === 'notes' || script?.some((x) => x.pose === 'notes')) {
     // a clipboard held at the chest, tilted up to be read, and a pencil
     f.root.add(part('board', [-0.02, 0.5, 0.2], [-1.0, 0, 0.12]))
     f.armR.add(part('tool', [0, -0.31, 0.02], [0.5, 0, 0], 0.45))
@@ -249,6 +249,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
   }
 
   const plan = role === 'script' ? scriptPlan(script) : null
+  const hasBoard = !!script?.some((x) => x.pose === 'notes')
   let seatK = 0 // a script figure's sitting: 0 standing, 1 seated
   const state = { ld: NO_LOAD } // set from outside: haul and station moves, and ld (factory.loads) for watchers
   // writing on the clipboard: the pencil hand makes small strokes, head down
@@ -542,6 +543,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
           f.armL.rotation.x = -Math.sin(stride) * 0.4
           f.armR.rotation.x = Math.sin(stride) * 0.4
           seatK = 0
+          if (hasBoard) holdBoard() // the clipboard carried at the chest
           break
         }
         // a hold: ease from the walk in, hold the pose, ease out to the walk on
@@ -606,6 +608,12 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
             f.body.position.y = TORSO_Y + Math.sin(p2 * 1.5) * 0.008
             break
           }
+          case 'notes':
+            // reading and writing on the clipboard, head down, a look up now and then
+            holdBoard()
+            write(p2)
+            f.head.rotation.x = 0.25 * (1 - smooth(0.7, 0.85, Math.sin(p2 * 0.4) * 0.5 + 0.5))
+            break
           default:
             f.armL.rotation.x = f.armR.rotation.x = 0
         }

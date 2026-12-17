@@ -114,11 +114,26 @@ const presenter = [
   { to: PERIOD, pose: 'drink', at: cup, yaw: W },
 ]
 
+// A colleague who drops by Henry's desk once a period: reading their clipboard
+// on the open floor right of the office, they walk over in time for Henry's
+// turn round in his chair (items.js: 11.2-14.7 s of every 16), chat, and go back.
+const desk = [0.8, -0.04] // on the office carpet, at the end of Henry's desk
+const henrySeat = [0.04, -0.2]
+const reading = [2.3, -0.45]
+const visitor = [
+  { to: 8.5, pose: 'notes', at: reading, yaw: -Math.PI * 0.75 },
+  { to: 11, walk: [reading, [1.75, -0.04], desk] }, // brisk and square across the carpet's two lips
+  { to: 15.2, pose: 'talk', at: desk, yaw: yawTo(desk, henrySeat) },
+  { to: 17.7, walk: [desk, [1.75, -0.04], reading] },
+  { to: PERIOD, pose: 'notes', at: reading, yaw: -Math.PI * 0.75 },
+]
+
 export const COMMONS_PEOPLE = [
   { role: 'script', script: typistA },
   { role: 'script', script: typistB },
   { role: 'script', script: colleague, hat: true },
   { role: 'script', script: presenter },
+  { role: 'script', script: visitor },
 ].map((w) => ({ ...w, pos: [w.script[0].at[0], 0, w.script[0].at[1]] }))
 
 // the presenter's screen, which they turn to point at

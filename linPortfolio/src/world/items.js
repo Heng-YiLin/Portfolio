@@ -191,7 +191,7 @@ function henry() {
       // mostly at the keyboard; now and then he turns round to the room
       const c = (t % 16) / 16
       const turn = c > 0.7 && c < 0.92 ? Math.sin(((c - 0.7) / 0.22) * Math.PI) : 0
-      chair.rotation.y = Math.sin(t * 0.6) * 0.06 - turn * 0.9
+      chair.rotation.y = Math.sin(t * 0.6) * 0.06 - turn * 1.35 // round to whoever drops by (commons.js)
     },
   }
 }
