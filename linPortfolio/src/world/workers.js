@@ -460,10 +460,13 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       case 'ladder': {
         // up a ladder: climbs, works a wrench over its head a while, climbs down.
         // Cycle 18 s.
+        // state.fix = { k, y, moving } takes it to a height to work on a unit instead
         const c = (p % 18) / 18
         const k = smooth(0.0, 0.17, c) * (1 - smooth(0.83, 1.0, c))
-        g.position.y = climb.from + (climb.to - climb.from) * k
-        const climbing = k > 0.01 && k < 0.99 ? 1 : 0
+        const fx = state.fix
+        const fk = fx ? fx.k : 0
+        g.position.y = lerp(climb.from + (climb.to - climb.from) * k, fx ? fx.y : 0, fk)
+        const climbing = fx && fk > 0 ? (fx.moving ? 1 : 0) : k > 0.01 && k < 0.99 ? 1 : 0
         const s = p * 5
         const r = (p * 0.6) % 1
         const turn = r < 0.75 ? smooth(0, 0.75, r) : 1 - smooth(0.75, 1, r)

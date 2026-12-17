@@ -444,5 +444,14 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
       return [dr.id, null]
     })
 
-  return { parts, mesh: fx, pre, post, draw, schedule, drills }
+  // whether a machine's drill is on at world time t (with a second either side)
+  const busy = (id, t) => {
+    for (const dt of [-1, 0, 1]) {
+      const a = active(clock(t + dt))
+      if (a && a.dr.id === id && a.tau < 20) return true
+    }
+    return false
+  }
+
+  return { parts, mesh: fx, pre, post, draw, schedule, drills, busy }
 }

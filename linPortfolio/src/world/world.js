@@ -149,6 +149,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const watchers = [] // [worker, item id]: figures that act on an item's deliveries
   const itemWorkers = {} // item id: the figures at it
   const lives = []
+  const befores = []
   const entries = []
   for (const item of items) {
     const build = builders[item.id]
@@ -181,6 +182,9 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     }
     // a machine's live(t, still, load) can answer its deliveries (factory.loads)
     if (built.live) lives.push((t, still) => built.live(t, still, factory.loads(item.id)))
+    // a builder's before() runs ahead of the workers, so it can steer its own figures
+    // that frame; quiet(t) says whether its fire drill is on near t
+    if (built.before) befores.push((t, still) => built.before(t, still, itemWorkers[item.id] ?? [], (at) => fire.busy(item.id, at)))
     const ink = inkFor()
     mergeStatic(root, ink)
     root.traverse((o) => {
@@ -267,6 +271,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       const tt = k * STEP
       for (const [wk, id] of watchers) wk.state.ld = factory.loads(id)
       fire.pre(tt, false)
+      for (const b of befores) b(tt, false)
       for (const wk of workers) wk.update(tt)
       for (const live of lives) live(tt, false)
       fire.post(tt, false)
@@ -643,6 +648,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     }
     for (const [wk, id] of watchers) wk.state.ld = factory.loads(id)
     fire.pre(t, still)
+    for (const b of befores) b(still ? 0 : t, still)
     for (const wk of workers) wk.update(still ? 0 : t)
     for (const live of lives) live(still ? 0 : t, still)
     fire.post(t, still)
