@@ -23,12 +23,13 @@ import {
 } from 'three'
 import { ACCENT, CSS, INK, PAPER, clay, mergeStatic, mesh, rbox, textTexture } from './kit.js'
 import { builders, layout } from './items.js'
-import { EDGE, createFactory } from './factory.js'
+import { CYCLE, EDGE, createFactory } from './factory.js'
 import { createWorker, workerMeshes } from './workers.js'
 
 // The floor runs on forever: one plane far bigger than any view (pan is clamped to
 // the content and zoom-out to 1.15x the overview), so no edge is ever on screen.
 const FLOOR = 400
+const PLINTH_H = 0.1
 
 // In dev, ?motion ignores prefers-reduced-motion, for reviewing the animation on a
 // machine that has it turned on.
@@ -113,6 +114,27 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   /* ---- objects ---- */
   const inkFor = (opacity = 0.7) => new LineBasicMaterial({ color: INK, transparent: true, opacity })
   const workers = []
+  // The raised floors, [cx, cz, w, d, top]: the plinths, the office's carpet, the
+  // dock plate. groundAt(x, z) is the floor's height there, following the plinths'
+  // rounded top edges, so a figure stepping on or off one steps cleanly.
+  const floors = []
+  const EDGE_R = 0.05
+  function groundAt(x, z) {
+    let y = 0
+    for (const [cx, cz, w, d, top] of floors) {
+      const din = Math.min(w / 2 - Math.abs(x - cx), d / 2 - Math.abs(z - cz))
+      if (din <= 0 || top <= y) continue
+      const k = din >= EDGE_R ? 0 : EDGE_R - din
+      y = Math.max(y, top - EDGE_R + Math.sqrt(EDGE_R * EDGE_R - k * k))
+    }
+    return y
+  }
+  const standOn = (wk) => {
+    const o = wk.group
+    const px = o.parent?.position.x ?? 0
+    const pz = o.parent?.position.z ?? 0
+    o.position.y = groundAt(px + o.position.x, pz + o.position.z)
+  }
   const watchers = [] // [worker, item id]: figures that act on an item's deliveries
   const lives = []
   const entries = []
@@ -125,6 +147,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     root.position.set(x, 0, z)
     const [w, d] = built.size
     root.add(rbox(w, 0.1, d, 0.05, clay(0xe3e7ec), { pos: [0, 0.05, 0] }))
+    floors.push([x, z, w, d, PLINTH_H])
+    if (built.deck) floors.push([x, z, built.deck[0], built.deck[1], PLINTH_H + built.deck[2]])
     built.group.position.y = 0.1
     root.add(built.group)
     const scale = built.scale ?? 1
@@ -136,7 +160,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
         workers.push(wk)
         continue
       }
-      const wk = createWorker({ ...cfg, pos: [cfg.pos[0] * scale, cfg.pos[1] * scale + 0.1, cfg.pos[2] * scale] })
+      const wk = createWorker({ ...cfg, pos: [cfg.pos[0] * scale, cfg.pos[1] * scale + 0.1, cfg.pos[2] * scale], perch: cfg.pos[1] > 0 })
       if (scale !== 1) wk.group.scale.multiplyScalar(scale)
       root.add(wk.group)
       workers.push(wk)
@@ -205,6 +229,27 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     }
   }
   lives.push(factory.live)
+  floors.push(...factory.decks)
+  const grounded = workers.filter((wk) => wk.grounded)
+  // dev: every grounded figure's feet (or knees) on the floor under it, sampled
+  // across a cycle: logs [feet] clear or the offenders
+  if (import.meta.env.DEV) {
+    const bad = new Map()
+    for (let k = 0; k <= 160; k++) {
+      const tt = CYCLE * 3 + (k * CYCLE) / 160
+      for (const [wk, id] of watchers) wk.state.ld = factory.loads(id)
+      for (const wk of workers) wk.update(tt)
+      for (const live of lives) live(tt, false)
+      for (const wk of grounded) standOn(wk)
+      scene.updateMatrixWorld()
+      for (const wk of grounded) {
+        const p = wk.group.getWorldPosition(new Vector3())
+        const off = wk.lowest() - groundAt(p.x, p.z)
+        if (Math.abs(off) > 0.004 && !(bad.get(wk)?.[0] >= Math.abs(off))) bad.set(wk, [Math.abs(off), `${wk.role} at ${p.x.toFixed(2)},${p.z.toFixed(2)} t ${tt.toFixed(1)}: ${off > 0 ? 'floats' : 'sinks'} ${off.toFixed(3)}`])
+      }
+    }
+    console.info(bad.size ? `[feet] ${bad.size} offenders:\n${[...bad.values()].map((b) => b[1]).join('\n')}` : `[feet] clear (${grounded.length} figures)`)
+  }
   // every figure, drawn instanced
   const figures = workerMeshes()
   figures.meshes.forEach((m) => scene.add(m))
@@ -558,6 +603,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     for (const [wk, id] of watchers) wk.state.ld = factory.loads(id)
     for (const wk of workers) wk.update(still ? 0 : t)
     for (const live of lives) live(still ? 0 : t, still)
+    for (const wk of grounded) standOn(wk)
     for (const e of entries) {
       const on = e.id === hovered || e.id === focused ? 1 : 0
       e.hover = still ? on : e.hover + (on - e.hover) * Math.min(1, dt * 12)
