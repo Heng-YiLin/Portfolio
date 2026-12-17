@@ -710,7 +710,10 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     for (const [wk, id] of watchers) wk.state.ld = factory.loads(id)
     fire.pre(t, still)
     for (const b of befores) b(still ? 0 : t, still)
-    for (const wk of workers) wk.update(still ? 0 : t)
+    for (const wk of workers) {
+      wk.state.still = still // the commons' scripts show their busiest moment
+      wk.update(still ? 0 : t)
+    }
     for (const live of lives) live(still ? 0 : t, still)
     fire.post(t, still)
     for (const wk of grounded) standOn(wk)

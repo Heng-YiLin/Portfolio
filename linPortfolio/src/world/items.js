@@ -187,11 +187,16 @@ function henry() {
     scale: S,
     deck: [FW * S, FD * S, 0.02 * S], // the office carpet, raised on the plinth: people walk on it
     workers: [{ role: 'type', pos: [0, 0.015, -0.005], rot: Math.PI, parent: chair }],
+    // turned round to whoever drops by, his hands leave the keys
+    before(t, still, wks) {
+      const c = (t % 16) / 16
+      if (wks[0]) wks[0].state.rest = still ? 0 : c > 0.7 && c < 0.92 ? smooth(0, 0.35, Math.sin(((c - 0.7) / 0.22) * Math.PI)) : 0
+    },
     live(t) {
       // mostly at the keyboard; now and then he turns round to the room
       const c = (t % 16) / 16
       const turn = c > 0.7 && c < 0.92 ? Math.sin(((c - 0.7) / 0.22) * Math.PI) : 0
-      chair.rotation.y = Math.sin(t * 0.6) * 0.06 - turn * 0.9
+      chair.rotation.y = Math.sin(t * 0.6) * 0.06 - turn * 1.35 // round to whoever drops by (commons.js)
     },
   }
 }

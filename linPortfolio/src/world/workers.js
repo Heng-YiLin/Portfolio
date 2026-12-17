@@ -211,7 +211,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     f.armR.add(part('tool', [0, -0.3, 0.06], [Math.PI / 2, 0, 0]))
   }
   if (hat) f.head.add(part('hat', [0, 0.012, 0], [-0.06, 0, 0]))
-  if (role === 'inspect' || role === 'patrol' || role === 'notes') {
+  if (role === 'inspect' || role === 'patrol' || role === 'notes' || script?.some((x) => x.pose === 'notes')) {
     // a clipboard held at the chest, tilted up to be read, and a pencil
     f.root.add(part('board', [-0.02, 0.5, 0.2], [-1.0, 0, 0.12]))
     f.armR.add(part('tool', [0, -0.31, 0.02], [0.5, 0, 0], 0.45))
@@ -249,6 +249,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
   }
 
   const plan = role === 'script' ? scriptPlan(script) : null
+  const hasBoard = !!script?.some((x) => x.pose === 'notes')
   let seatK = 0 // a script figure's sitting: 0 standing, 1 seated
   const state = { ld: NO_LOAD } // set from outside: haul and station moves, and ld (factory.loads) for watchers
   // writing on the clipboard: the pencil hand makes small strokes, head down
@@ -286,9 +287,13 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     switch (role) {
       case 'type':
       case 'sit': {
-        f.armL.rotation.x = -1.25 + Math.sin(p * 13) * 0.08
-        f.armR.rotation.x = -1.25 + Math.sin(p * 13 + 1.7) * 0.08
-        f.head.rotation.x = 0.12 + Math.sin(p * 0.7) * 0.05
+        // state.rest (0..1): turned away from the keys (Henry's chat), the hands
+        // drop to the lap, the left one gestures now and then
+        const r = state.rest ?? 0
+        const gest = Math.max(0, Math.sin(p * 1.2)) * r
+        f.armL.rotation.x = lerp(-1.25 + Math.sin(p * 13) * 0.08, -0.6 - gest * 0.5, r)
+        f.armR.rotation.x = lerp(-1.25 + Math.sin(p * 13 + 1.7) * 0.08, -0.6, r)
+        f.head.rotation.x = lerp(0.12 + Math.sin(p * 0.7) * 0.05, -0.04, r)
         break
       }
       case 'hammer': {
@@ -520,7 +525,9 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       }
       case 'script': {
         // world time, not the phase: the commons' people keep to one meeting
-        const T = ((t % plan.period) + plan.period) % plan.period
+        // reduced motion (t = 0 from world.js) shows the scene's busiest moment
+        const tt = state.still ? (script.stillT ?? 0) : t
+        const T = ((tt % plan.period) + plan.period) % plan.period
         const seg = plan.segs.find((x) => T < x.t1) ?? plan.segs[plan.segs.length - 1]
         f.body.rotation.x = 0
         f.body.position.y = TORSO_Y
@@ -542,6 +549,9 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
           f.armL.rotation.x = -Math.sin(stride) * 0.4
           f.armR.rotation.x = Math.sin(stride) * 0.4
           seatK = 0
+          if (hasBoard) holdBoard() // the clipboard carried at the chest
+          // a walk can carry a glance: the head turns to a companion and back
+          if (seg.glance) f.head.rotation.y = seg.glance * smooth(0.2, 0.7, Math.sin(t * 0.7 + phase) * 0.5 + 0.5)
           break
         }
         // a hold: ease from the walk in, hold the pose, ease out to the walk on
@@ -606,6 +616,20 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
             f.body.position.y = TORSO_Y + Math.sin(p2 * 1.5) * 0.008
             break
           }
+          case 'nod': {
+            // standing, listening: nods along, hands at the sides, a shift of weight
+            f.head.rotation.x = Math.max(0, Math.sin(p2 * 1.6)) * 0.1
+            f.head.rotation.y = Math.sin(p2 * 0.3) * 0.15
+            f.armL.rotation.x = f.armR.rotation.x = -0.08
+            f.body.position.y = TORSO_Y + Math.sin(p2 * 1.5) * 0.008
+            break
+          }
+          case 'notes':
+            // reading and writing on the clipboard, head down, a look up now and then
+            holdBoard()
+            write(p2)
+            f.head.rotation.x = 0.25 * (1 - smooth(0.7, 0.85, Math.sin(p2 * 0.4) * 0.5 + 0.5))
+            break
           default:
             f.armL.rotation.x = f.armR.rotation.x = 0
         }
