@@ -134,7 +134,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
-  min-height: 40px;
+  min-height: 44px;
   color: var(--ink);
   text-decoration: none;
 }
@@ -154,7 +154,7 @@ button {
 .hud-btn {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 0.95rem;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -463,7 +463,7 @@ button {
   left: 0;
   bottom: 0;
   width: 1px;
-  height: var(--lift, 22px);
+  height: calc(var(--lift, 22px) + var(--raise, 0px));
   background: var(--ink);
 }
 .tag-line::after {
@@ -479,8 +479,11 @@ button {
 .tag-text {
   position: absolute;
   left: 0;
-  bottom: var(--lift, 22px);
-  transform: translateX(-50%);
+  bottom: calc(var(--lift, 22px) + var(--raise, 0px));
+  /* --shift and --drop keep the chip inside the screen and below the HUD, and
+     --raise lifts a shifted chip clear of another (main.js placeTags); the
+     leader stays on the object */
+  transform: translate(calc(-50% + var(--shift, 0px)), var(--drop, 0px));
   display: inline-flex;
   align-items: center;
   min-height: 30px;
@@ -571,7 +574,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 0.6rem;
   margin-left: -0.6rem;
   border: 0;
@@ -1019,6 +1022,9 @@ button {
 .tag-minor {
   --lift: 16px;
 }
+.tag-minor .tag-text::before {
+  inset: -9px -4px; /* 26 + 18: a 44 px touch target */
+}
 .tag-minor .tag-text {
   min-height: 26px;
   padding: 0 0.55rem;
@@ -1073,3 +1079,12 @@ button {
   }
 }
 
+/* links in a panel's copy: an invisible hit area to 44 px tall for touch */
+.entry a:not(.btn) {
+  position: relative;
+}
+.entry a:not(.btn)::after {
+  content: '';
+  position: absolute;
+  inset: -9px -2px;
+}
