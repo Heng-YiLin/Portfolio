@@ -58,63 +58,74 @@ function loft(stations) {
   return g
 }
 
-// An uncrewed jet in the MQ-28's shape, with no markings of any kind: a long
-// pointed, chined nose; a blended, flat-sided body with a dorsal intake behind
-// the nose; a high trapezoidal wing; twin fins canted outward. No canopy. Nose
-// at +x, inside x -1.05..0.95 and |z| < 0.62.
+// An uncrewed jet in the MQ-28's shape, with no markings of any kind (refined
+// against Henry's reference photos, references/mq28*.jfif). A broad, flat,
+// chined body: a long shovel nose that widens straight into the wing roots, a
+// low dorsal intake hump behind the nose, and a wide flat tail. A mid-set
+// trapezoid wing, its leading edge swept about 36 deg, square tips. Two big
+// trapezoid fins canted well outward on the tail's corners. No canopy, no
+// horizontal tail. Nose at +x, inside x -1.05..0.95 and |z| < 0.62.
 export function mq28() {
   const g = new Group()
-  const skin = clay(0xc9ced4)
+  const skin = clay(0xb8bec6)
   //                 x     w     chine top   bottom
   const body = loft([
-    [0.95, 0.0, 0.35, 0.35, 0.35],
-    [0.72, 0.07, 0.35, 0.41, 0.31],
-    [0.45, 0.115, 0.36, 0.46, 0.28],
-    [0.12, 0.15, 0.37, 0.49, 0.27],
-    [-0.5, 0.14, 0.37, 0.48, 0.28],
-    [-0.92, 0.08, 0.38, 0.45, 0.33],
-    [-1.0, 0.06, 0.385, 0.44, 0.35],
+    [0.95, 0.0, 0.335, 0.335, 0.335],
+    [0.8, 0.05, 0.335, 0.37, 0.31],
+    [0.55, 0.108, 0.344, 0.43, 0.29],
+    [0.25, 0.165, 0.35, 0.465, 0.28],
+    [-0.15, 0.205, 0.355, 0.465, 0.28],
+    [-0.6, 0.205, 0.36, 0.445, 0.29],
+    [-0.88, 0.18, 0.365, 0.425, 0.315],
+    [-1.0, 0.16, 0.37, 0.41, 0.34],
   ])
   g.add(mesh(body, skin))
-  // the dorsal intake: a raised scoop on the spine behind the nose, its mouth dark
-  g.add(mesh(profile([[0.36, 0.475], [0.02, 0.49], [0.02, 0.545], [0.3, 0.545]], 0.15), skin))
-  g.add(bare(box(0.012, 0.055, 0.13, paint(0x262b31), { pos: [0.334, 0.51, 0], rot: [0, 0, 0.4] })))
-  // the wing: one trapezoid across the top of the body, high-mounted
-  g.add(mesh(plan([[0.22, 0], [-0.1, 0.6], [-0.3, 0.6], [-0.36, 0], [-0.3, -0.6], [-0.1, -0.6]], 0.025).translate(0, 0.455, 0), skin))
-  // the twin fins, canted outward, each with its rudder hinged on the trailing
-  // edge (a live panel turning about the fin's own upright)
+  // the dorsal intake: a low hump on the spine behind the nose, its mouth a dark
+  // slot facing forward
+  const hump = loft([
+    [0.42, 0.0, 0.455, 0.455, 0.455],
+    [0.3, 0.05, 0.47, 0.505, 0.455],
+    [0.0, 0.065, 0.475, 0.51, 0.46],
+    [-0.35, 0.0, 0.46, 0.46, 0.46],
+  ])
+  g.add(mesh(hump, skin))
+  g.add(bare(box(0.01, 0.03, 0.08, paint(0x262b31), { pos: [0.305, 0.485, 0], rot: [0, 0, 0.5] })))
+  // the wing: a broad trapezoid set at the chine, root from the body's edge
+  g.add(mesh(plan([[0.3, 0], [0.22, 0.2], [-0.07, 0.6], [-0.27, 0.6], [-0.44, 0.2], [-0.48, 0], [-0.44, -0.2], [-0.27, -0.6], [-0.07, -0.6], [0.22, -0.2]], 0.022).translate(0, 0.345, 0), skin))
+  // the twin fins on the tail's corners, canted well outward, each with its
+  // rudder hinged on the trailing edge (a live panel turning about the fin's
+  // own upright)
   const rudders = []
+  const TE = [[-0.95, 0], [-1.0, 0.24]] // the fin's trailing edge, root to tip
   for (const s of [1, -1]) {
     const cant = new Group()
-    cant.position.set(0, 0.45, s * 0.06)
-    cant.rotation.x = s * 0.42
-    cant.add(mesh(profile([[-0.6, 0], [-0.9, 0], [-0.97, 0.3], [-0.82, 0.3]], 0.02), skin))
-    // the hinge leans back with the trailing edge; the live rudder inside it
-    // turns about its own y
+    cant.position.set(0, 0.43, s * 0.11)
+    cant.rotation.x = s * 0.52
+    cant.add(mesh(profile([[-0.46, 0], [TE[0][0], 0], [TE[1][0], TE[1][1]], [-0.8, 0.24]], 0.018), skin))
     const lean = new Group()
-    lean.position.set(-0.9, 0, 0)
-    lean.rotation.z = Math.atan2(0.07, 0.3)
+    lean.position.set(TE[0][0], 0, 0)
+    lean.rotation.z = Math.atan2(TE[0][0] - TE[1][0], TE[1][1])
     const rudder = new Group()
     rudder.userData.live = true
-    rudder.add(box(0.07, 0.26, 0.016, skin, { pos: [-0.035, 0.14, 0] }))
+    rudder.add(box(0.06, 0.21, 0.014, skin, { pos: [-0.03, 0.115, 0] }))
     lean.add(rudder)
     cant.add(lean)
     g.add(cant)
     rudders.push(rudder)
   }
-  // the gear: a nose leg and two mains, each a strut and a wheel
-  for (const [x, z] of [[0.55, 0], [-0.25, 0.14], [-0.25, -0.14]]) {
-    g.add(box(0.025, 0.24, 0.025, dark, { pos: [x, 0.16, z] }))
-    g.add(cyl(0.045, 0.045, 0.045, dark, { pos: [x, 0.045, z], rot: [Math.PI / 2, 0, 0] }, 12))
+  // the gear: a slim nose leg and two mains under the wing roots
+  for (const [x, z, h] of [[0.56, 0, 0.27], [-0.22, 0.17, 0.26], [-0.22, -0.17, 0.26]]) {
+    g.add(box(0.02, h - 0.06, 0.02, dark, { pos: [x, 0.04 + (h - 0.06) / 2, z] }))
+    g.add(cyl(0.04, 0.04, 0.04, dark, { pos: [x, 0.04, z], rot: [Math.PI / 2, 0, 0] }, 12))
   }
   // the payload hatch: the swappable nose section's side panel on the near side,
   // a live panel hinged at its top edge, where the delivered part goes in
   const hatch = new Group()
   hatch.userData.live = true
-  hatch.position.set(0.55, 0.44, 0.055)
+  hatch.position.set(0.55, 0.43, 0.054)
   const panel = new Group()
-  panel.rotation.x = -0.55 // lies on the slope between the spine and the chine
-  panel.add(box(0.18, 0.08, 0.012, skin, { pos: [0, -0.04, 0.006] }))
+  panel.rotation.x = -0.56 // lies on the slope between the spine and the chine
+  panel.add(box(0.18, 0.08, 0.01, skin, { pos: [0, -0.04, 0.005] }))
   hatch.add(panel)
   g.add(hatch)
   return { group: g, hatch, rudder: rudders[0], rudders }
