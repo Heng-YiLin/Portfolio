@@ -5,7 +5,7 @@
 // role is a small procedural loop. Figures are drawn instanced: each body part of
 // every worker is one InstancedMesh (see workerMeshes), fed from the placeholder
 // objects in each figure's hierarchy, so 50 workers cost a handful of draw calls.
-import { BoxGeometry, CapsuleGeometry, Color, CylinderGeometry, Group, InstancedMesh, MeshBasicMaterial, Object3D, SphereGeometry, Vector3 } from 'three'
+import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, InstancedMesh, MeshBasicMaterial, Object3D, SphereGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { INK, clay, paint } from './kit.js'
 
@@ -84,9 +84,8 @@ const PROPS = new Set(['hat', 'board', 'wrench', 'toolbox']) // small: no shadow
 // every placed part, by kind; workerMeshes() turns them into instanced meshes
 const noSlots = () => Object.fromEntries(Object.keys(geo).map((k) => [k, []]))
 let slots = noSlots()
-function part(kind, pos = [0, 0, 0], rot = [0, 0, 0], scale = 1, tint = null) {
+function part(kind, pos = [0, 0, 0], rot = [0, 0, 0], scale = 1) {
   const o = new Object3D()
-  if (tint !== null) o.userData.tint = tint // a colour of its own (an instance colour)
   o.position.set(...pos)
   o.rotation.set(...rot)
   o.scale.setScalar(scale)
@@ -131,20 +130,6 @@ export function workerMeshes() {
       im.frustumCulled = false // the instances move about
       im.userData.noEdges = true
       im.raycast = () => {}
-      // a part with a tint (the stop paddles' boards) gets it as an instance
-      // colour: the material's colour times this, so the rest stay white (x1)
-      if (list.some((o) => o.userData.tint !== undefined)) {
-        const base = im.material.color
-        const c = new Color()
-        list.forEach((o, i) => {
-          if (o.userData.tint === undefined) c.setRGB(1, 1, 1)
-          else {
-            c.set(o.userData.tint)
-            c.setRGB(c.r / base.r, c.g / base.g, c.b / base.b)
-          }
-          im.setColorAt(i, c)
-        })
-      }
       return { im, list }
     })
   slots = noSlots()
@@ -228,7 +213,7 @@ const SIT_T = 0.7 // seconds to sit down or stand up
  * path: [[x, z], [x, z]] for walk/carry/push (walks there and back);
  * climb: { from, to } heights for climb.
  */
-export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1, perch = false, script, paddle = false }) {
+export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1, perch = false, script }) {
   // a fixed phase from where it stands, so every run (and every seek) looks the same
   phase ??= (((pos[0] * 7.13 + pos[2] * 3.71) % 10) + 10) % 10
   const f = figure()
@@ -278,19 +263,6 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       return { thigh, shin }
     })
     feet = knees.flatMap((k) => [k.thigh.children[0], k.shin.children[0]])
-  }
-  // a stop paddle (the junction's traffic controllers): a pole and a sign from
-  // the props already drawn (two 'tool' lengths and the clipboard's board), on a
-  // pivot in the hand that undoes the arm's swing, so it always stands upright:
-  // by their side at rest, up at shoulder height when they hold the traffic
-  let paddlePivot = null
-  if (paddle) {
-    paddlePivot = new Group()
-    paddlePivot.position.set(0, -0.3, 0.02)
-    paddlePivot.add(part('tool', [0, -0.12, 0]))
-    paddlePivot.add(part('tool', [0, 0.1, 0]))
-    paddlePivot.add(part('board', [0, 0.3, 0.012], [0, 0, 0], 0.95, 0xd64545)) // the extinguishers' red: reads as STOP
-    f.armR.add(paddlePivot)
   }
   if (role === 'ladder') f.armR.add(part('wrench', [0, -0.3, 0.01], [0.2, 0, 0]))
   if (role === 'tinker') f.armR.add(part('tool', [0, -0.37, 0.0], [0, 0, 0], 0.55)) // the screwdriver, on along the arm
@@ -419,13 +391,6 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         f.body.position.y = TORSO_Y + Math.sin(p * 1.5) * 0.006
         // walking: a carry station's worker taking the part to the machine (factory.js)
         legs(state.step ?? 0, 0.4 * (state.walking ?? 0))
-        // hold: 0..1, the right arm out straight ahead, palm out: stop (the
-        // junction's traffic controllers)
-        const hd = state.hold ?? 0
-        if (hd > 0) {
-          f.armR.rotation.x = lerp(f.armR.rotation.x, -1.6, hd)
-          f.armR.rotation.z = lerp(f.armR.rotation.z, 0.02, hd)
-        }
         // wave: 0..1, the right arm up and waving from the shoulder (the drone pad)
         const w = state.wave ?? 0
         if (w > 0) {
@@ -778,7 +743,6 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       legs(0, 0)
       if (Math.abs(f.armL.rotation.x + f.armR.rotation.x) < 0.05) f.armL.rotation.x = f.armR.rotation.x = 0
     }
-    if (paddlePivot) paddlePivot.rotation.set(-f.armR.rotation.x, 0, -f.armR.rotation.z)
     const al = state.alarm
     if (al && al.k > 0) {
       const wp = g.getWorldPosition(tmp)
