@@ -219,6 +219,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     clock: factory.clock,
     cycle: CYCLE,
     walker: laneWalker,
+    ink: decorInk,
   })
   scene.add(fire.mesh)
   // static parts are merged in rings out from the middle, so the intro can still
