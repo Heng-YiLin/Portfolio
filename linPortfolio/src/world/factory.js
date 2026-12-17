@@ -1056,7 +1056,7 @@ export function createFactory({ ink }) {
     { at: [L1 + KERB_M + 0.25, MN - 0.3], rest: -Math.PI * 0.75, hold: Math.PI / 2, job: 'hold' }, // east corner: from the east
     { at: [ROAD_X, MS + 0.35], rest: Math.PI, hold: Math.PI, job: 'wave' }, // across the T: waves the truck round
   ].map((cfg) => {
-    const wk = createWorker({ role: 'station', pos: [cfg.at[0], 0, cfg.at[1]], hat: true })
+    const wk = createWorker({ role: 'station', pos: [cfg.at[0], 0, cfg.at[1]], hat: true, paddle: cfg.job === 'hold' })
     wk.group.rotation.y = cfg.rest
     workers.push(wk)
     return { ...cfg, wk }
