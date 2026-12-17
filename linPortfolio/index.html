@@ -57,12 +57,8 @@
         <div class="loader"><div class="loader-bar"></div><span>Setting up the workshop</span></div>
       </div>
 
-      <!-- call-out labels, positioned over the objects by main.js -->
-      <div class="tags" aria-label="Objects in the workshop" role="group"></div>
-
-      <p class="hint">Drag to look around. Click anything to zoom in.</p>
-
-      <!-- DRAFT copy (Henry to check). First thing a visitor reads; the page's only h1. -->
+      <!-- DRAFT copy (Henry to check). First thing a visitor reads; the page's only h1.
+           Before the labels, so it comes first in the tab order after the HUD. -->
       <section id="intro" class="intro" aria-labelledby="intro-title">
         <h1 class="intro-title" id="intro-title">I build tools that make complicated things easier to see and use.</h1>
         <p class="intro-text">This is my workshop. Each machine is a project I have built or something I do outside work.</p>
@@ -75,6 +71,12 @@
         </div>
         <button type="button" class="intro-hide" aria-label="Hide introduction"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" /></svg></button>
       </section>
+
+      <!-- call-out labels, positioned over the objects by main.js -->
+      <div class="tags" aria-label="Objects in the workshop" role="group"></div>
+
+      <p class="hint">Drag to look around. Click anything to zoom in.</p>
+
 
       <!-- every entry is in the page; in the world only the open one shows, in the panel -->
       <section id="entries" class="entries" aria-label="Projects and interests" tabindex="-1">

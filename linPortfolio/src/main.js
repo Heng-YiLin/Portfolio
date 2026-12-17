@@ -274,11 +274,80 @@ function placeTags(labels) {
     if (z) tagsEl.dataset.zoomed = ''
     else delete tagsEl.dataset.zoomed
   }
+  const W = innerWidth
+  const top = hudBottom() + 8
+  // which chips are on show together: on touch all the projects' (and the
+  // interests' once zoomed in); with a mouse only the hovered one, so no clashes
+  const touch = !hoverMq.matches
+  const boxes = []
   for (const l of labels) {
     const t = tagById[l.id]
-    if (t) t.style.transform = `translate3d(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px, 0)`
+    if (!t) continue
+    t.style.transform = `translate3d(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px, 0)`
+    // keep the chip inside the screen (8 px in) and below the HUD; the leader
+    // stays on the object. Only while the object itself is on screen.
+    const c = chipSize(t)
+    let shift = 0
+    let drop = 0
+    if (l.x >= 0 && l.x <= W) {
+      const half = c.w / 2
+      if (l.x - half < 8) shift = 8 - (l.x - half)
+      else if (l.x + half > W - 8) shift = W - 8 - (l.x + half)
+      const chipTop = l.y - c.lift - c.h
+      if (chipTop < top) drop = Math.min(c.lift, top - chipTop)
+    }
+    const shown = touch && (!t.classList.contains('tag-minor') || z)
+    if (shown) {
+      const bottom = l.y - c.lift + drop
+      boxes.push({ t, shift, drop, raise: 0, x0: l.x + shift - c.w / 2, x1: l.x + shift + c.w / 2, y0: bottom - c.h, y1: bottom })
+    } else set(t, shift, drop, 0)
   }
+  // a chip slid in from the edge can land on another: lift it, leader and all,
+  // until it clears (a few passes; never above the HUD line)
+  for (const b of boxes) {
+    if (!b.shift) continue
+    for (let pass = 0; pass < 4; pass++) {
+      const hit = boxes.find((o) => o !== b && o.x0 < b.x1 + 4 && o.x1 > b.x0 - 4 && o.y0 < b.y1 + 4 && o.y1 > b.y0 - 4)
+      if (!hit) break
+      const up = b.y1 - (hit.y0 - 4)
+      if (b.y0 - up < top) break
+      b.raise += up
+      b.y0 -= up
+      b.y1 -= up
+    }
+  }
+  for (const b of boxes) set(b.t, b.shift, b.drop, b.raise)
 }
+function set(t, shift, drop, raise) {
+  if (t._shift !== shift) t.style.setProperty('--shift', `${(t._shift = shift).toFixed(1)}px`)
+  if (t._drop !== drop) t.style.setProperty('--drop', `${(t._drop = drop).toFixed(1)}px`)
+  if (t._raise !== raise) t.style.setProperty('--raise', `${(t._raise = raise).toFixed(1)}px`)
+}
+const hoverMq = matchMedia('(hover: hover) and (pointer: fine)')
+// each chip's size and lift, and the HUD's bottom edge: read once, again on resize
+// and when the fonts load (never in the per-frame pass)
+let sizes = new Map()
+let hudB = null
+const hudEl = document.querySelector('.hud')
+function chipSize(t) {
+  let c = sizes.get(t)
+  if (!c) {
+    const x = t.querySelector('.tag-text')
+    c = { w: x.offsetWidth, h: x.offsetHeight, lift: parseFloat(getComputedStyle(t).getPropertyValue('--lift')) || 22 } // as the CSS, without --raise
+    sizes.set(t, c)
+  }
+  return c
+}
+function hudBottom() {
+  if (hudB === null) hudB = hudEl ? hudEl.getBoundingClientRect().bottom : 60
+  return hudB
+}
+const remeasure = () => {
+  sizes = new Map()
+  hudB = null
+}
+addEventListener('resize', remeasure)
+document.fonts?.ready.then(remeasure)
 
 function webgl() {
   try {
