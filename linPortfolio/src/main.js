@@ -115,6 +115,12 @@ let current = null
 let opener = null
 let pushedFromOverview = false
 
+// the tab title names the open entry, so shared links and history read apart
+const baseTitle = document.title
+function setTitle(id) {
+  document.title = id && byId[id] ? `${byId[id].title} – Henry Lin` : baseTitle
+}
+
 function announce(text) {
   statusEl.textContent = ''
   requestAnimationFrame(() => (statusEl.textContent = text))
@@ -132,6 +138,7 @@ function open(id) {
   if (!wasOpen) opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
   tags.forEach((t) => t.classList.toggle('on', t.dataset.id === id))
   world?.focus(id)
+  setTitle(id)
   announce(`Showing ${item.title}`)
   requestAnimationFrame(() => {
     document.getElementById(`title-${id}`)?.focus({ preventScroll: true })
@@ -150,6 +157,7 @@ function close() {
   delete body.dataset.open
   tags.forEach((t) => t.classList.remove('on'))
   world?.overview()
+  setTitle(null)
   announce('Showing the whole workshop')
   const back = opener && document.contains(opener) ? opener : null
   opener = null
@@ -159,8 +167,14 @@ function close() {
 function route() {
   const id = location.hash.startsWith('#/') ? location.hash.slice(2) : ''
   if (body.dataset.mode === 'list') {
-    // no 3D: the hash just scrolls to the entry
-    document.getElementById(`entry-${id}`)?.scrollIntoView()
+    // no 3D: the hash scrolls to the entry, and focus moves to its heading
+    // (without a second scroll) so the next Tab stop is inside it
+    setTitle(id)
+    const entry = id && document.getElementById(`entry-${id}`)
+    if (entry) {
+      entry.scrollIntoView()
+      document.getElementById(`title-${id}`)?.focus({ preventScroll: true })
+    }
     return
   }
   if (id && byId[id]) open(id)
