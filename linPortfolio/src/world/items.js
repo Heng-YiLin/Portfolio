@@ -1044,9 +1044,6 @@ function hangar() {
   const b = bench()
   b.group.position.set(-0.55, 0, -0.8)
   g.add(b.group)
-  // a toolbox on the second bench
-  g.add(box(0.2, 0.09, 0.1, clay(0x6d757e), { pos: [-0.6, 0.285, -0.8] }))
-  g.add(box(0.1, 0.02, 0.02, clay(0x3b4148), { pos: [-0.6, 0.34, -0.8] }))
   return { group: g }
 }
 
@@ -1100,7 +1097,7 @@ function boeing() {
         place(planes[0], parked)
         planes[1].group.visible = false
         planes[0].hatch.rotation.x = 0
-        planes[0].rudder.rotation.y = 0
+        for (const r of planes[0].rudders) r.rotation.y = 0
         return
       }
       const n = ld.n
@@ -1116,7 +1113,7 @@ function boeing() {
         const fresh = pick(base + 1)
         place(fresh, parked, s < L.fresh ? 0 : 1 - (1 - Math.min(1, (s - L.fresh) / L.freshUp)) ** 3)
         fresh.hatch.rotation.x = -1.25
-        fresh.rudder.rotation.y = 0
+        for (const r of fresh.rudders) r.rotation.y = 0
       } else {
         worked = pick(base + 1)
         place(worked, parked)
@@ -1126,7 +1123,8 @@ function boeing() {
       // moved through a check, and it opens again (or stays shut for the launch)
       const shut = launching ? cue(ld, 0.2, 0.9) : pulse(ld, 0.2, 0.9, 5.5, 1.0)
       worked.hatch.rotation.x = -1.25 * (1 - shut)
-      worked.rudder.rotation.y = 0.4 * Math.sin((ld.since - 2.4) * 3.2) * pulse(ld, 2.4, 0.3, 2.0, 0.4)
+      const swing = 0.4 * Math.sin((ld.since - 2.4) * 3.2) * pulse(ld, 2.4, 0.3, 2.0, 0.4)
+      for (const r of worked.rudders) r.rotation.y = swing
     },
   }
 }

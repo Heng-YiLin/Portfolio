@@ -3,98 +3,214 @@
 // is a generic uncrewed jet in the spirit of a loyal-wingman drone: no markings,
 // no names, no logos.
 //
-// MODEL SEAMS: mq28(), radar(), comms(), smallRack() and bench() are placeholders
-// for the modeller. Keep their signatures and returns:
-//   mq28()      -> { group, hatch, rudder }  nose at +x, wheels on y = 0, about
-//                  1.8 long and 1.2 across; hatch: a live group (the nose payload
-//                  bay, hinged at local (0.55, 0.44, 0.125)); rudder: a live group
-//                  for the canted tails' control surfaces (live() turns it about y)
+// MODEL SEAMS: mq28(), radar(), comms(), smallRack() and bench() are the models.
+// Keep their signatures and returns:
+//   mq28()      -> { group, hatch, rudder, rudders }  nose at +x, wheels on y = 0,
+//                  about 1.95 long and 1.2 across; hatch: a live group (the nose
+//                  payload bay's door, hinged at local (0.55, 0.44, 0.055)); rudders:
+//                  the two canted tails' control surfaces, each a live group that
+//                  live() turns about its own y (rudder is the near one)
 //   radar()     -> { group, spin }  spin: a live group turned about y
 //   comms()     -> { group }
 //   smallRack() -> { group }
 //   bench()     -> { group }  a workbench along x, top at about 0.24
 // Everything else here (the runway, where things stand, the launch) is layout
 // and motion, all on the factory's clock: any t is drawable.
-import { Group } from 'three'
-import { box, clay, cyl, paint, rbox } from './kit.js'
+import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, LatheGeometry, Shape, Vector2 } from 'three'
+import { ACCENT, box, clay, cyl, mesh, paint, rbox } from './kit.js'
 
 /* ------------------------------------------------------------ model seams */
 
+const dark = clay(0x3b4148)
+const steel = clay(0x7a828c)
+const bare = (m) => ((m.userData.noEdges = true), m)
+// a side profile (x, y points) extruded across z, centred on z = 0
+const profile = (pts, depth) => new ExtrudeGeometry(new Shape(pts.map(([x, y]) => new Vector2(x, y))), { depth, bevelEnabled: false }).translate(0, 0, -depth / 2)
+// a plan shape (x, z points) extruded up from y = 0 by the thickness
+const plan = (pts, depth) => new ExtrudeGeometry(new Shape(pts.map(([x, z]) => new Vector2(x, -z))), { depth, bevelEnabled: false }).rotateX(-Math.PI / 2)
+
+// A faceted body lofted through stations along x. Each station is [x, w, chine
+// y, top y, bottom y]: a six-sided section with a flat top and bottom and a sharp
+// chine either side at half-width w. A station with w = 0 is a point. The tail
+// end is capped. Faces are flat-shaded, so the chines read as hard edges.
+function loft(stations) {
+  const ring = ([x, w, yc, top, bot]) => [
+    [x, top, -w * 0.5], [x, top, w * 0.5], [x, yc, w], [x, bot, w * 0.55], [x, bot, -w * 0.55], [x, yc, -w],
+  ]
+  const rings = stations.map(ring)
+  const pos = []
+  const tri = (a, b, c) => pos.push(...a, ...b, ...c)
+  for (let s = 0; s < rings.length - 1; s++) {
+    const A = rings[s]
+    const B = rings[s + 1]
+    for (let i = 0; i < 6; i++) {
+      const j = (i + 1) % 6
+      // stations run nose (+x) to tail, so this winding faces out
+      tri(A[i], B[i], B[j])
+      tri(A[i], B[j], A[j])
+    }
+  }
+  const T = rings[rings.length - 1]
+  for (let i = 1; i < 5; i++) tri(T[0], T[i + 1], T[i])
+  const g = new BufferGeometry()
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  g.computeVertexNormals()
+  return g
+}
+
+// An uncrewed jet in the MQ-28's shape, with no markings of any kind: a long
+// pointed, chined nose; a blended, flat-sided body with a dorsal intake behind
+// the nose; a high trapezoidal wing; twin fins canted outward. No canopy. Nose
+// at +x, inside x -1.05..0.95 and |z| < 0.62.
 export function mq28() {
   const g = new Group()
   const skin = clay(0xc9ced4)
-  const dark = clay(0x3b4148)
-  // a long, flat-sided body tapering to a chined nose
-  g.add(rbox(1.3, 0.16, 0.24, 0.05, skin, { pos: [-0.15, 0.34, 0] }))
-  g.add(rbox(0.36, 0.12, 0.18, 0.04, skin, { pos: [0.66, 0.34, 0] }))
-  // a dorsal intake hump behind the nose
-  g.add(rbox(0.4, 0.06, 0.16, 0.03, skin, { pos: [0.1, 0.44, 0] }))
-  // shoulder wings
-  g.add(box(0.42, 0.025, 1.15, skin, { pos: [-0.12, 0.38, 0] }))
-  // two canted tails, and their control surfaces (the rudder group)
-  for (const s of [-1, 1]) g.add(box(0.26, 0.3, 0.02, skin, { pos: [-0.68, 0.53, s * 0.12], rot: [s * 0.45, 0, 0] }))
-  const rudder = new Group()
-  rudder.userData.live = true
-  rudder.position.set(-0.83, 0.53, 0)
-  for (const s of [-1, 1]) rudder.add(box(0.06, 0.26, 0.016, skin, { pos: [-0.02, 0, s * 0.12], rot: [s * 0.45, 0, 0] }))
-  g.add(rudder)
-  // the gear: a nose leg and two mains
-  for (const [x, z] of [[0.55, 0], [-0.2, 0.16], [-0.2, -0.16]]) {
-    g.add(box(0.025, 0.2, 0.025, dark, { pos: [x, 0.14, z] }))
-    g.add(cyl(0.05, 0.05, 0.05, dark, { pos: [x, 0.05, z], rot: [Math.PI / 2, 0, 0] }, 12))
+  //                 x     w     chine top   bottom
+  const body = loft([
+    [0.95, 0.0, 0.35, 0.35, 0.35],
+    [0.72, 0.07, 0.35, 0.41, 0.31],
+    [0.45, 0.115, 0.36, 0.46, 0.28],
+    [0.12, 0.15, 0.37, 0.49, 0.27],
+    [-0.5, 0.14, 0.37, 0.48, 0.28],
+    [-0.92, 0.08, 0.38, 0.45, 0.33],
+    [-1.0, 0.06, 0.385, 0.44, 0.35],
+  ])
+  g.add(mesh(body, skin))
+  // the dorsal intake: a raised scoop on the spine behind the nose, its mouth dark
+  g.add(mesh(profile([[0.36, 0.475], [0.02, 0.49], [0.02, 0.545], [0.3, 0.545]], 0.15), skin))
+  g.add(bare(box(0.012, 0.055, 0.13, paint(0x262b31), { pos: [0.334, 0.51, 0], rot: [0, 0, 0.4] })))
+  // the wing: one trapezoid across the top of the body, high-mounted
+  g.add(mesh(plan([[0.22, 0], [-0.1, 0.6], [-0.3, 0.6], [-0.36, 0], [-0.3, -0.6], [-0.1, -0.6]], 0.025).translate(0, 0.455, 0), skin))
+  // the twin fins, canted outward, each with its rudder hinged on the trailing
+  // edge (a live panel turning about the fin's own upright)
+  const rudders = []
+  for (const s of [1, -1]) {
+    const cant = new Group()
+    cant.position.set(0, 0.45, s * 0.06)
+    cant.rotation.x = s * 0.42
+    cant.add(mesh(profile([[-0.6, 0], [-0.9, 0], [-0.97, 0.3], [-0.82, 0.3]], 0.02), skin))
+    // the hinge leans back with the trailing edge; the live rudder inside it
+    // turns about its own y
+    const lean = new Group()
+    lean.position.set(-0.9, 0, 0)
+    lean.rotation.z = Math.atan2(0.07, 0.3)
+    const rudder = new Group()
+    rudder.userData.live = true
+    rudder.add(box(0.07, 0.26, 0.016, skin, { pos: [-0.035, 0.14, 0] }))
+    lean.add(rudder)
+    cant.add(lean)
+    g.add(cant)
+    rudders.push(rudder)
   }
-  // the nose payload bay's door, hinged at its top edge (where the part goes in)
+  // the gear: a nose leg and two mains, each a strut and a wheel
+  for (const [x, z] of [[0.55, 0], [-0.25, 0.14], [-0.25, -0.14]]) {
+    g.add(box(0.025, 0.24, 0.025, dark, { pos: [x, 0.16, z] }))
+    g.add(cyl(0.045, 0.045, 0.045, dark, { pos: [x, 0.045, z], rot: [Math.PI / 2, 0, 0] }, 12))
+  }
+  // the payload hatch: the swappable nose section's side panel on the near side,
+  // a live panel hinged at its top edge, where the delivered part goes in
   const hatch = new Group()
   hatch.userData.live = true
-  hatch.position.set(0.55, 0.44, 0.125)
-  hatch.add(box(0.16, 0.1, 0.012, skin, { pos: [0, -0.05, 0.006] }))
+  hatch.position.set(0.55, 0.44, 0.055)
+  const panel = new Group()
+  panel.rotation.x = -0.55 // lies on the slope between the spine and the chine
+  panel.add(box(0.18, 0.08, 0.012, skin, { pos: [0, -0.04, 0.006] }))
+  hatch.add(panel)
   g.add(hatch)
-  return { group: g, hatch, rudder }
+  return { group: g, hatch, rudder: rudders[0], rudders }
 }
 
+// A small search radar: a pedestal and a short mast, and on top the turning head
+// (`spin`, about y): a yoke carrying a wide, back-tilted antenna.
 export function radar() {
   const g = new Group()
-  const grey = clay(0x8c949e)
-  g.add(box(0.26, 0.1, 0.26, grey, { pos: [0, 0.05, 0] }))
-  g.add(cyl(0.04, 0.05, 0.5, grey, { pos: [0, 0.35, 0] }, 10))
+  g.add(rbox(0.26, 0.12, 0.26, 0.02, clay(0xb3bac2), { pos: [0, 0.06, 0] }))
+  g.add(cyl(0.035, 0.045, 0.5, steel, { pos: [0, 0.37, 0] }, 12))
   const spin = new Group()
   spin.userData.live = true
-  spin.position.set(0, 0.62, 0)
-  spin.add(box(0.06, 0.08, 0.06, grey, { pos: [0, 0, 0] }))
-  spin.add(box(0.05, 0.16, 0.5, clay(0xc9ced4), { pos: [0.05, 0.06, 0] })) // the antenna, a flat panel
+  spin.position.set(0, 0.64, 0)
+  spin.add(cyl(0.06, 0.06, 0.05, dark, { pos: [0, 0, 0] }, 12))
+  spin.add(box(0.03, 0.1, 0.03, steel, { pos: [0.03, 0.06, 0] }))
+  // the antenna: a curved reflector, a band of a ring seen edge-on, tilted back
+  const arc = new Shape()
+  const R = 0.34
+  const A = 0.62
+  arc.absarc(0, 0, R, -A, A, false)
+  arc.absarc(0, 0, R - 0.03, A, -A, true)
+  const reflector = new ExtrudeGeometry(arc, { depth: 0.13, bevelEnabled: false, curveSegments: 10 })
+    .rotateX(-Math.PI / 2) // the ring in plan, its band 0.13 high
+    .translate(-R + 0.06, -0.065, 0)
+  const head = new Group()
+  head.position.set(0, 0.13, 0)
+  head.rotation.z = 0.3
+  head.add(mesh(reflector, clay(0xd5dae0)))
+  spin.add(head)
   g.add(spin)
   return { group: g, spin }
 }
 
+// A comms mast: a guyed pole on a footing, a dish on a side arm and two panel
+// antennas near the top.
 export function comms() {
   const g = new Group()
-  const grey = clay(0x8c949e)
-  g.add(box(0.22, 0.06, 0.22, grey, { pos: [0, 0.03, 0] }))
-  g.add(box(0.04, 1.1, 0.04, grey, { pos: [0, 0.55, 0] })) // the mast
-  g.add(cyl(0.12, 0.04, 0.05, clay(0xc9ced4), { pos: [0.06, 0.8, 0], rot: [0, 0, Math.PI / 2] }, 14)) // a dish
-  g.add(box(0.1, 0.04, 0.04, grey, { pos: [0, 1.1, 0] }))
+  const H = 1.5
+  g.add(box(0.2, 0.06, 0.2, clay(0xb3bac2), { pos: [0, 0.03, 0] }))
+  g.add(cyl(0.025, 0.03, H, steel, { pos: [0, H / 2, 0] }, 10))
+  // the dish: a shallow bowl on an arm, facing out along +x +z
+  const dish = new Group()
+  dish.position.set(0.1, 1.0, 0.1)
+  dish.rotation.set(0, Math.PI / 4, -0.25)
+  const bowl = [[0.005, 0], [0.06, 0.012], [0.11, 0.035], [0.13, 0.05]].map(([r, y]) => new Vector2(r, y))
+  dish.add(mesh(new LatheGeometry(bowl, 16).rotateZ(-Math.PI / 2), clay(0xd5dae0)))
+  dish.add(box(0.06, 0.02, 0.02, steel, { pos: [0.03, 0, 0] }))
+  g.add(box(0.14, 0.02, 0.02, steel, { pos: [0.05, 1.0, 0.05], rot: [0, -Math.PI / 4, 0] }))
+  g.add(dish)
+  // two panel antennas, back to back near the top
+  for (const a of [Math.PI / 4, (5 * Math.PI) / 4]) {
+    const p = new Group()
+    p.rotation.y = a
+    p.add(box(0.05, 0.3, 0.1, clay(0xd5dae0), { pos: [0.07, H - 0.2, 0] }))
+    g.add(p)
+  }
+  g.add(cyl(0.008, 0.008, 0.2, steel, { pos: [0, H + 0.1, 0] }, 6)) // a whip on top
   return { group: g }
 }
 
+// A small outdoor server cabinet, knee to shoulder high on a worker: a plinth, a
+// body with a door, a vent and a rain hood, and a status lamp in the accent blue.
 export function smallRack() {
   const g = new Group()
-  g.add(rbox(0.28, 0.5, 0.26, 0.02, clay(0x3b4148), { pos: [0, 0.25, 0] }))
-  const led = paint(0x58c27d)
-  for (let i = 0; i < 3; i++) {
-    const l = box(0.03, 0.02, 0.01, led, { pos: [0.08, 0.14 + i * 0.12, 0.132] })
-    l.userData.noEdges = true
-    g.add(l)
-  }
+  const W = 0.2
+  const D = 0.16
+  const H = 0.28
+  g.add(box(W + 0.02, 0.03, D + 0.02, dark, { pos: [0, 0.015, 0] }))
+  g.add(rbox(W, H, D, 0.012, clay(0xb3bac2), { pos: [0, 0.03 + H / 2, 0] }))
+  g.add(box(W + 0.03, 0.015, D + 0.04, clay(0x8c949e), { pos: [0, 0.03 + H + 0.008, 0.01] })) // the hood
+  // the door on the +z face: a panel, a vent and a handle
+  g.add(box(W - 0.04, H - 0.04, 0.008, clay(0xc9ced4), { pos: [0, 0.03 + H / 2, D / 2 + 0.002] }))
+  for (const y of [0.09, 0.11, 0.13]) g.add(bare(box(0.08, 0.008, 0.004, dark, { pos: [-0.02, y, D / 2 + 0.008] })))
+  g.add(bare(box(0.012, 0.05, 0.008, dark, { pos: [W / 2 - 0.035, 0.03 + H / 2, D / 2 + 0.008] })))
+  g.add(bare(box(0.02, 0.02, 0.006, paint(ACCENT), { pos: [-W / 2 + 0.04, 0.03 + H - 0.04, D / 2 + 0.008] })))
   return { group: g }
 }
 
+// A workbench: a thick top on four legs with a shelf, a vice at one end and a
+// toolbox at the other.
 export function bench() {
   const g = new Group()
-  const top = clay(0x9aa2ab)
-  const leg = clay(0x6f7780)
-  g.add(box(0.56, 0.03, 0.18, top, { pos: [0, 0.225, 0] }))
-  for (const x of [-0.25, 0.25]) for (const z of [-0.07, 0.07]) g.add(box(0.025, 0.21, 0.025, leg, { pos: [x, 0.105, z] }))
-  g.add(box(0.5, 0.02, 0.14, top, { pos: [0, 0.06, 0] })) // a shelf
+  const L = 0.5
+  const D = 0.22
+  const Y = 0.24 // the top, where the tinker works
+  g.add(box(L, 0.03, D, clay(0xb3bac2), { pos: [0, Y - 0.015, 0] }))
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(box(0.025, Y - 0.03, 0.025, steel, { pos: [x * (L / 2 - 0.03), (Y - 0.03) / 2, z * (D / 2 - 0.03)] }))
+  g.add(box(L - 0.06, 0.015, D - 0.04, clay(0x9aa1aa), { pos: [0, 0.06, 0] })) // the shelf
+  // the vice: a fixed jaw, a sliding jaw and the screw handle
+  g.add(box(0.06, 0.05, 0.05, dark, { pos: [L / 2 - 0.06, Y + 0.025, D / 2 - 0.04] }))
+  g.add(box(0.02, 0.05, 0.05, dark, { pos: [L / 2 - 0.06, Y + 0.025, D / 2 + 0.0] }))
+  g.add(cyl(0.006, 0.006, 0.08, steel, { pos: [L / 2 - 0.06, Y + 0.02, D / 2 + 0.03], rot: [0, 0, Math.PI / 2] }, 6))
+  // the toolbox: a box with a handle on its lid
+  g.add(rbox(0.14, 0.06, 0.08, 0.008, dark, { pos: [-L / 2 + 0.11, Y + 0.03, -0.02] }))
+  g.add(box(0.08, 0.012, 0.012, steel, { pos: [-L / 2 + 0.11, Y + 0.07, -0.02] }))
   return { group: g }
 }
 
