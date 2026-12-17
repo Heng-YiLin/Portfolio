@@ -44,6 +44,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ACCENT, box, clay, cyl, mesh, paint, rbox, textTexture, textured } from './kit.js'
 import { DRONE, approach, droneModel, flyBy, flyBySamples } from './drones.js'
+import { createTraffic, overlap } from './traffic.js'
 import { layout } from './items.js'
 import { createWorker } from './workers.js'
 
@@ -60,8 +61,7 @@ const T_DRIVE = 6
 const T_PAUSE = 0.5 // stopped, changing from forward to reverse
 const T_BACK = 3.8
 const T_IN = T_DRIVE + T_PAUSE + T_BACK
-const T_LEAVE = CYCLE - 6.4 // pulls out forward and drives off; out of frame T_OUT later
-const T_OUT = 6.4 // out of frame before the cycle ends
+const T_LEAVE = CYCLE - 6.4 // pulls out forward and drives off, by the main road
 const T_DOOR = 0.8
 const T_OPEN = T_IN + T_DOOR // unloading starts
 const GAP = 1.5 // between boxes put on the line
@@ -555,6 +555,9 @@ const turn90 = (sign) => ({
   k: (s) => sign * K_TURN * Math.min(1, s / K_RAMP, (2 * K_RAMP + TURN_ARC - s) / K_RAMP),
 })
 const straight = (len) => ({ len, k: () => 0 })
+// a lane change: over len, a sideways step of d (+ to the right), heading the same
+// at both ends; the curvature is one sine wave, so the wheel turns smoothly
+const sidestep = (len, d) => ({ len, k: (s) => ((2 * Math.PI * d) / (len * len)) * Math.sin((2 * Math.PI * s) / len) })
 
 // integrate a leg of pieces from a start pose into a table
 function integrate(x, z, phi, pieces) {
@@ -602,10 +605,19 @@ const TURN_END = (() => {
 
 // A solid road up the right edge and a spur off it to the bay, meeting as a
 // T-junction: rounded kerb returns at both corners, centre dashes that stop at the
-// junction's mouth and a give-way line across the spur. All in plan (x, z).
-const ROAD_W = 1.6
-const SPUR_W = 1.5
+// junction's mouth and a give-way line across the spur. At its other end it meets
+// the main road, a through road across the bottom of the world (MAIN_Z), in a
+// second T-junction with wider returns (KERB_M) for the truck's turns and a
+// dashed give-way line. All in plan (x, z).
+const ROAD_W = 2.2 // two lanes, so the truck coming in can pass the one going out
+const LAB_LANE = 0.5 // a lane's centre, off the centre line
+const SPUR_W = 2.0 // wide enough for the reverse in from the near lane
 const KERB_R = 0.5 // the corner returns
+const KERB_M = 1.1 // the returns where the lab road meets the main road
+export const MAIN_Z = 7.7 // the main road's centre line
+export const MAIN_W = 2.0 // two lanes; traffic keeps left
+export const LANE = MAIN_W / 4 // a lane's centre, off the centre line
+const MAIN_END = 60 // the main road runs on past any view either way
 const KERB = { w: 0.06, h: 0.035 }
 const GATE_POST = ROAD_W / 2 + 0.1 // the barrier posts, either side of the centre line
 const roadEdges = (z0) => {
@@ -622,27 +634,40 @@ const roadEdges = (z0) => {
     return out
   }
   const xBay = DOCK.x - 0.05
+  const zN = MAIN_Z - MAIN_W / 2 // the main road's near (north) and far edges
+  const zS = MAIN_Z + MAIN_W / 2
+  const arcM = (cx, cz, a0, a1) => arc(cx, cz, a0, a1).map(([x, z]) => [cx + (x - cx) * (KERB_M / KERB_R), cz + (z - cz) * (KERB_M / KERB_R)])
+  const eastReturn = arcM(xe + KERB_M, zN - KERB_M, Math.PI, Math.PI / 2) // from the lab road's east kerb round onto the main road
+  const westReturn = arcM(xw - KERB_M, zN - KERB_M, Math.PI / 2, 0) // from the main road round into the lab road's west kerb
   return {
-    // the surface's outline, round the junction
+    // the surface's outline, round both junctions
     outline: [
       [xw, z0],
       [xe, z0],
-      [xe, ROAD_END],
-      [xw, ROAD_END],
+      ...eastReturn,
+      [MAIN_END, zN],
+      [MAIN_END, zS],
+      [-MAIN_END, zS],
+      [-MAIN_END, zN],
+      ...westReturn,
       ...arc(xw - KERB_R, zB + KERB_R, 0, -Math.PI / 2),
       [xBay, zB],
       [xBay, zA],
       ...arc(xw - KERB_R, zA - KERB_R, Math.PI / 2, 0),
     ],
-    // the kerbs: the far side and the dead end, and the near side's two runs with
-    // their returns into the spur
+    // the kerbs: the lab road's far side and dead end, round onto the main road's
+    // near side going east; the near side's two runs, with their returns into the
+    // spur and onto the main road going west; and the main road's far side
     kerbs: [
-      [[xw, z0], [xe, z0], [xe, ROAD_END]],
+      [[xw, z0], [xe, z0], ...eastReturn, [MAIN_END, zN]],
       [[xBay + 0.05, zA], ...arc(xw - KERB_R, zA - KERB_R, Math.PI / 2, 0), [xw, z0]],
-      [[xw, ROAD_END], ...arc(xw - KERB_R, zB + KERB_R, 0, -Math.PI / 2), [xBay + 0.05, zB]],
+      [[-MAIN_END, zN], ...westReturn, ...arc(xw - KERB_R, zB + KERB_R, 0, -Math.PI / 2), [xBay + 0.05, zB]],
+      [[-MAIN_END, zS], [MAIN_END, zS]],
     ],
-    mouth: zB + KERB_R, // where the centre dashes stop
+    mouth: zB + KERB_R, // where the lab road's centre dashes start
+    end: zN - 0.32, // and where they stop, short of the give-way line
     giveWay: xw - 0.12,
+    mainGiveWay: zN - 0.1,
   }
 }
 // a flat shape in plan, as geometry lying on the floor (shape y is -z)
@@ -676,8 +701,12 @@ function roadPieces(z0) {
     m.userData.noEdges = true
     return m
   }
-  for (let z = E.mouth + 0.35; z < ROAD_END - 0.3; z += 0.55) out.push(flat(0.05, 0.28, ROAD_X, z))
+  for (let z = E.mouth + 0.35; z < E.end - 0.14; z += 0.55) out.push(flat(0.05, 0.28, ROAD_X, z))
   out.push(flat(0.07, SPUR_W - 0.1, E.giveWay, DOCK.z))
+  // the main road: centre dashes the whole way, and a dashed give-way line across
+  // the lab road's mouth
+  for (let x = -MAIN_END + 0.3; x < MAIN_END - 0.3; x += 0.55) out.push(flat(0.28, 0.05, x, MAIN_Z))
+  for (let x = ROAD_X - ROAD_W / 2 + 0.12; x < ROAD_X + ROAD_W / 2 - 0.1; x += 0.2) out.push(flat(0.11, 0.07, x + 0.055, E.mainGiveWay))
   for (const m of out) {
     m.castShadow = false
     m.receiveShadow = true
@@ -710,20 +739,91 @@ const MAIN = [
 const DOCK = { x: 6.1, z: -2.6 } // where the truck's rear edge stops; it parks along +x
 export const EDGE = 8 // the right edge of the framed content; the road and gate lie past it
 const ROAD_X = 9.2 // the road runs along z here, in from the front of the floor
-export const ROAD_END = 60 // the road runs on past any view; the floor is endless
-// The truck's routes. Far enough out that it is out of frame at every size and
-// zoom; straight runs and rounded corners, like the belts (polyPath).
-const Z_FAR = 30
+// Where vehicles come into and leave the main road: out of frame at every size and
+// zoom (the floor is endless).
+export const X_FAR = 34
 const GATE = [ROAD_X, DOCK.z + 3.3] // the barrier across the road, south of the bay
 
-// The three legs, for the rear axles' midpoint. In: up the road nose-first to a stop
-// past the bay. Back: reversing, the rear swings round into the bay and runs in
-// straight and square. Out: forward a little, a right-hand arc onto the road, away.
+// The three legs, for the rear axles' midpoint. In: along the main road from the
+// west in the near (eastbound) lane, a left turn up the lab road, and nose-first to
+// a stop past the bay. Back: reversing, the rear swings round into the bay and runs
+// in straight and square. Out: forward a little, a right-hand arc onto the lab
+// road, down to the main road and a left turn onto it, eastbound, away.
 const PARK = [DOCK.x + AXLE_R + TRUCK.len / 2, DOCK.z] // rear edge on the dock
 const STOP_Z = DOCK.z - TURN_END[0] // where it stops, so the reverse turn ends on the bay line
-const LEG_IN = integrate(ROAD_X, Z_FAR, -Math.PI / 2, [straight(Z_FAR - STOP_Z)])
-const LEG_BACK = integrate(ROAD_X, STOP_Z, Math.PI / 2, [turn90(1), straight(ROAD_X - TURN_END[1] - PARK[0])])
-const LEG_OUT = integrate(PARK[0], PARK[1], 0, [straight(ROAD_X - PARK[0] - TURN_END[0]), turn90(1), straight(Z_FAR - DOCK.z - TURN_END[1])])
+const EAST_Z = MAIN_Z - LANE // the eastbound lane, nearer the lab
+const WEST_Z = MAIN_Z + LANE // the westbound lane
+const NORTH_X = ROAD_X - LAB_LANE // the lab road's lanes: in (northbound), keeping left
+const SOUTH_X = ROAD_X + LAB_LANE // and out
+const IN_RUN = NORTH_X - TURN_END[0] + X_FAR // along the main road to the turn
+const LEG_IN = integrate(-X_FAR, EAST_Z, 0, [straight(IN_RUN), turn90(-1), straight(EAST_Z - TURN_END[1] - STOP_Z)])
+const LEG_BACK = integrate(NORTH_X, STOP_Z, Math.PI / 2, [turn90(1), straight(NORTH_X - TURN_END[1] - PARK[0])])
+// out of the bay to the first turn, which comes out onto the centre line (straight
+// into its lane would swing the cab over the far kerb); then a step left into the
+// lane, and down the lab road to the second turn
+const OUT_A = ROAD_X - PARK[0] - TURN_END[0]
+const OUT_STEP = 4.8
+const OUT_B = EAST_Z - TURN_END[0] - DOCK.z - TURN_END[1]
+const LEG_OUT = integrate(PARK[0], PARK[1], 0, [
+  straight(OUT_A),
+  turn90(1),
+  straight(0.4),
+  sidestep(OUT_STEP, -LAB_LANE),
+  straight(OUT_B - 0.4 - OUT_STEP),
+  turn90(-1),
+  straight(X_FAR - SOUTH_X - TURN_END[1]),
+])
+const TURN_LEN = turn90(1).len
+
+// A leg's timing, like a driver: caps on the speed along it (cap(s)), no harder
+// than `acc` speeding up or `brake` slowing down, from v0 to v1 at the end. The
+// speeds are worked out once forward and back, then integrated into a table of
+// time against distance; at(tau) reads it.
+function timing(T, cap, { v0, v1, acc, brake }) {
+  const n = Math.ceil(T.total / 0.01)
+  const ds = T.total / n
+  const v = new Float64Array(n + 1)
+  for (let i = 0; i <= n; i++) v[i] = cap(i * ds)
+  v[0] = Math.min(v[0], v0)
+  for (let i = 1; i <= n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * acc * ds))
+  v[n] = Math.min(v[n], v1)
+  for (let i = n - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * brake * ds))
+  const t = new Float64Array(n + 1)
+  for (let i = 1; i <= n; i++) t[i] = t[i - 1] + ds / Math.max(1e-3, (v[i - 1] + v[i]) / 2)
+  return {
+    total: t[n],
+    at(tau) {
+      if (tau <= 0) return 0
+      if (tau >= t[n]) return T.total
+      let lo = 0
+      let hi = n
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1
+        if (t[mid] <= tau) lo = mid
+        else hi = mid
+      }
+      return (lo + (tau - t[lo]) / (t[hi] - t[lo])) * ds
+    },
+    // the time it reaches distance s
+    when: (s) => t[Math.max(0, Math.min(n, Math.round(s / ds)))],
+  }
+}
+// The speeds: traffic's on the main road, slow through the turns, steady on the
+// lab road, a crawl out of the bay.
+export const V_MAIN = 3.0
+const V_TURN = 1.25
+const V_LAB = 2.4
+const V_LAB_IN = 1.7 // coming in it takes the lab road slower, so it turns in early: its cab
+// swings over the out lane in the turn, and must be clear before the last truck comes down
+const V_CRAWL = 1.4
+const ARRIVE = timing(LEG_IN, (s) => (s < IN_RUN - 0.4 ? V_MAIN : s < IN_RUN + TURN_LEN + 0.3 ? V_TURN : V_LAB_IN), { v0: V_MAIN, v1: 0, acc: 1.2, brake: 1.1 })
+const OUT_TURN2 = OUT_A + TURN_LEN + OUT_B // where the second turn starts
+const DEPART = timing(
+  LEG_OUT,
+  (s) => (s < OUT_A + TURN_LEN + 0.3 ? V_CRAWL : s < OUT_TURN2 - 0.3 ? V_LAB : s < OUT_TURN2 + TURN_LEN + 0.3 ? V_TURN : V_MAIN),
+  { v0: 0, v1: V_MAIN, acc: 1.2, brake: 1.1 },
+)
+const T_ARRIVE = T_DRIVE - ARRIVE.total // in cycle time: before 0, in the last cycle
 
 // Per station, as offsets from the item's layout position (so moving an item moves
 // its station): where the spur leaves the main line and where it ends, where the
@@ -867,7 +967,7 @@ export function createFactory({ ink }) {
   const arm = new Group()
   arm.userData.live = true
   arm.position.set(0, 0.36, -GP)
-  for (let i = 0; i < 7; i++) arm.add(box(0.04, 0.04, 0.24, i % 2 ? trim : clay(0xf2f4f7), { pos: [0, 0, 0.14 + i * 0.24] }))
+  for (let i = 0; i < Math.round((2 * GP - 0.16) / 0.24); i++) arm.add(box(0.04, 0.04, 0.24, i % 2 ? trim : clay(0xf2f4f7), { pos: [0, 0, 0.14 + i * 0.24] })) // across both lanes
   gate.add(arm)
   gate.rotation.y = Math.PI / 2 // across the road, the arm along x
   gate.userData.noFrame = true
@@ -880,8 +980,11 @@ export function createFactory({ ink }) {
   }
   dock.userData.dock = true // the truck backs right up to it: left out of the clearance sweep
   add(dock, DOCK.x - 0.27, DOCK.z)
-  const T = truck()
-  add(T.group)
+  // two trucks: each cycle's comes in along the main road while the last one's is
+  // still driving off, so they take turns (even and odd cycles)
+  const trucks = [truck(), truck()]
+  trucks.forEach((tk) => add(tk.group))
+  const T = trucks[0]
 
   /* the drone pad, its pusher, its worker, and the two drones */
   const pad = new Group()
@@ -931,7 +1034,7 @@ export function createFactory({ ink }) {
   const hot = batch(parcelGeo(paint(ACCENT)), vcMat, N * 3 + 2, ink) // bound for the open panel's item
   const flaps = batch(flapGeo, parcelMat, N * 2, ink)
   const opened = batch(openBoxGeo(), vcMat, N, ink) // one box being unpacked per station
-  const wheels = batch(wheelGeo(), vcMat, AXLES.length * 2, ink)
+  const wheels = batch(wheelGeo(), vcMat, AXLES.length * 2 * 2, ink)
   wheels.im.castShadow = false // under the truck's own shadow
   wheels.group.userData.introWith = T.group // appears with the truck in the intro
   const truckM = new Matrix4()
@@ -947,62 +1050,101 @@ export function createFactory({ ink }) {
   const at = { x: 0, z: 0, dx: 1, dz: 0 }
 
   // how far the truck is from the dock within a cycle: 0 docked, 1 at the road's end
-  // Distance along a run of length D after tau of T seconds: a steady cruise, then
-  // braking evenly to a stop over the last `brake` units, so it is slow where seen.
-  const braked = (tau, T, D, brake) => {
-    const v = (D + brake) / T
-    const t1 = (D - brake) / v
-    if (tau <= t1) return v * tau
-    const u = Math.min(tau, T) - t1
-    return D - brake + v * u - ((v * v) / (4 * brake)) * u * u
-  }
-  const pose = { x: 0, z: 0, hx: 1, hz: 0, on: true, delta: 0, odo: 0 }
+  const newPose = () => ({ x: 0, z: 0, hx: 1, hz: 0, on: false, delta: 0, odo: 0 })
+  const pose = newPose()
+  const tposes = [newPose(), newPose(), newPose()] // the last, this and the next cycle's truck
   const leg = { x: 0, z: 0, phi: 0, k: 0 }
   // the truck's pose from its leg, distance along it and direction (+1 forward)
-  function fromLeg(T, s, dir, odo) {
+  function fromLeg(T, s, dir, odo, out = pose) {
     sampleLeg(T, s, leg)
     const th = dir > 0 ? leg.phi : leg.phi + Math.PI
-    pose.hx = Math.cos(th)
-    pose.hz = Math.sin(th)
+    out.hx = Math.cos(th)
+    out.hz = Math.sin(th)
     // the group's origin is the body's middle, ahead of the rear axles
-    pose.x = leg.x - pose.hx * AXLE_R
-    pose.z = leg.z - pose.hz * AXLE_R
-    pose.delta = Math.atan(WB * leg.k * dir)
-    pose.odo = odo
-    pose.on = true
-    return pose
+    out.x = leg.x - out.hx * AXLE_R
+    out.z = leg.z - out.hz * AXLE_R
+    out.delta = Math.atan(WB * leg.k * dir)
+    out.odo = odo
+    out.on = true
+    return out
   }
-  // Pulling out: it eases off at a crawl, takes the turn at that crawl, and only once
-  // it is straight on the road accelerates away.
-  const CRAWL = 1.6
-  const T_RAMP = 1.2
-  const D_TURN = LEG_OUT.total - (Z_FAR - DOCK.z - TURN_END[1]) + 0.3 // just past the turn
-  const T_TURN = T_RAMP + (D_TURN - (CRAWL * T_RAMP) / 2) / CRAWL
-  const outDist = (tau) => {
-    if (tau < T_RAMP) return (CRAWL * tau * tau) / (2 * T_RAMP)
-    if (tau < T_TURN) return (CRAWL * T_RAMP) / 2 + CRAWL * (tau - T_RAMP)
-    const u = tau - T_TURN
-    return D_TURN + CRAWL * u + 2 * u * u // then 4 u/s^2
-  }
-  // where the truck is in cycle time c
-  function truckPose(c) {
+  // Where a cycle's truck is, c seconds into its cycle. It comes in along the main
+  // road from before the cycle starts (T_ARRIVE < 0) and drives off after it ends,
+  // so each cycle's truck overlaps the next one's: two trucks take turns (by cycle).
+  function truckPose(c, out = pose) {
     const A = LEG_IN.total
     const B = LEG_BACK.total
-    if (c < T_DRIVE) return fromLeg(LEG_IN, braked(c, T_DRIVE, A, 6), 1, braked(c, T_DRIVE, A, 6))
-    if (c < T_DRIVE + T_PAUSE) return fromLeg(LEG_BACK, 0, -1, A)
+    if (c < T_ARRIVE) {
+      out.on = false
+      return out
+    }
+    if (c < T_DRIVE) {
+      const d = ARRIVE.at(c - T_ARRIVE)
+      return fromLeg(LEG_IN, d, 1, d, out)
+    }
+    if (c < T_DRIVE + T_PAUSE) return fromLeg(LEG_BACK, 0, -1, A, out)
     if (c < T_IN) {
       // reversing gently: ease out of the stop and into the bay
       const d = ease((c - T_DRIVE - T_PAUSE) / T_BACK) * B
-      return fromLeg(LEG_BACK, d, -1, A - d)
+      return fromLeg(LEG_BACK, d, -1, A - d, out)
     }
-    if (c < T_LEAVE) return fromLeg(LEG_OUT, 0, 1, A - B)
-    if (c < T_LEAVE + T_OUT) {
-      const d = Math.min(LEG_OUT.total, outDist(c - T_LEAVE))
-      return fromLeg(LEG_OUT, d, 1, A - B + d)
+    if (c < T_LEAVE) return fromLeg(LEG_OUT, 0, 1, A - B, out)
+    if (c < T_LEAVE + DEPART.total) {
+      const d = DEPART.at(c - T_LEAVE)
+      return fromLeg(LEG_OUT, d, 1, A - B + d, out)
     }
-    pose.on = false
-    return pose
+    out.on = false
+    return out
   }
+  // In cycle time, when a truck is in the main road's junction (any part of it
+  // inside the box where the lab road meets the main road): turning in from the
+  // main road, and turning out onto it. Traffic keeps out of the junction then.
+  const JUNCTION = { x0: ROAD_X - ROAD_W / 2 - KERB_M - 0.2, x1: ROAD_X + ROAD_W / 2 + KERB_M + 0.2, z0: MAIN_Z - MAIN_W / 2 - 0.2, z1: MAIN_Z + MAIN_W / 2 }
+  const inJunction = (p) => {
+    // the footprint's corners
+    for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const x = p.x + p.hx * a * (TRUCK.len / 2) - p.hz * b * (TRUCK.w / 2)
+      const z = p.z + p.hz * a * (TRUCK.len / 2) + p.hx * b * (TRUCK.w / 2)
+      if (x > JUNCTION.x0 && x < JUNCTION.x1 && z > JUNCTION.z0 && z < JUNCTION.z1) return true
+    }
+    return false
+  }
+  const windowOf = (c0, c1) => {
+    const p = newPose()
+    let lo = null
+    let hi = null
+    for (let c = c0; c <= c1; c += 0.02)
+      if (truckPose(c, p).on && inJunction(p)) {
+        lo ??= c
+        hi = c
+      }
+    return [lo, hi]
+  }
+  const TURN_IN = windowOf(T_ARRIVE, T_DRIVE) // [from, to] in cycle time
+  const TURN_OUT = windowOf(T_LEAVE, T_LEAVE + DEPART.total)
+  if (import.meta.env.DEV)
+    console.info(
+      `[truck] in from ${T_ARRIVE.toFixed(1)} s, through the junction ${TURN_IN.map((v) => v.toFixed(1)).join('-')}; out through it ${TURN_OUT.map((v) => v.toFixed(1)).join('-')} (${(TURN_OUT[1] - CYCLE).toFixed(1)} next cycle), gone by ${(T_LEAVE + DEPART.total - CYCLE).toFixed(1)} next cycle`,
+    )
+  /* passing traffic on the main road, kept clear of the trucks */
+  const footOf = (p) => ({ x: p.x, z: p.z, hx: p.hx, hz: p.hz, len: TRUCK.len, w: TRUCK.w })
+  const tp2 = newPose()
+  const JUNCTION_HALF = (JUNCTION.x1 - JUNCTION.x0) / 2
+  // would a vehicle with footprint f at factory time T touch a truck, or be in the
+  // junction while a truck turns through it?
+  const clash = (T, f) => {
+    const k = Math.floor(T / CYCLE)
+    for (const kk of [k - 1, k, k + 1]) {
+      const p = truckPose(T - kk * CYCLE, tp2)
+      if (!p.on) continue
+      if (overlap(f, { ...footOf(p), len: TRUCK.len + 0.7 }, 0.05)) return true // a gap of 0.35 or more nose to tail; lanes are well apart
+      if (inJunction(p) && Math.abs(f.x - ROAD_X) < JUNCTION_HALF + f.len / 2 + 0.3) return true
+    }
+    return false
+  }
+  const traffic = createTraffic({ cycle: CYCLE, far: X_FAR, v: V_MAIN, east: EAST_Z, west: WEST_Z, clash })
+  traffic.parts.forEach((g) => add(g))
+
   // dev: the whole route as poses every few cm, for a clearance sweep
   const truckSweep = () => {
     const out = []
@@ -1154,39 +1296,44 @@ export function createFactory({ ink }) {
     const cyc = Math.floor(t / CYCLE)
     const c = t - cyc * CYCLE
 
-    /* the truck */
-    const tp = truckPose(c)
-    T.group.position.set(tp.x, 0, tp.z)
-    T.group.rotation.y = Math.atan2(-tp.hz, tp.hx)
-    T.group.visible = tp.on
-    // its wheels: all roll by the distance driven (backwards in reverse); the front
-    // pair also steer
-    if (tp.on) {
-      truckM.compose(P.set(tp.x, 0, tp.z), Q.setFromEuler(E.set(0, T.group.rotation.y, 0)), S.set(1, 1, 1))
-      const roll = -tp.odo / WHEEL_R
-      let i = 0
+    /* the trucks: this cycle's, the last one's driving off, the next one's coming in */
+    let tp = pose // this cycle's
+    let gap = Infinity
+    let wi = 0
+    trucks.forEach((tk) => (tk.group.visible = false))
+    for (const dk of [-1, 0, 1]) {
+      const k = cyc + dk
+      if (k < 0 || (still && dk)) continue // the reduced-motion still: only the parked truck
+      const p = truckPose(c - dk * CYCLE, tposes[dk + 1])
+      if (dk === 0) tp = p
+      if (!p.on) continue
+      const tk = trucks[k % 2]
+      tk.group.position.set(p.x, 0, p.z)
+      tk.group.rotation.y = Math.atan2(-p.hz, p.hx)
+      tk.group.visible = true
+      // its wheels: all roll by the distance driven (backwards in reverse); the
+      // front pair also steer
+      truckM.compose(P.set(p.x, 0, p.z), Q.setFromEuler(E.set(0, tk.group.rotation.y, 0)), S.set(1, 1, 1))
+      const roll = -p.odo / WHEEL_R
       for (const ax of AXLES)
         for (const sd of [-1, 1]) {
-          const steer = ax === AXLES[2] ? -tp.delta : 0
+          const steer = ax === AXLES[2] ? -p.delta : 0
           wheelM.compose(P.set(ax, WHEEL_R, sd * (TRUCK.w / 2 - 0.08)), Q.setFromEuler(E.set(0, steer, roll, 'YZX')), S.set(1, 1, 1))
-          wheels.put(i++, wheelM.premultiply(truckM))
+          wheels.put(wi++, wheelM.premultiply(truckM))
         }
-    }
-    // the barrier arm lifts as the truck comes near the gate and drops once it is clear:
-    // the gap is from the gate to the nearest point of the truck's centre line
-    let gap = Infinity
-    if (tp.on) {
-      const ax = tp.x - (tp.hx * TRUCK.len) / 2
-      const az = tp.z - (tp.hz * TRUCK.len) / 2
-      const k = Math.max(0, Math.min(TRUCK.len, (GATE[0] - ax) * tp.hx + (GATE[1] - az) * tp.hz))
-      gap = Math.hypot(GATE[0] - (ax + tp.hx * k), GATE[1] - (az + tp.hz * k))
+      // the barrier arm lifts as a truck comes near the gate and drops once it is
+      // clear: the gap is from the gate to the nearest point of its centre line
+      const ax = p.x - (p.hx * TRUCK.len) / 2
+      const az = p.z - (p.hz * TRUCK.len) / 2
+      const kk = Math.max(0, Math.min(TRUCK.len, (GATE[0] - ax) * p.hx + (GATE[1] - az) * p.hz))
+      gap = Math.min(gap, Math.hypot(GATE[0] - (ax + p.hx * kk), GATE[1] - (az + p.hz * kk)))
+      // the door rolls up into the roof: the top edge stays put, the panel shortens
+      const sy = Math.max(0.0001, 1 - doorOpen(c - dk * CYCLE) * 0.92)
+      tk.door.scale.y = sy
+      tk.door.position.y = tk.y0 + tk.H - 0.02 - (sy * (tk.H - 0.04)) / 2
     }
     arm.rotation.x = -1.35 * (1 - smooth(0.25, 1.6, gap))
-    const open = doorOpen(c)
-    // it rolls up into the roof: the top edge stays put, the panel shortens
-    const sy = Math.max(0.0001, 1 - open * 0.92)
-    T.door.scale.y = sy
-    T.door.position.y = T.y0 + T.H - 0.02 - (sy * (T.H - 0.04)) / 2
+    traffic.draw(t, still)
 
     /* every box of this cycle and the two before it */
     for (const st of stations) {
@@ -1433,7 +1580,29 @@ export function createFactory({ ink }) {
   const OPEN_C = 20
   // reduced motion: freeze on the busiest frame, the truck parked with its door open
   const STILL_T = CYCLE * 4 + 23.5
-  live(STILL_T)
+  live(STILL_T, true)
+  // dev: nine cycles from the page's opening, every 0.05 s: no two vehicles (the
+  // trucks included) ever touch
+  if (import.meta.env.DEV) {
+    const hits = new Map()
+    let n = 0
+    const seen = new Set()
+    const p = newPose()
+    for (let T = CYCLE * 3 + OPEN_C; T < CYCLE * 12 + OPEN_C; T += 0.05) {
+      const all = traffic.footprints(T)
+      n = Math.max(n, all.length)
+      traffic.onRoad(T).forEach((car) => seen.add(car))
+      const k = Math.floor(T / CYCLE)
+      for (const kk of [k - 1, k, k + 1]) if (truckPose(T - kk * CYCLE, p).on) all.push({ ...footOf(p), truck: kk })
+      for (let i = 0; i < all.length; i++)
+        for (let j = i + 1; j < all.length; j++)
+          if (overlap(all[i], all[j], 0.02)) {
+            const key = `${all[i].truck ?? 'car'}-${all[j].truck ?? 'car'}`
+            if (!hits.has(key)) hits.set(key, `${key} at T ${T.toFixed(1)} (${all[i].x.toFixed(1)},${all[i].z.toFixed(1)})`)
+          }
+    }
+    console.info(hits.size ? `[traffic] ${hits.size} overlaps:\n${[...hits.values()].join('\n')}` : `[traffic] clear (${seen.size} vehicles over nine cycles, up to ${n} at once; ${traffic.dropped.length} left out to keep clear of the trucks)`)
+  }
   return {
     parts,
     workers,
@@ -1466,8 +1635,8 @@ export function createFactory({ ink }) {
     },
     stationWorker: (id) => stations.find((x) => x.id === id).wk,
     decks: [[DOCK.x - 0.27, DOCK.z, 0.5, 1.3, 0.05]], // raised floors people step onto: the dock plate
-    truckNow: () => ({ ...pose, delta: +((pose.delta * 180) / Math.PI).toFixed(1) }), // dev
-    kerbPoints: import.meta.env.DEV ? kerbPoints(STOP_Z - (TRUCK.len / 2 - AXLE_R) - 0.5).filter((p) => p[1] < 12) : [],
+    truckNow: () => ({ ...tposes[1], delta: +((tposes[1].delta * 180) / Math.PI).toFixed(1) }), // dev
+    kerbPoints: import.meta.env.DEV ? kerbPoints(STOP_Z - (TRUCK.len / 2 - AXLE_R) - 0.5).filter((p) => Math.abs(p[0]) < 18) : [],
     gatePosts: [[GATE[0] - GATE_POST, GATE[1]], [GATE[0] + GATE_POST, GATE[1]]],
     setFocus(id) {
       focus = id
