@@ -158,7 +158,7 @@ function patrolPlan(path, stops = []) {
  * path: [[x, z], [x, z]] for walk/carry/push (walks there and back);
  * climb: { from, to } heights for climb.
  */
-export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1 }) {
+export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1, perch = false }) {
   // a fixed phase from where it stands, so every run (and every seek) looks the same
   phase ??= (((pos[0] * 7.13 + pos[2] * 3.71) % 10) + 10) % 10
   const f = figure()
@@ -188,6 +188,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
   // a kneeler's legs bend at the knee: each straight leg is swapped for a thigh
   // and a shin, the leg's length split in two
   let knees = null
+  let feet = [f.legL.children[0], f.legR.children[0]] // the parts whose ends touch the ground
   if (role === 'fix') {
     f.armR.add(part('wrench', [0, -0.3, 0.01], [0.3, 0, 0]))
     g.add(part('toolbox', [0.5, 0, 0.05], [0, 0.4, 0]))
@@ -206,6 +207,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       shin.position.y = -KNEE
       return { thigh, shin }
     })
+    feet = knees.flatMap((k) => [k.thigh.children[0], k.shin.children[0]])
   }
   if (role === 'ladder') f.armR.add(part('wrench', [0, -0.3, 0.01], [0.2, 0, 0]))
   if (role === 'tinker') f.armR.add(part('tool', [0, -0.37, 0.0], [0, 0, 0], 0.55)) // the screwdriver, on along the arm
@@ -230,19 +232,23 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
   // to a planted foot
   const kneel = (k) => {
     const [front, back] = knees
-    f.root.position.y = -KNEE * k
+    f.root.position.y = KNEE * (Math.cos((Math.PI / 2) * k) - 1) // keeps both the knee and the foot down as it bends
     front.thigh.rotation.x = (-Math.PI / 2) * k
     front.shin.rotation.x = (Math.PI / 2) * k
     back.thigh.rotation.x = 0
     back.shin.rotation.x = (Math.PI / 2) * k
     f.body.rotation.x = 0.08 * k
   }
+  // walking legs swing as a pair; the body drops by what the swing lifts the feet,
+  // so the leading and trailing feet stay on the ground
   const legs = (s, amp) => {
-    f.legL.rotation.x = Math.sin(s) * amp
-    f.legR.rotation.x = -Math.sin(s) * amp
+    const a = Math.sin(s) * amp
+    f.legL.rotation.x = a
+    f.legR.rotation.x = -a
+    f.root.position.y = -LEG.l * (1 - Math.cos(a))
   }
 
-  function update(t) {
+  function roleUpdate(t) {
     const p = t * speed + phase
     switch (role) {
       case 'type':
@@ -282,7 +288,6 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
           f.armL.rotation.x = f.armR.rotation.x = role === 'push' ? -1.5 : -1.2
           f.body.rotation.x = role === 'push' ? 0.25 : 0
         }
-        f.root.position.y = Math.abs(Math.sin(stride)) * 0.025
         break
       }
       case 'climb': {
@@ -299,7 +304,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         f.armR.rotation.z = 0.2
         f.armL.rotation.x = -0.2
         f.head.rotation.y = Math.sin(p * 0.5) * 0.3
-        f.root.position.y = Math.abs(Math.sin(p * 2)) * 0.015
+        f.body.position.y = TORSO_Y + Math.abs(Math.sin(p * 2)) * 0.012 // a bounce in the body, feet planted
         break
       }
       case 'haul': {
@@ -311,7 +316,6 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
           f.armL.rotation.x = state.moving ? -Math.sin(stride) * 0.45 : 0
           f.armR.rotation.x = state.moving ? Math.sin(stride) * 0.45 : 0
         }
-        f.root.position.y = state.moving ? Math.abs(Math.sin(stride)) * 0.025 : 0
         break
       }
       case 'station': {
@@ -322,14 +326,14 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         f.armR.rotation.z = 0.05
         f.head.rotation.x = 0.1 + r * 0.25
         f.body.rotation.x = r * 0.12
-        f.root.position.y = Math.sin(p * 1.5) * 0.006
+        f.body.position.y = TORSO_Y + Math.sin(p * 1.5) * 0.006
         break
       }
       case 'ride': {
         // standing on a moving belt: knees soft, arms out a little for balance
         f.armL.rotation.z = -0.25 + Math.sin(p * 1.1) * 0.05
         f.armR.rotation.z = 0.25 - Math.sin(p * 1.1) * 0.05
-        f.root.position.y = Math.sin(p * 2.2) * 0.008
+        f.body.position.y = TORSO_Y + Math.sin(p * 2.2) * 0.008
         f.head.rotation.y = Math.sin(p * 0.35) * 0.6
         break
       }
@@ -403,14 +407,12 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
           write(p, 0)
           f.armR.rotation.x = Math.sin(stride) * 0.35
           f.head.rotation.x = 0
-          f.root.position.y = Math.abs(Math.sin(stride)) * 0.02
         } else {
           g.position.set(seg.a[0], base.y, seg.a[1])
           // turn to the machine, look 2 s, write 3 s, turn to the way on
           const face = smooth(0, 0.8, u) * (1 - smooth(seg.dur - 0.8, seg.dur, u))
           g.rotation.y = u < seg.dur / 2 ? turnTo(seg.from, seg.yaw, smooth(0, 0.8, u)) : turnTo(seg.yaw, seg.on, smooth(seg.dur - 0.8, seg.dur, u))
           legs(0, 0)
-          f.root.position.y = 0
           const w = smooth(2.6, 3.0, u) * (1 - smooth(5.6, 6.0, u))
           write(p, w)
           f.head.rotation.x = lerp(-0.15 * face, 0.38, w)
@@ -497,13 +499,81 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       }
       default: {
         // idle: weight shift and a look around
-        f.root.position.y = Math.sin(p * 1.5) * 0.01
+        f.body.position.y = TORSO_Y + Math.sin(p * 1.5) * 0.01 // weight shift in the body, feet planted
         f.head.rotation.y = Math.sin(p * 0.4) * 0.5
         f.armL.rotation.x = Math.sin(p * 0.9) * 0.08
         f.armR.rotation.x = -Math.sin(p * 0.9) * 0.08
       }
     }
   }
+  // A worker can be taken over for a moment (the fire drill): state.act poses a
+  // responder (walking, carrying, aiming), and state.alarm = { k, x, z } has a
+  // machine's workers stop, turn to a point, step back from it and point at it.
+  let yawBefore = null
+  let acted = false
+  const perched = perch || ['climb', 'ladder', 'type', 'sit', 'ride'].includes(role)
+  function update(t) {
+    if (yawBefore !== null) g.rotation.y = yawBefore // undo last frame's turn
+    yawBefore = null
+    f.root.position.z = 0
+    const a = state.act
+    if (!a && acted) {
+      // back to work: the act's arm and head angles are let go
+      acted = false
+      f.armL.rotation.set(0, 0, -0.14)
+      f.armR.rotation.set(0, 0, 0.14)
+      f.head.rotation.set(0, 0, 0)
+    }
+    if (a) {
+      acted = true
+      f.body.position.y = TORSO_Y
+      f.body.rotation.x = 0
+      const stride = a.stride
+      legs(stride, a.moving ? 0.5 : 0)
+      const swing = a.moving ? Math.sin(stride) * 0.4 : 0
+      f.armL.rotation.set(lerp(-swing, -1.15, a.aim), 0, lerp(-0.14, 0.25, a.aim))
+      f.armR.rotation.set(lerp(a.carry ? -0.12 : swing, -1.2, a.aim), 0, lerp(a.carry ? 0.32 : 0.14, -0.1, a.aim))
+      f.head.rotation.set(0.05 * a.aim, 0, 0)
+      return
+    }
+    roleUpdate(t)
+    const al = state.alarm
+    if (al && al.k > 0) {
+      const wp = g.getWorldPosition(tmp)
+      const toward = Math.atan2(al.x - wp.x, al.z - wp.z)
+      yawBefore = g.rotation.y
+      g.rotation.y = turnTo(g.rotation.y, toward, al.k * (perched ? 0.6 : 1))
+      if (!perched) f.root.position.z = -0.45 * al.k // a step back
+      f.armR.rotation.x = lerp(f.armR.rotation.x, -1.75, al.k)
+      f.armR.rotation.z = lerp(f.armR.rotation.z, 0.12, al.k)
+      f.armL.rotation.x = lerp(f.armL.rotation.x, -0.15, al.k)
+      f.head.rotation.x = lerp(f.head.rotation.x, -0.05, al.k)
+      f.head.rotation.y = lerp(f.head.rotation.y, 0, al.k)
+    }
+  }
+  // for a walker: where its own loop has it at time t
+  const pathAt = (t) => {
+    const p = t * speed + phase
+    const [a, b] = path
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const s = (p * 0.28) / len
+    const leg = s % 2 < 1 ? s % 1 : 1 - (s % 1)
+    const e = leg * leg * (3 - 2 * leg)
+    return { x: a[0] + (b[0] - a[0]) * e, z: a[1] + (b[1] - a[1]) * e }
+  }
   update(0)
-  return { group: g, update, state, position: () => g.getWorldPosition(tmp) }
+  // Stands on whatever floor is under it (world.js sets its y from groundAt each
+  // frame), unless it is perched: seated, on a ladder, or placed up on a machine.
+  const grounded = !perched
+  // dev: the lowest point of its feet (or knees and shins), in world space
+  const end = new Vector3()
+  const lowest = () => {
+    let y = Infinity
+    for (const o of feet) {
+      const r = LEG.r * Math.hypot(o.matrixWorld.elements[0], o.matrixWorld.elements[1], o.matrixWorld.elements[2])
+      for (const s of [-1, 1]) y = Math.min(y, end.set(0, (s * LEG.l) / 2, 0).applyMatrix4(o.matrixWorld).y - r)
+    }
+    return y
+  }
+  return { group: g, update, state, grounded, lowest, role, pathAt, position: () => g.getWorldPosition(tmp) }
 }

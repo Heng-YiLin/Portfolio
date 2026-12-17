@@ -180,6 +180,7 @@ function henry() {
     group: g,
     size: [FW * S + 0.12, FD * S + 0.12],
     scale: S,
+    deck: [FW * S, FD * S, 0.02 * S], // the office carpet, raised on the plinth: people walk on it
     workers: [{ role: 'type', pos: [0, 0.015, -0.005], rot: Math.PI, parent: chair }],
     live(t) {
       // mostly at the keyboard; now and then he turns round to the room
