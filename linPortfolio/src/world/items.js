@@ -448,7 +448,7 @@ function coinFace() {
   })
 }
 
-const LAMP = [1.05] // on the arch's right-hand post
+const LAMP = [-1.05] // on the arch's left-hand post, in view of the inspector
 const LAMP_OFF = new Color(0x8c949e)
 const LAMP_OK = new Color(0x2f9e5b)
 const LAMP_BAD = new Color(0xd64545)
@@ -524,7 +524,8 @@ function blockchain() {
     size: [2.8, 1.8],
     workers: [
       { role: 'point', pos: [1.35, 0, 0.35], rot: -Math.PI / 2 },
-      { role: 'idle', pos: [-1.35, 0, 0.5], rot: Math.PI / 2 },
+      // the inspector under the verdict lamp, with a clipboard: aim faces the returns cage
+      { role: 'inspect', pos: [-1.3, 0, 0.45], rot: Math.PI / 2, aim: 1.25, watch: true },
     ],
     live(t, still, ld) {
       // each new coin delivered: the big coin turns a quarter, the scan beam
@@ -724,8 +725,9 @@ function printer() {
     size: [2.2, 1.9],
     workers: [
       { role: 'point', pos: [-0.35, 0, D / 2 + 0.3], rot: Math.PI },
-      { role: 'point', pos: [0.4, 0, -1.0], rot: 0.2 },
-      { role: 'idle', pos: [0.95, 0, 0.55], rot: -Math.PI / 2 },
+      { role: 'notes', pos: [0.4, 0, -1.0], rot: 0.2, phase: 5 },
+      // the printer's tech, at the base's side panel between prints
+      { role: 'tinker', pos: [0.88, 0, 0.5], rot: -Math.PI / 2, hat: true, watch: true },
     ],
     live(t, still, ld) {
       // every spool delivered prints a quarter of the vase: the head runs its
