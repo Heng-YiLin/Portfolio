@@ -43,7 +43,7 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ACCENT, GLASS, LAMP, LAMP_SIZE, TAIL, box, clay, cyl, mesh, paint, rbox, textTexture, textured } from './kit.js'
-import { DRONE, approach, droneModel, flyBy, flyBySamples } from './drones.js'
+import { DRONE, approach, droneModel, flyBy, flySlot, hash } from './drones.js'
 import { createTraffic, overlap } from './traffic.js'
 import { layout } from './items.js'
 import { createWorker } from './workers.js'
@@ -875,18 +875,31 @@ const MAIL_ROUTE = [[2.35, -2.17], [1.95, -1.6], [1.95, 0.55], [0.85, 0.4]]
 const MAIL_SPEED = 0.62
 const MAIL_DESK = [0.55, 0.44, -0.5]
 
-// The drone pad: a low deck beside the head of the line, between it and the board's
-// plinth. Every other cycle a drone flies in, winches a box down onto it and
-// climbs away; a pusher then shoves the box onto the line at the head, where the
-// carriers put theirs, and from there it is one more box for DRONE_TO (a coin
-// for the scanner). Its top is level with the belts' tread.
-const PAD = { x: 5.21, z: -1.97, w: 0.58, d: 0.6 }
-const PAD_BOX = [5.2, -2.03] // where the box is set down: x on the line's HEAD point
-const DRONE_TO = 'blockchain'
+// The drone pads: low decks beside the line's left run, near the Boeing bay, their
+// tops level with the belts' tread. Every other cycle a courier flies in, winches a
+// box down onto one and climbs away; the pad's pusher then shoves the box sideways
+// onto the line, and from there it is one more box for DRONE_TO (a card for the
+// thesis board, the next station along). The main pad, inside the loop by the
+// Boeing spur, takes two flights in three, the second pad across the belt the
+// rest, by a hash of the flight. `push` is the way onto the line; the main pad has
+// a hard-hat hand who watches the courier in, checks the box and waves it off.
+const LINE_X = -3.9 // the line's left run
+const PAD_W = 0.58
+const PAD_D = 0.6
+const PADS = [[-3.27, -1.25, -1], [-4.53, 1.0, 1]].map(([x, z, sx]) => ({
+  x,
+  z,
+  push: [sx, 0],
+  box: [x + sx * 0.06, z], // where the box is set down
+  housing: [x - sx * 0.24, z], // the pusher, at the pad's far edge
+}))
+const PAD_WORKER = [-2.74, -0.86]
+const padOf = (cy) => (hash(cy / DRONE_EVERY + 0.37) < 1 / 3 ? 1 : 0) // which pad a flight goes to
+const DRONE_TO = 'thesis'
 const DRONE_EVERY = 2 // cycles; a delivery in each cycle cy with cy % DRONE_EVERY === 0
 // its timetable, in seconds within the cycle: in over the pad and down to a hover,
 // the box winched down, the line reeled in, then up and away. The box is pushed
-// onto the line once the truck's boxes and the mail have all gone by.
+// onto the line once the truck's boxes and the mail have all gone by the pads.
 const D_IN = 16.4
 const D_HOVER = 22.2
 const D_DOWN = 24.0
@@ -895,11 +908,11 @@ const D_UP = 25.3
 const D_OUT = 31.0
 const D_PUSH = 27.0
 const D_ON = D_PUSH + 0.9 // on the belt at the head, riding
-const D_FROM = [13.5, -11.5] // where it comes in from, out of frame behind the scanner
-const D_TO = [15.5, 3.0] // and where it leaves to, over the road
+const D_FROM = [-0.5, -13.0] // where it comes in from, out of frame behind the thesis board
+const D_TO = [-14.0, 9.0] // and where it leaves to, over the commons, south of the runway
 const D_CRUISE = 2.75 // over the coin arch (2.43)
 const D_HOVER_Y = 1.22 // its body over the pad while the box goes down
-const PAD_WORKER = [5.74, -1.79]
+const HOVER_YAW = Math.PI / 2 // and its heading there, so the box hangs as it will ride the left run
 
 /* ------------------------------------------------------------ build */
 
@@ -1016,26 +1029,25 @@ export function createFactory({ ink }) {
   trucks.forEach((tk) => add(tk.group))
   const T = trucks[0]
 
-  /* the drone pad, its pusher, its worker, and the two drones */
-  const pad = new Group()
+  /* the drone pads, their pushers, the main pad's worker, and the two drones */
   const PH = BELT.h // the deck is level with the tread
-  pad.add(rbox(PAD.w, PH - 0.02, PAD.d, 0.03, clay(0x9aa2ab), { pos: [0, (PH - 0.02) / 2, 0] }))
-  pad.add(box(PAD.w - 0.06, 0.02, PAD.d - 0.06, darkMat, { pos: [0, PH - 0.01, 0] }))
   const mark = paint(0xf3f5f7)
-  const ring = mesh(new RingGeometry(0.205, 0.235, 40).rotateX(-Math.PI / 2), mark, { pos: [0, PH + 0.002, 0], shadow: false })
-  pad.add(ring)
-  for (const s of [-1, 1]) pad.add(box(0.032, 0.004, 0.19, mark, { pos: [s * 0.065, PH + 0.002, 0], shadow: false }))
-  pad.add(box(0.13, 0.004, 0.032, mark, { pos: [0, PH + 0.002, 0], shadow: false }))
-  add(pad, PAD.x, PAD.z)
-  // a lip across the gap to the line, for the box to slide over
-  add(box(0.3, 0.02, 0.16, rail, { pos: [0, PH - 0.01, 0] }), PAD_BOX[0], PAD.z - PAD.d / 2 - 0.06)
-  // the pusher stands at the pad's back edge and shoves toward the line (-z)
-  const padD = [0, -1]
-  const padH = [PAD_BOX[0], PAD_BOX[1] + 0.3]
-  add(along(pusherHousing(), padH[0], padH[1], -padD[1], padD[0]))
+  for (const pd of PADS) {
+    const pad = new Group()
+    pad.add(rbox(PAD_W, PH - 0.02, PAD_D, 0.03, clay(0x9aa2ab), { pos: [0, (PH - 0.02) / 2, 0] }))
+    pad.add(box(PAD_W - 0.06, 0.02, PAD_D - 0.06, darkMat, { pos: [0, PH - 0.01, 0] }))
+    pad.add(mesh(new RingGeometry(0.205, 0.235, 40).rotateX(-Math.PI / 2), mark, { pos: [0, PH + 0.002, 0], shadow: false }))
+    for (const s of [-1, 1]) pad.add(box(0.032, 0.004, 0.19, mark, { pos: [s * 0.065, PH + 0.002, 0], shadow: false }))
+    pad.add(box(0.13, 0.004, 0.032, mark, { pos: [0, PH + 0.002, 0], shadow: false }))
+    add(pad, pd.x, pd.z)
+    // a lip across the gap to the line, for the box to slide over
+    add(box(0.16, 0.02, 0.3, rail, { pos: [0, PH - 0.01, 0] }), pd.x + pd.push[0] * (PAD_W / 2 + 0.07), pd.z)
+    add(along(pusherHousing(), pd.housing[0], pd.housing[1], -pd.push[1], pd.push[0]))
+    pd.s = main.sAt(LINE_X, pd.z) // where its box joins the line
+  }
   const padWorker = createWorker({ role: 'station', pos: [PAD_WORKER[0], 0, PAD_WORKER[1]], hat: true })
   workers.push(padWorker)
-  const toPad = yawOf(PAD_BOX[0] - PAD_WORKER[0], PAD_BOX[1] - PAD_WORKER[1])
+  const toPad = yawOf(PADS[0].box[0] - PAD_WORKER[0], PADS[0].box[1] - PAD_WORKER[1])
   padWorker.group.rotation.y = toPad
   // The gate guard stands by the boom's pivot post, outside the kerb, facing the
   // road; the traffic controllers stand on the junction's verges, never in a
@@ -1082,8 +1094,8 @@ export function createFactory({ ink }) {
   }
   const courier = droneModel() // the delivery drone
   const flyer = droneModel() // the one that only passes over
-  courier.group.position.set(PAD.x, PH + DRONE.feet, PAD.z)
-  flyer.group.position.set(PAD.x, 2, PAD.z)
+  courier.group.position.set(PADS[0].x, PH + DRONE.feet, PADS[0].z)
+  flyer.group.position.set(PADS[0].x, 2, PADS[0].z)
   add(courier.group)
   add(flyer.group)
 
@@ -1113,9 +1125,9 @@ export function createFactory({ ink }) {
   const truckM = new Matrix4()
   const wheelM = new Matrix4()
   const flats = batch(flatGeo, clay(0xb9a48a), N * 5, ink)
-  const blocks = batch(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), clay(0xe3e7ec), N + 2, ink) // parts, the letter, the pad pusher's rod
+  const blocks = batch(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), clay(0xe3e7ec), N + 1 + PADS.length, ink) // parts, the letter, the pad pushers' rods
   const rounds = batch(new CylinderGeometry(1, 1, 1, 14).translate(0, 0.5, 0), clay(0x7f8a98), N, ink)
-  const paddles = batch(paddleGeo, vcMat, N + 1, ink) // and the pad's
+  const paddles = batch(paddleGeo, vcMat, N + PADS.length, ink) // and the pads'
   const batches = [boxes, hot, opened, flaps, flats, blocks, rounds, paddles, wheels]
   batches.forEach((b) => add(b.group))
 
@@ -1419,7 +1431,8 @@ export function createFactory({ ink }) {
   const droneSt = stations.find((x) => x.id === DRONE_TO)
   // when the drone's box goes into its machine, in its cycle's time (past CYCLE: it
   // goes in early the next cycle, before that cycle's own box)
-  const D_LOAD = D_ON + droneSt.route / SPEED + LOAD_AT
+  const dRoute = (pd) => droneSt.sB + droneSt.len - pd.s // from a pad's join to the end of the spur
+  const D_LOAD = D_ON + dRoute(PADS[0]) / SPEED + LOAD_AT
   // how many drone boxes have gone in by time T: delivery counts stay one apart, so
   // the machine's answer to each (the coin's quarter turn) carries on in step
   const dronesBy = (T) => {
@@ -1431,7 +1444,8 @@ export function createFactory({ ink }) {
   const HOOK_Y = () => cp.y - DRONE.hook
   const SNUG = 0.05 // the line's length with the box drawn up under the body
   // the courier's pose lc s into a delivery's cycle, and where its box hangs
-  function courierPose(lc) {
+  function courierPose(lc, pd = PADS[0]) {
+    const PAD_BOX = pd.box
     cp.pitch = cp.roll = 0
     cp.box = -1
     if (lc < D_HOVER) {
@@ -1440,14 +1454,14 @@ export function createFactory({ ink }) {
       cp.x = fly.x
       cp.z = fly.z
       cp.y = fly.y
-      cp.yaw = turnTo(Math.atan2(-fly.dz, fly.dx), 0, ease((u - 0.7) / 0.3))
+      cp.yaw = turnTo(Math.atan2(-fly.dz, fly.dx), HOVER_YAW, ease((u - 0.7) / 0.3))
       cp.pitch = -0.09 * fly.speed
       cp.line = SNUG
     } else if (lc < D_UP) {
       cp.x = PAD_BOX[0]
       cp.z = PAD_BOX[1]
       cp.y = D_HOVER_Y + Math.sin(lc * 2.3) * 0.012
-      cp.yaw = 0
+      cp.yaw = HOVER_YAW
       // the box goes down on the line, and once it is let go the line reels in
       const top = HOOK_Y() - SNUG
       const down = lerp(top, BELT.h + BOX.h, ease((lc - D_HOVER - 0.2) / (D_DOWN - D_HOVER - 0.2)))
@@ -1458,13 +1472,42 @@ export function createFactory({ ink }) {
       cp.x = fly.x
       cp.z = fly.z
       cp.y = fly.y
-      cp.yaw = turnTo(0, Math.atan2(fly.dz, -fly.dx), ease((u - 0.12) / 0.25)) // the path's tangent points back to the pad
+      cp.yaw = turnTo(HOVER_YAW, Math.atan2(fly.dz, -fly.dx), ease((u - 0.12) / 0.25)) // the path's tangent points back to the pad
       cp.pitch = -0.09 * fly.speed * smooth(0.1, 0.3, u)
       cp.line = SNUG * 0.6
     }
     return cp
   }
   const padM = new Matrix4()
+  // the courier's body at factory time T, or null when it isn't flying
+  function courierAt(T) {
+    const cy = Math.floor(T / CYCLE)
+    for (const c of [cy, cy - 1]) {
+      if (c < 0 || c % DRONE_EVERY) continue
+      const lc = T - c * CYCLE
+      if (lc >= D_IN && lc < D_OUT) return { ...courierPose(lc, PADS[padOf(c)]) }
+    }
+    return null
+  }
+  // the fly-by, less any pass that would come within 1.2 of the courier
+  // (memoised by slot, so seek works)
+  const flyOk = new Map()
+  function flyAt(T, out) {
+    const i = flySlot(T)
+    if (!flyOk.has(i)) {
+      let ok = true
+      const f = {}
+      for (let u = i * 30; u < (i + 1) * 30 + 30 && ok; u += 0.1) {
+        if (flySlot(u) !== i || !flyBy(u, f).on) continue
+        const c = courierAt(u)
+        if (c && Math.hypot(f.x - c.x, f.y - c.y, f.z - c.z) < 1.2) ok = false
+      }
+      flyOk.set(i, ok)
+    }
+    flyBy(T, out)
+    if (!flyOk.get(i)) out.on = false
+    return out
+  }
 
   function live(t, still = false) {
     const run = t * SPEED
@@ -1576,13 +1619,13 @@ export function createFactory({ ink }) {
 
     /* the drones: the courier's delivery (this cycle's, or the last one's box still
        riding), and the fly-by */
-    let padReach = 0.02
+    const reach = PADS.map(() => 0.02)
     let worker = { yaw: toPad, reach: 0, look: 0, wave: 0 }
     courier.group.visible = false
     if (still) {
       // parked on the pad, rotors still
       courier.group.visible = true
-      courier.group.position.set(PAD.x, BELT.h + DRONE.feet, PAD.z)
+      courier.group.position.set(PADS[0].x, BELT.h + DRONE.feet, PADS[0].z)
       courier.group.rotation.set(0, 0, 0)
       courier.spin(0)
       courier.reel(0)
@@ -1595,8 +1638,12 @@ export function createFactory({ ink }) {
         const slot = N * 3 + ((cy / DRONE_EVERY) % 2)
         const target = focus === DRONE_TO ? hot : boxes
         const st = droneSt
+        const pi = padOf(cy)
+        const pd = PADS[pi]
+        const PAD_BOX = pd.box
+        const [px, pz] = pd.push
         if (lc >= D_IN && lc < D_OUT) {
-          const p = courierPose(lc)
+          const p = courierPose(lc, pd)
           courier.group.visible = true
           courier.group.position.set(p.x, p.y, p.z)
           courier.group.rotation.set(p.roll, p.yaw, p.pitch, 'YXZ')
@@ -1610,23 +1657,28 @@ export function createFactory({ ink }) {
           const check = smooth(D_DOWN + 0.1, D_DOWN + 0.4, lc) * (1 - smooth(D_UP - 0.2, D_UP + 0.1, lc))
           worker.yaw = turnTo(toPad, yawOf(dx, dz), watch * (1 - check))
           worker.look = watch * (1 - check) * Math.min(1, Math.atan2(p.y - 0.33, Math.hypot(dx, dz)) / 1.1)
-          worker.reach = check
+          worker.reach = pi === 0 ? check : 0 // the other pad is across the belt: only watches
           worker.wave = smooth(D_UP + 0.2, D_UP + 0.5, lc) * (1 - smooth(D_UP + 1.8, D_UP + 2.2, lc))
         }
-        const rest = padH[1] - (PAD_BOX[1] + BOX.d / 2 + 0.02) // the paddle against the box
+        // the paddle's reach from the housing to the box's back face at a distance
+        // u along the push
+        const H = (pd.box[0] - pd.housing[0]) * px // housing to the box's centre
+        const behind = (u) => Math.max(0.02, H + u - BOX.w / 2 - 0.02)
+        const yaw = yawOf(0, -1) // as the boxes ride the left run
+        const far = (LINE_X - pd.box[0]) * px // to the belt's centre
         if (lc >= D_DOWN && lc < D_PUSH) {
-          target.put(slot, place(PAD_BOX[0], BELT.h, PAD_BOX[1], -Math.PI / 2))
-          padReach = lerp(0.02, rest, ease((lc - D_PUSH + 0.6) / 0.5))
+          target.put(slot, place(PAD_BOX[0], BELT.h, PAD_BOX[1], yaw))
+          reach[pi] = lerp(0.02, behind(0), ease((lc - D_PUSH + 0.6) / 0.5))
         } else if (lc >= D_PUSH && lc < D_ON) {
-          // shoved off the pad, over the lip and onto the head of the line
-          const z = lerp(PAD_BOX[1], head.z, ease((lc - D_PUSH) / (D_ON - D_PUSH - 0.1)))
-          target.put(slot, place(PAD_BOX[0], BELT.h, z, -Math.PI / 2))
-          padReach = Math.max(0.02, padH[1] - (z + BOX.d / 2 + 0.02))
-        } else if (lc >= D_ON && lc < D_ON + 0.6) padReach = Math.max(0.02, (padH[1] - (head.z + BOX.d / 2 + 0.02)) * (1 - ease((lc - D_ON) / 0.6)))
+          // shoved off the pad, over the lip and onto the line
+          const u = far * ease((lc - D_PUSH) / (D_ON - D_PUSH - 0.1))
+          target.put(slot, place(PAD_BOX[0] + px * u, BELT.h, PAD_BOX[1], yaw))
+          reach[pi] = behind(u)
+        } else if (lc >= D_ON && lc < D_ON + 0.6) reach[pi] = behind(far) * (1 - ease((lc - D_ON) / 0.6))
         // then it is one more box on the line, bound for DRONE_TO
-        const arrive = base + D_ON + st.route / SPEED
+        const arrive = base + D_ON + dRoute(pd) / SPEED
         if (lc >= D_ON && t < arrive) {
-          const d = HEAD + (lc - D_ON) * SPEED
+          const d = pd.s + (lc - D_ON) * SPEED
           const p = onRoute(st, d)
           target.put(slot, place(p.x, BELT.h, p.z, p.yaw))
           scanK = Math.max(scanK, 1 - smooth(0.04, 0.22, Math.abs(d - sScan)))
@@ -1647,11 +1699,15 @@ export function createFactory({ ink }) {
     padWorker.state.look = worker.look
     padWorker.state.wave = worker.wave
     // the pusher's paddle, and its rod run out of the housing
-    paddles.put(N, place(padH[0], BELT.h + 0.08, padH[1] - padReach, Math.PI))
-    if (padReach > 0.3) blocks.put(N + 1, padM.copy(place(padH[0], BELT.h + 0.065, padH[1] - (padReach - 0.3) / 2 - 0.02, 0, 0.022, 0.03, padReach - 0.28)))
+    PADS.forEach((pd, i) => {
+      const [px, pz] = pd.push
+      const r = reach[i]
+      paddles.put(N + i, place(pd.housing[0] + px * r, BELT.h + 0.08, pd.housing[1] + pz * r, yawOf(px, pz)))
+      if (r > 0.3) blocks.put(N + 1 + i, padM.copy(place(pd.housing[0] + px * ((r - 0.3) / 2 + 0.02), BELT.h + 0.065, pd.housing[1], yawOf(px, pz), 0.022, 0.03, r - 0.28)))
+    })
     // the fly-by
     flyer.group.visible = false
-    if (!still && flyBy(t, fly).on) {
+    if (!still && flyAt(t, fly).on) {
       flyer.group.visible = true
       flyer.group.position.set(fly.x, fly.y, fly.z)
       flyer.group.rotation.set(fly.roll, fly.yaw, fly.pitch, 'YXZ')
@@ -1811,14 +1867,19 @@ export function createFactory({ ink }) {
     // clearance check: the fly-by's passes over an hour, the courier's runs in and
     // out (not its hover over the pad)
     droneSweep() {
-      const out = flyBySamples(0, 3600, 0.1).map(([x, y, z]) => [x, y - 0.09, y + 0.08, z])
-      for (let lc = D_IN; lc < D_OUT; lc += 0.05) {
-        if (lc > D_HOVER - 1.2 && lc < D_UP + 1.2) continue
-        const p = courierPose(lc)
-        out.push([p.x, p.y - DRONE.hook - p.line - BOX.h, p.y + 0.08, p.z])
-      }
+      const out = []
+      const fo = {}
+      for (let T = 0; T < 3600; T += 0.1) if (flyAt(T, fo).on) out.push([fo.x, fo.y - 0.09, fo.y + 0.08, fo.z])
+      for (const pd of PADS)
+        for (let lc = D_IN; lc < D_OUT; lc += 0.05) {
+          if (lc > D_HOVER - 1.2 && lc < D_UP + 1.2) continue
+          const p = courierPose(lc, pd)
+          out.push([p.x, p.y - DRONE.hook - p.line - BOX.h, p.y + 0.08, p.z])
+        }
       return out
     },
+    courierAt, // dev
+    flyAt, // the fly-by as drawn
     // for the fire drill: factory time from world time, when a station's part goes
     // into its machine within a cycle, and the station's worker
     clock: (t) => t + CYCLE * 3 + OPEN_C,

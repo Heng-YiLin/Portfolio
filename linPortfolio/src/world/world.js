@@ -26,7 +26,6 @@ import { builders, layout } from './items.js'
 import { CYCLE, EDGE, createFactory } from './factory.js'
 import { KIT_BOXES, L, LAUNCH_EVERY, launchPose, runwayPieces } from './airfield.js'
 import { COMMONS_PEOPLE, commonsPieces } from './commons.js'
-import { flyBy } from './drones.js'
 import { createFire } from './fire.js'
 import { createInk } from './ink.js'
 import { HIDDEN, createBatches } from './batch.js'
@@ -314,8 +313,10 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
               if (inFoot(ox + x, oz + z, 0)) launchHits.set(`kit${x0}`, `kit at ${(ox + x).toFixed(2)},${(oz + z).toFixed(2)} t ${tt.toFixed(1)}`)
           }
         }
-        const f = flyBy(factory.clock(tt), {})
+        const f = factory.flyAt(factory.clock(tt), {})
         if (f.on && Math.hypot(f.x - foot.x, f.y - a.y, f.z - foot.z) < 1.4) launchHits.set('drone', `fly-by drone ${Math.hypot(f.x - foot.x, f.y - a.y, f.z - foot.z).toFixed(2)} away at t ${tt.toFixed(1)}`)
+        const cr = factory.courierAt(factory.clock(tt))
+        if (cr && Math.hypot(cr.x - foot.x, cr.y - a.y, cr.z - foot.z) < 1.4) launchHits.set('courier', `courier drone ${Math.hypot(cr.x - foot.x, cr.y - a.y, cr.z - foot.z).toFixed(2)} away at t ${tt.toFixed(1)}`)
         launchN++
       }
       for (const wk of grounded) {
@@ -334,7 +335,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
         edge.set(wk, e)
       }
     }
-    console.info(launchHits.size ? `[launch] ${launchHits.size} in the way:\n${[...launchHits.values()].join('\n')}` : `[launch] clear (${(launchN * STEP).toFixed(0)} s of launches: figures, kit and the fly-by drone)`)
+    console.info(launchHits.size ? `[launch] ${launchHits.size} in the way:\n${[...launchHits.values()].join('\n')}` : `[launch] clear (${(launchN * STEP).toFixed(0)} s of launches: figures, kit and both drones)`)
     const lip = [...edge].filter(([, e]) => e[1] > 0.3)
     console.info(lip.length ? lip.map(([wk, e]) => `[feet] on edge: ${wk.role} ${e[2]} (${e[1].toFixed(1)} s)`).join('\n') : '[feet] edges clear')
     console.info(bad.size ? `[feet] ${bad.size} offenders:\n${[...bad.values()].map((b) => b[1]).join('\n')}` : `[feet] clear (${grounded.length} figures)`)
@@ -406,7 +407,17 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
         if (x > b.min.x - 0.25 && x < b.max.x + 0.25 && z > b.min.z - 0.25 && z < b.max.z + 0.25 && y0 < b.max.y && y1 > b.min.y)
           if (!near.has(i)) near.set(i, `${i} (${b.min.x.toFixed(1)}..${b.max.x.toFixed(1)}, ${b.min.z.toFixed(1)}..${b.max.z.toFixed(1)}) at ${x.toFixed(2)},${((y0 + y1) / 2).toFixed(2)},${z.toFixed(2)} top ${b.max.y.toFixed(2)}`)
       }
-    console.info(near.size ? `[drone sweep] ${near.size} contacts:\n${[...near.values()].slice(0, 12).join('\n')}` : '[drone sweep] clear')
+    // and the fly-by never comes within 1.0 of the courier (an hour, every 0.1 s)
+    let close = null
+    for (let T = 0; T < 3600; T += 0.1) {
+      const c = factory.courierAt(T)
+      if (!c) continue
+      const f = factory.flyAt(T, {})
+      const d = f.on ? Math.hypot(f.x - c.x, f.y - c.y, f.z - c.z) : Infinity
+      if (d < 1.0 && (!close || d < close.d)) close = { d, T }
+    }
+    if (close) near.set('fly', `the fly-by ${close.d.toFixed(2)} from the courier at T ${close.T.toFixed(1)}`)
+    console.info(near.size ? `[drone sweep] ${near.size} contacts:\n${[...near.values()].slice(0, 12).join('\n')}` : '[drone sweep] clear (both pads, and the fly-by kept 1.0 from the courier)')
   }
   // the overview fits the content (objects, belts, the truck at the dock), not the
   // whole floor
