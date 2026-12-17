@@ -1037,6 +1037,49 @@ export function createFactory({ ink }) {
   workers.push(padWorker)
   const toPad = yawOf(PAD_BOX[0] - PAD_WORKER[0], PAD_BOX[1] - PAD_WORKER[1])
   padWorker.group.rotation.y = toPad
+  // The gate guard stands by the boom's pivot post, outside the kerb, facing the
+  // road; the traffic controllers stand on the junction's verges, never in a
+  // lane: one on each corner of the lab road, holding the main road's traffic,
+  // and one across the T, waving the truck round.
+  const GUARD = [GATE[0] - GATE_POST - 0.32, GATE[1] + 0.3]
+  const guard = createWorker({ role: 'station', pos: [GUARD[0], 0, GUARD[1]], hat: true })
+  workers.push(guard)
+  const near = { x: 0, z: 0 } // the truck nearest the gate, each frame
+  const L0 = ROAD_X - ROAD_W / 2 // the lab road's kerbs
+  const L1 = ROAD_X + ROAD_W / 2
+  const MN = MAIN_Z - MAIN_W / 2 // the main road's kerbs
+  const MS = MAIN_Z + MAIN_W / 2
+  const CONTROL = [
+    // [x, z, yaw at rest, yaw holding, role]: the corners sit inside the kerb
+    // returns' circles (centres KERB_M back from both kerbs), 0.3 from the kerb
+    { at: [L0 - KERB_M - 0.25, MN - 0.3], rest: Math.PI * 0.75, hold: -Math.PI / 2, job: 'hold' }, // west corner: stops traffic from the west
+    { at: [L1 + KERB_M + 0.25, MN - 0.3], rest: -Math.PI * 0.75, hold: Math.PI / 2, job: 'hold' }, // east corner: from the east
+    { at: [ROAD_X, MS + 0.35], rest: Math.PI, hold: Math.PI, job: 'wave' }, // across the T: waves the truck round
+  ].map((cfg) => {
+    const wk = createWorker({ role: 'station', pos: [cfg.at[0], 0, cfg.at[1]], hat: true })
+    wk.group.rotation.y = cfg.rest
+    workers.push(wk)
+    return { ...cfg, wk }
+  })
+  const turnAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
+  function crew(c, bk, still) {
+    // the guard: watches each truck come up, works the boom (a hand to the post's
+    // control as it rises), and waves the truck through while it is up
+    const watch = still ? 0 : Math.max(bk, boomK(c + 2.5))
+    const rest = yawOf(1, 0.35)
+    guard.group.rotation.y = turnAng(rest, yawOf(near.x - GUARD[0], near.z - GUARD[1]), watch * 0.9)
+    const rising = still ? 0 : boomK(c + 0.2) - bk // > 0 while the arm goes up
+    guard.state.reach = Math.min(0.45, Math.max(0, rising) * 30)
+    guard.state.wave = still ? 0 : smooth(0.97, 1, bk) // waves it through while the arm is fully up
+    // the controllers: hold from 1.5 s before a truck turns through the junction
+    // to 0.8 s after
+    for (const cr of CONTROL) {
+      const k = still ? 0 : holdK(c, 1.5, 0.8)
+      cr.wk.group.rotation.y = turnAng(cr.rest, cr.hold, k)
+      cr.wk.state.hold = cr.job === 'hold' ? k : 0
+      cr.wk.state.wave = cr.job === 'wave' ? smooth(0.6, 1, k) : 0
+    }
+  }
   const courier = droneModel() // the delivery drone
   const flyer = droneModel() // the one that only passes over
   courier.group.position.set(PAD.x, PH + DRONE.feet, PAD.z)
@@ -1156,6 +1199,76 @@ export function createFactory({ ink }) {
     console.info(
       `[truck] in from ${T_ARRIVE.toFixed(1)} s, through the junction ${TURN_IN.map((v) => v.toFixed(1)).join('-')}; out through it ${TURN_OUT.map((v) => v.toFixed(1)).join('-')} (${(TURN_OUT[1] - CYCLE).toFixed(1)} next cycle), gone by ${(T_LEAVE + DEPART.total - CYCLE).toFixed(1)} next cycle`,
     )
+  // The boom's timetable, from the trucks' own poses: when any part of a truck
+  // (with a margin) is over the arm's line across the road, in cycle time, in
+  // and out. The arm is fully up BOOM_M before a nose reaches it and only drops
+  // BOOM_M after the tail has cleared; a short gap between two passes keeps it up.
+  const BOOM_M = 0.5 // s of clear air either side of a pass
+  const BOOM_UP = 1.4 // s to raise
+  const BOOM_DOWN = 1.6 // s to lower
+  const armPts = []
+  for (let x = GATE[0] - GATE_POST; x <= GATE[0] + GATE_POST + 1e-6; x += 0.05) armPts.push([x, GATE[1]])
+  const overArm = (p, m = 0.12) => {
+    for (const [x, z] of armPts) {
+      const u = (x - p.x) * p.hx + (z - p.z) * p.hz
+      const v = -(x - p.x) * p.hz + (z - p.z) * p.hx
+      if (Math.abs(u) < TRUCK.len / 2 + m && Math.abs(v) < TRUCK.w / 2 + m) return true
+    }
+    return false
+  }
+  const passOf = (c0, c1) => {
+    const p = newPose()
+    let lo = null
+    let hi = null
+    for (let c = c0; c <= c1; c += 0.02)
+      if (truckPose(c, p).on && overArm(p)) {
+        lo ??= c
+        hi = c
+      }
+    return [lo, hi]
+  }
+  const GATE_PASSES = [passOf(T_ARRIVE, T_DRIVE), passOf(T_LEAVE, T_LEAVE + DEPART.total)].filter(([a]) => a !== null)
+  // every pass near cycle time c, merged where the arm would not have time to drop
+  const boomWindows = (() => {
+    const w = []
+    for (const k of [-1, 0, 1, 2]) for (const [a, b] of GATE_PASSES) w.push([a + k * CYCLE - BOOM_M, b + k * CYCLE + BOOM_M])
+    w.sort((x, y) => x[0] - y[0])
+    const out = []
+    for (const x of w) {
+      const last = out[out.length - 1]
+      if (last && x[0] - last[1] < BOOM_UP + BOOM_DOWN) last[1] = Math.max(last[1], x[1])
+      else out.push([...x])
+    }
+    return out
+  })()
+  // 0 down, 1 fully up, at cycle time c (any cycle: the windows repeat every CYCLE)
+  const boomK = (c) => {
+    const cc = mod(c, CYCLE)
+    let k = 0
+    for (const [a, b] of boomWindows) k = Math.max(k, smooth(a - BOOM_UP, a, cc) * (1 - smooth(b, b + BOOM_DOWN, cc)))
+    return k
+  }
+  // the junction windows, merged likewise, for the traffic controllers
+  const holdWindows = [TURN_IN, TURN_OUT].flatMap(([a, b]) => [-1, 0, 1, 2].map((k) => [a + k * CYCLE, b + k * CYCLE]))
+  const holdK = (c, lead, lag) => {
+    const cc = mod(c, CYCLE)
+    let k = 0
+    for (const [a, b] of holdWindows) k = Math.max(k, smooth(a - lead - 0.6, a - lead, cc) * (1 - smooth(b + lag, b + lag + 0.6, cc)))
+    return k
+  }
+  if (import.meta.env.DEV) {
+    // the arm may never be short of fully up while a truck is over its line
+    let bad = null
+    let n = 0
+    const p = newPose()
+    for (let c = -CYCLE; c < 2 * CYCLE; c += 0.02) {
+      if (truckPose(c, p).on && overArm(p, 0.05)) {
+        n++
+        if (boomK(c) < 0.999 && !bad) bad = c
+      }
+    }
+    console.info(bad === null ? `[boom] clear (passes ${GATE_PASSES.map(([a, b]) => `${a.toFixed(1)}-${b.toFixed(1)}`).join(', ')} s; up ${BOOM_M} s before the nose, down ${BOOM_M} s after the tail)` : `[boom] a truck meets the arm at cycle time ${bad.toFixed(2)}`)
+  }
   /* passing traffic on the main road, kept clear of the trucks */
   const footOf = (p) => ({ x: p.x, z: p.z, hx: p.hx, hz: p.hz, len: TRUCK.len, w: TRUCK.w })
   const tp2 = newPose()
@@ -1363,6 +1476,8 @@ export function createFactory({ ink }) {
     /* the trucks: this cycle's, the last one's driving off, the next one's coming in */
     let tp = pose // this cycle's
     let gap = Infinity
+    near.x = GATE[0]
+    near.z = GATE[1] + 3
     let wi = 0
     trucks.forEach((tk) => (tk.group.visible = false))
     for (const dk of [-1, 0, 1]) {
@@ -1390,13 +1505,21 @@ export function createFactory({ ink }) {
       const ax = p.x - (p.hx * TRUCK.len) / 2
       const az = p.z - (p.hz * TRUCK.len) / 2
       const kk = Math.max(0, Math.min(TRUCK.len, (GATE[0] - ax) * p.hx + (GATE[1] - az) * p.hz))
-      gap = Math.min(gap, Math.hypot(GATE[0] - (ax + p.hx * kk), GATE[1] - (az + p.hz * kk)))
+      const gp = Math.hypot(GATE[0] - (ax + p.hx * kk), GATE[1] - (az + p.hz * kk))
+      if (gp < gap) {
+        gap = gp
+        near.x = p.x
+        near.z = p.z
+      }
       // the door rolls up into the roof: the top edge stays put, the panel shortens
       const sy = Math.max(0.0001, 1 - doorOpen(c - dk * CYCLE) * 0.92)
       tk.door.scale.y = sy
       tk.door.position.y = tk.y0 + tk.H - 0.02 - (sy * (tk.H - 0.04)) / 2
     }
-    arm.rotation.x = -1.35 * (1 - smooth(0.25, 1.6, gap))
+    const bk = still ? 0 : boomK(c)
+    arm.rotation.x = -1.35 * bk
+    /* the gate guard and the junction's traffic controllers */
+    crew(c, bk, still)
     traffic.draw(t, still)
 
     /* every box of this cycle and the two before it */
