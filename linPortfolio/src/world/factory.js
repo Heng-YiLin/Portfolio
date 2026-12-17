@@ -795,7 +795,7 @@ export function createFactory({ ink }) {
     const cage = w(st.cage)
     add(returnsCage(), cage[0], cage[1])
     const wp = w(st.worker)
-    const wk = createWorker({ role: 'station', pos: [wp[0], 0, wp[1]] })
+    const wk = createWorker({ role: 'station', pos: [wp[0], 0, wp[1]], hat: i % 2 === 0 }) // every other one in a hard hat
     wk.group.rotation.y = yawOf(e[0] - wp[0], e[1] - wp[1])
     workers.push(wk)
     return {
@@ -854,7 +854,7 @@ export function createFactory({ ink }) {
 
   /* who moves the boxes and the mail */
   const carriers = [-0.17, 0.17].map((oz) => {
-    const wk = createWorker({ role: 'haul', pos: [DOCK.x - 0.2, 0, DOCK.z + oz] })
+    const wk = createWorker({ role: 'haul', pos: [DOCK.x - 0.2, 0, DOCK.z + oz], hat: true })
     workers.push(wk)
     return { wk, oz }
   })

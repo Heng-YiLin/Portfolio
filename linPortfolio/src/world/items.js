@@ -774,7 +774,7 @@ function digicam() {
     group: g,
     size: [2.3, 1.4],
     workers: [
-      { role: 'hammer', pos: [0.6, Hc, -0.05], rot: Math.PI * 0.9, speed: 0.7 },
+      { role: 'hammer', pos: [0.6, Hc, -0.05], rot: Math.PI * 0.9, speed: 0.7, hat: true },
       { role: 'point', pos: [-0.25, 0, D / 2 + 0.45], rot: Math.PI * 0.85 },
       { role: 'idle', pos: [0.75, 0, 0.95], rot: Math.PI * 1.15 },
     ],
@@ -802,7 +802,7 @@ function lifting() {
     label: [1.1, -0.1, 0.45],
     workers: [
       { role: 'push', pos: [0, 0, 0], path: [[-1.0, 0.55], [-0.2, 0.55]], rot: 0 },
-      { role: 'lift', pos: [0.4, 0, 0.6], rot: Math.PI * 0.85 },
+      { role: 'lift', pos: [0.4, 0, 0.6], rot: Math.PI * 0.85, hat: true },
       { role: 'point', pos: [1.0, 0, 0.6], rot: -Math.PI * 0.75 },
     ],
   }
