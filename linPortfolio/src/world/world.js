@@ -26,6 +26,7 @@ import { builders, layout } from './items.js'
 import { CYCLE, EDGE, createFactory } from './factory.js'
 import { createFire } from './fire.js'
 import { createInk } from './ink.js'
+import { HIDDEN, createBatches } from './batch.js'
 import { createWorker, workerMeshes } from './workers.js'
 
 // The floor runs on forever: one plane far bigger than any view (pan is clamped to
@@ -316,6 +317,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   }
   // every ink edge drawn in one call (ink.js), once the whole world is built
   const ink = createInk(scene)
+  // and the merged clay of every object, ring and moving part in a few (batch.js)
+  const clayBatch = createBatches(scene)
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
   // dev: sweep the truck's footprint along its whole route against every object,
   // belt and plinth, and the barrier posts (separating axes, in plan)
@@ -543,6 +546,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
 
   /* ---- picking and hover ---- */
   const raycaster = new Raycaster()
+  raycaster.layers.enable(HIDDEN) // the objects' meshes, drawn by their batches (batch.js)
   const ndc = new Vector2()
   const roots = entries.map((e) => e.root)
   let hovered = null
@@ -666,6 +670,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     figures.sync()
     fire.draw(t, still)
     ink.sync()
+    clayBatch.sync()
     labels.forEach((l, i) => {
       proj.copy(entries[i].anchor).project(camera)
       l.x = (proj.x * 0.5 + 0.5) * size.w
