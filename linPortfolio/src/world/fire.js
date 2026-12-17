@@ -104,7 +104,7 @@ const COL = {
   orange: new Color(0xf08a24),
   core: new Color(0xffd27a),
   smoke: new Color(0xa3abb4),
-  spray: new Color(0xf2f5f8),
+  spray: new Color(0xcdd6e0), // pale, but a shade under the paper so it reads over the floor
   bottle: new Color(0xd64545),
   cap: new Color(0x2f343b),
 }
@@ -166,7 +166,7 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
     return null
   }
 
-  const fx = new InstancedMesh(DROP, new MeshBasicMaterial({ color: 0xffffff }), 40)
+  const fx = new InstancedMesh(DROP, new MeshBasicMaterial({ color: 0xffffff }), 56)
   fx.castShadow = fx.receiveShadow = false
   fx.frustumCulled = false
   fx.userData.noEdges = true
@@ -179,15 +179,21 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
   const V = new Vector3()
   let n = 0
   const put = (x, y, z, sx, sy, sz, col, rx = 0, rz = 0, ry = 0) => {
-    M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), S.set(sx, sy, sz))
+    M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(sx, sy, sz)) // turned, then tipped along its own facing
     fx.setMatrixAt(n, M)
     fx.setColorAt(n, col)
     n++
   }
   // the extinguisher: a red bottle with a dark cap, upright at world point (x, y, z)
+  // returns the nozzle's tip, where a spray leaves it
+  const NOZ = new Vector3()
   const bottle = (x, y, z, tilt = 0, yaw = 0) => {
+    const ax = Math.sin(yaw) * Math.sin(tilt)
+    const ay = Math.cos(tilt)
+    const az = Math.cos(yaw) * Math.sin(tilt)
     put(x, y, z, 0.055, 0.13, 0.055, COL.bottle, tilt, 0, yaw)
-    put(x + Math.sin(yaw) * Math.sin(tilt) * 0.12, y + Math.cos(tilt) * 0.12, z + Math.cos(yaw) * Math.sin(tilt) * 0.12, 0.022, 0.03, 0.022, COL.cap, tilt, 0, yaw)
+    put(x + ax * 0.12, y + ay * 0.12, z + az * 0.12, 0.022, 0.03, 0.022, COL.cap, tilt, 0, yaw)
+    return NOZ.set(x + ax * 0.15, y + ay * 0.15, z + az * 0.15)
   }
 
   const at = { x: 0, z: 0, dx: 0, dz: 1 }
@@ -336,14 +342,16 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
         g.updateMatrixWorld()
         // carried at the right side; aimed, held at the waist in front
         V.set(lerp(0.17, 0.07, a.aim), lerp(0.12, 0.34, a.aim), lerp(0.02, 0.28, a.aim)).applyMatrix4(g.matrixWorld)
-        bottle(V.x, V.y - 0.02, V.z, a.aim * 0.5, g.rotation.y)
+        const N = bottle(V.x, V.y - 0.02, V.z, a.aim * 0.9, g.rotation.y)
         if (a.aim > 0.99 && on.tau >= sprayT && on.tau < sprayT + SPRAY) {
+          // a continuous stream from the nozzle's tip: tight there, spreading as it
+          // goes, lobbed in a gentle arc up onto the flames
           const k = smooth(sprayT, sprayT + 0.3, on.tau) * (1 - smooth(sprayT + SPRAY - 0.3, sprayT + SPRAY, on.tau))
-          const N = new Vector3(0.07, 0.42, 0.5).applyMatrix4(g.matrixWorld)
-          for (let j = 0; j < 9; j++) {
-            const f = (t * 1.5 + j / 9) % 1
-            const r = (0.015 + f * 0.05) * k
-            put(lerp(N.x, F.x, f), lerp(N.y, F.y + 0.05, f) + Math.sin(f * Math.PI) * 0.2, lerp(N.z, F.z, f), r * 1.6, r * 1.3, r * 1.6, COL.spray)
+          const lift = 0.1 + Math.max(0, F.y - N.y) * 0.4
+          for (let j = 0; j < 28; j++) {
+            const f = (t * 1.4 + j / 28) % 1
+            const r = (0.011 + f * f * 0.05) * k
+            put(lerp(N.x, F.x, f), lerp(N.y, F.y + 0.04, f) + Math.sin(f * Math.PI) * lift, lerp(N.z, F.z, f), r * 1.6, r * 1.3, r * 1.6, COL.spray)
           }
         }
       }
