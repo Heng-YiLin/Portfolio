@@ -296,7 +296,11 @@ function placeTags(labels) {
       const chipTop = l.y - c.lift - c.h
       if (chipTop < top) drop = Math.min(c.lift, top - chipTop)
     }
-    const shown = touch && (!t.classList.contains('tag-minor') || z)
+    // an object off screen hides its chip (no clipped sliver at the edge); it
+    // stays in the tab order, and focus shows it
+    const off = l.x < 0 || l.x > W || l.y < 0 || l.y > innerHeight
+    if (t._off !== off) t.classList.toggle('tag-off', (t._off = off))
+    const shown = !off && touch && (!t.classList.contains('tag-minor') || z)
     if (shown) {
       const bottom = l.y - c.lift + drop
       boxes.push({ t, shift, drop, raise: 0, x0: l.x + shift - c.w / 2, x1: l.x + shift + c.w / 2, y0: bottom - c.h, y1: bottom })

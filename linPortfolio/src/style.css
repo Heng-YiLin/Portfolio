@@ -497,7 +497,19 @@ button {
   transition:
     background-color var(--fast) var(--ease),
     color var(--fast) var(--ease),
-    border-color var(--fast) var(--ease);
+    border-color var(--fast) var(--ease),
+    opacity var(--fast) var(--ease);
+}
+/* an object off screen: its chip and leader fade out (main.js sets .tag-off),
+   unless keyboard focus is on it */
+.tag-line {
+  transition: opacity var(--fast) var(--ease);
+}
+.tag.tag-off {
+  pointer-events: none;
+}
+.tag.tag-off:not(:focus-visible) > * {
+  opacity: 0;
 }
 /* a larger invisible hit area around the chip for touch */
 .tag-text::before {
