@@ -104,7 +104,8 @@ const COL = {
   orange: new Color(0xf08a24),
   core: new Color(0xffd27a),
   smoke: new Color(0xa3abb4),
-  spray: new Color(0xcdd6e0), // pale, but a shade under the paper so it reads over the floor
+  cloud: new Color(0xeef1f4), // the extinguisher's cloud: paper white,
+  cloudDk: new Color(0xd9dee4), // and a shade darker for its depth
   bottle: new Color(0xd64545),
   cap: new Color(0x2f343b),
 }
@@ -166,7 +167,7 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
     return null
   }
 
-  const fx = new InstancedMesh(DROP, new MeshBasicMaterial({ color: 0xffffff }), 56)
+  const fx = new InstancedMesh(DROP, new MeshBasicMaterial({ color: 0xffffff }), 160)
   fx.castShadow = fx.receiveShadow = false
   fx.frustumCulled = false
   fx.userData.noEdges = true
@@ -180,6 +181,7 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
   let n = 0
   const put = (x, y, z, sx, sy, sz, col, rx = 0, rz = 0, ry = 0) => {
     M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(sx, sy, sz)) // turned, then tipped along its own facing
+    if (n >= fx.instanceMatrix.count) return
     fx.setMatrixAt(n, M)
     fx.setColorAt(n, col)
     n++
@@ -194,6 +196,73 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
     put(x, y, z, 0.055, 0.13, 0.055, COL.bottle, tilt, 0, yaw)
     put(x + ax * 0.12, y + ay * 0.12, z + az * 0.12, 0.022, 0.03, 0.022, COL.cap, tilt, 0, yaw)
     return NOZ.set(x + ax * 0.15, y + ay * 0.15, z + az * 0.15)
+  }
+
+  // where the nozzle is while spraying: the hand's place at the spray spot, fully
+  // aimed (the same offsets as the bottle drawn below), so the cloud can be drawn
+  // at any t, even after the extinguisher is lowered
+  const nozzle = (dr) => {
+    if (dr.noz) return dr.noz
+    const g = dr.wk.group
+    const yaw = Math.atan2(dr.fire.x - dr.spot[0], dr.fire.z - dr.spot[1])
+    const W = new Matrix4().compose(new Vector3(dr.spot[0], 0, dr.spot[1]), new Quaternion().setFromEuler(new Euler(0, yaw, 0)), g.scale.clone())
+    const h = new Vector3(0.07, 0.34, 0.28).applyMatrix4(W)
+    const tilt = 0.9
+    dr.noz = new Vector3(h.x + Math.sin(yaw) * Math.sin(tilt) * 0.15, h.y - 0.02 + Math.cos(tilt) * 0.15, h.z + Math.cos(yaw) * Math.sin(tilt) * 0.15)
+    return dr.noz
+  }
+
+  // a soft lumpy puff of radius r: three squashed teardrops round a centre
+  const puff = (x, y, z, r, seed, t, dark) => {
+    for (let l = 0; l < 3; l++) {
+      const ang = seed * 2.4 + l * 2.09 + Math.sin(t * 0.9 + seed) * 0.4
+      const rr = r * (0.8 - l * 0.12)
+      const ox = Math.cos(ang) * r * 0.45
+      const oz = Math.sin(ang) * r * 0.45
+      const oy = (l - 1) * r * 0.25
+      put(x + ox, y + oy - rr * 0.75, z + oz, rr * 2, rr * 1.55, rr * 2, (l === 2) !== dark ? COL.cloudDk : COL.cloud, 0, 0, ang)
+    }
+  }
+
+  // the extinguisher's cloud: puffs leave the nozzle small and fast, grow about
+  // 4x as they slow, and overlap into a cone that swells round the flames;
+  // when the spray stops it lingers, spreads, rises and thins out over ~3 s
+  const TRAVEL = 1.1 // a puff's flight from nozzle to fire
+  const EMIT = 0.04 // between puffs
+  const LINGER = 3.2
+  function cloud(dr, tau, sprayT, t) {
+    const stopT = sprayT + SPRAY
+    if (tau < sprayT || tau > stopT + LINGER) return
+    const N = nozzle(dr)
+    const F = dr.fire
+    const extra = Math.max(0, tau - stopT) // seconds since the spray stopped
+    const fade = 1 - smooth(1.0, LINGER, extra)
+    const rise = 0.16 * extra
+    const spread = 1 + 0.35 * smooth(0, LINGER, extra)
+    const lift = 0.1 + Math.max(0, F.y - N.y) * 0.4
+    const now = Math.min(tau, stopT)
+    const i0 = Math.max(0, Math.ceil((now - TRAVEL * 1.25 - sprayT) / EMIT))
+    const i1 = Math.floor((now - sprayT) / EMIT)
+    for (let i = i0; i <= i1; i++) {
+      const age0 = now - (sprayT + i * EMIT)
+      const age = age0 + 0.3 * (1 - Math.exp(-extra / 0.6)) // drifts on, slowing, once the spray stops
+      const u = Math.min(1, age / TRAVEL)
+      const p = 1 - Math.pow(1 - u, 1.5) // fast out of the nozzle, slowing
+      const past = Math.max(0, age0 / TRAVEL - 1) // arrived: sinks into the blob
+      const r = (0.03 + 0.05 * smooth(0, 0.45, u)) * (1 - smooth(0, 0.25, past)) * spread * fade
+      if (r < 0.003) continue
+      const sway = Math.sin(t * 1.3 + i * 0.7) * 0.02 * p
+      puff(lerp(N.x, F.x, p) + sway, lerp(N.y, F.y + 0.06, p) + Math.sin(p * Math.PI) * lift + rise, lerp(N.z, F.z, p) - sway, r, i, t, i % 2 === 1)
+    }
+    // round the fire: a blob that swells over the flames as they die
+    const env = smooth(sprayT + 0.5, sprayT + 1.6, tau) * spread * fade
+    if (env > 0.01) {
+      for (let j = 0; j < 4; j++) {
+        const ang = j * 1.57 + 0.4 + Math.sin(t * 0.6 + j) * 0.25
+        const R = 0.07 * env * (1 + 0.08 * Math.sin(t * 1.1 + j * 1.9))
+        puff(F.x + Math.cos(ang) * 0.06 * env, F.y + 0.09 * env + rise + (j % 2) * 0.03, F.z + Math.sin(ang) * 0.06 * env, R, 30 + j, t, j % 2 === 0)
+      }
+    }
   }
 
   const at = { x: 0, z: 0, dx: 0, dz: 1 }
@@ -335,25 +404,15 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
         if (r < 0.004) continue
         put(F.x + Math.sin(a * 5 + j) * 0.05, F.y + 0.12 + a * 0.55, F.z + Math.cos(a * 4 + j) * 0.04, r * 2, r * 1.6, r * 2, COL.smoke)
       }
-      // the extinguisher in the responder's hands, and its spray
+      cloud(dr, tau, sprayT, t)
+      // the extinguisher in the responder's hands
       const a = dr.wk.state.act
       if (a?.carry) {
         const g = dr.wk.group
         g.updateMatrixWorld()
         // carried at the right side; aimed, held at the waist in front
         V.set(lerp(0.17, 0.07, a.aim), lerp(0.12, 0.34, a.aim), lerp(0.02, 0.28, a.aim)).applyMatrix4(g.matrixWorld)
-        const N = bottle(V.x, V.y - 0.02, V.z, a.aim * 0.9, g.rotation.y)
-        if (a.aim > 0.99 && on.tau >= sprayT && on.tau < sprayT + SPRAY) {
-          // a continuous stream from the nozzle's tip: tight there, spreading as it
-          // goes, lobbed in a gentle arc up onto the flames
-          const k = smooth(sprayT, sprayT + 0.3, on.tau) * (1 - smooth(sprayT + SPRAY - 0.3, sprayT + SPRAY, on.tau))
-          const lift = 0.1 + Math.max(0, F.y - N.y) * 0.4
-          for (let j = 0; j < 28; j++) {
-            const f = (t * 1.4 + j / 28) % 1
-            const r = (0.011 + f * f * 0.05) * k
-            put(lerp(N.x, F.x, f), lerp(N.y, F.y + 0.04, f) + Math.sin(f * Math.PI) * lift, lerp(N.z, F.z, f), r * 1.6, r * 1.3, r * 1.6, COL.spray)
-          }
-        }
+        bottle(V.x, V.y - 0.02, V.z, a.aim * 0.9, g.rotation.y)
       }
     }
     fx.count = n
@@ -374,7 +433,12 @@ export function createFire({ items, stationWorker, loadPhase, clock, cycle, walk
       for (let cy = Math.floor(T0 / cycle) - 1; cy < Math.floor(T0 / cycle) + 12; cy++) {
         if (cy % 3 !== 0 || (cy / 3) % 3 !== dr.i) continue
         const st = cy * cycle + dr.lp + START
-        if (st >= T0) return [dr.id, +(st - T0 + from).toFixed(2)]
+        if (st >= T0) {
+          const at = st - T0 + from
+          const home = dr.home ?? walkerAt(at)
+          const spray = at + plan(dr, home, home).spray
+          return [dr.id, +at.toFixed(2), { sprayOn: +spray.toFixed(2), sprayOff: +(spray + SPRAY).toFixed(2) }]
+        }
       }
       return [dr.id, null]
     })
