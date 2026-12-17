@@ -10,6 +10,7 @@ import { Group } from 'three'
 import { ACCENT, box, clay, cyl, paint } from './kit.js'
 
 export const PERIOD = 48 // one meeting a period, on the world clock
+const STILL_T = 26 // reduced motion: mid-meeting, the pair talking at the front
 
 const TABLE = [-5.85, 0.55]
 const STOOLS = [[-6.27, 0.55], [-5.43, 0.55], [-5.85, 0.97]] // west, east, south
@@ -91,8 +92,8 @@ const N = Math.PI // facing -z
 const typistA = [
   { to: 12, pose: 'type', at: SEATS[0], yaw: N },
   { to: 17.5, walk: [front(SEATS[0], N, -0.13), [-6.5, 2.16], [-6.5, 0.55], front(STOOLS[0], E)] },
-  { to: 40, pose: 'listen', at: STOOLS[0], yaw: E },
-  { to: 45.5, walk: [front(STOOLS[0], E), [-6.5, 0.55], [-6.5, 2.16], front(SEATS[0], N, -0.13)] },
+  { to: 39.2, pose: 'listen', at: STOOLS[0], yaw: E },
+  { to: 44.7, walk: [front(STOOLS[0], E), [-6.5, 0.55], [-6.5, 2.16], front(SEATS[0], N, -0.13)] },
   { to: PERIOD, pose: 'type', at: SEATS[0], yaw: N },
 ]
 const typistB = [{ to: PERIOD, pose: 'type', at: SEATS[1], yaw: N }]
@@ -100,8 +101,8 @@ const chat = [-5.22, 2.3]
 const colleague = [
   { to: 11, pose: 'talk', at: chat, yaw: yawTo(chat, SEATS[1]) },
   { to: 16.5, walk: [chat, [-5.02, 2.1], [-5.02, 0.55], front(STOOLS[1], W)] },
-  { to: 40.5, pose: 'listen', at: STOOLS[1], yaw: W, glance: -0.5 },
-  { to: 46, walk: [front(STOOLS[1], W), [-5.02, 0.55], [-5.02, 2.1], chat] },
+  { to: 41.6, pose: 'listen', at: STOOLS[1], yaw: W, glance: -0.5 },
+  { to: 47.1, walk: [front(STOOLS[1], W), [-5.02, 0.55], [-5.02, 2.1], chat] },
   { to: PERIOD, pose: 'talk', at: chat, yaw: yawTo(chat, SEATS[1]) },
 ]
 const cup = [COUNTER[0] + 0.33, COUNTER[1]]
@@ -109,8 +110,8 @@ const stage = [-5.55, -0.06]
 const presenter = [
   { to: 12.5, pose: 'drink', at: cup, yaw: W },
   { to: 16, walk: [cup, [-6.1, 0.05], stage] },
-  { to: 40, pose: 'present', at: stage, yaw: yawTo(stage, TABLE) },
-  { to: 43.5, walk: [stage, [-6.1, 0.05], cup] },
+  { to: 42.6, pose: 'present', at: stage, yaw: yawTo(stage, TABLE) },
+  { to: 45.6, walk: [stage, [-6.1, 0.05], cup] },
   { to: PERIOD, pose: 'drink', at: cup, yaw: W },
 ]
 
@@ -138,28 +139,31 @@ const XA = 2.5
 const XB = 2.82
 const pairA = [
   { to: 10, pose: 'talk', at: [XA, BACK], yaw: E },
-  { to: 20, walk: [[XA, BACK], [XA, FRONT]] },
+  { to: 20, walk: [[XA, BACK], [XA, FRONT]], glance: -0.45 },
   { to: 30, pose: 'nod', at: [XA, FRONT], yaw: E },
-  { to: 40, walk: [[XA, FRONT], [XA, BACK]] },
+  { to: 40, walk: [[XA, FRONT], [XA, BACK]], glance: 0.45 },
   { to: PERIOD, pose: 'talk', at: [XA, BACK], yaw: E },
 ]
 const pairB = [
   { to: 10, pose: 'nod', at: [XB, BACK], yaw: W },
-  { to: 20, walk: [[XB, BACK], [XB, FRONT]] },
+  { to: 20, walk: [[XB, BACK], [XB, FRONT]], glance: 0.45 },
   { to: 30, pose: 'talk', at: [XB, FRONT], yaw: W },
-  { to: 40, walk: [[XB, FRONT], [XB, BACK]] },
+  { to: 40, walk: [[XB, FRONT], [XB, BACK]], glance: -0.45 },
   { to: PERIOD, pose: 'nod', at: [XB, BACK], yaw: W },
 ]
 
 export const COMMONS_PEOPLE = [
   { role: 'script', script: typistA },
   { role: 'script', script: typistB },
-  { role: 'script', script: colleague, hat: true },
+  { role: 'script', script: colleague },
   { role: 'script', script: presenter },
   { role: 'script', script: visitor },
   { role: 'script', script: pairA },
   { role: 'script', script: pairB, hat: true },
-].map((w) => ({ ...w, pos: [w.script[0].at[0], 0, w.script[0].at[1]] }))
+].map((w) => {
+  w.script.stillT = STILL_T
+  return { ...w, pos: [w.script[0].at[0], 0, w.script[0].at[1]] }
+})
 
 // the presenter's screen, which they turn to point at
 export const COMMONS_SCREEN = SCREEN

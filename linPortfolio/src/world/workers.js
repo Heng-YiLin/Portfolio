@@ -287,9 +287,13 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     switch (role) {
       case 'type':
       case 'sit': {
-        f.armL.rotation.x = -1.25 + Math.sin(p * 13) * 0.08
-        f.armR.rotation.x = -1.25 + Math.sin(p * 13 + 1.7) * 0.08
-        f.head.rotation.x = 0.12 + Math.sin(p * 0.7) * 0.05
+        // state.rest (0..1): turned away from the keys (Henry's chat), the hands
+        // drop to the lap, the left one gestures now and then
+        const r = state.rest ?? 0
+        const gest = Math.max(0, Math.sin(p * 1.2)) * r
+        f.armL.rotation.x = lerp(-1.25 + Math.sin(p * 13) * 0.08, -0.6 - gest * 0.5, r)
+        f.armR.rotation.x = lerp(-1.25 + Math.sin(p * 13 + 1.7) * 0.08, -0.6, r)
+        f.head.rotation.x = lerp(0.12 + Math.sin(p * 0.7) * 0.05, -0.04, r)
         break
       }
       case 'hammer': {
@@ -521,7 +525,9 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
       }
       case 'script': {
         // world time, not the phase: the commons' people keep to one meeting
-        const T = ((t % plan.period) + plan.period) % plan.period
+        // reduced motion (t = 0 from world.js) shows the scene's busiest moment
+        const tt = state.still ? (script.stillT ?? 0) : t
+        const T = ((tt % plan.period) + plan.period) % plan.period
         const seg = plan.segs.find((x) => T < x.t1) ?? plan.segs[plan.segs.length - 1]
         f.body.rotation.x = 0
         f.body.position.y = TORSO_Y
@@ -544,6 +550,8 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
           f.armR.rotation.x = Math.sin(stride) * 0.4
           seatK = 0
           if (hasBoard) holdBoard() // the clipboard carried at the chest
+          // a walk can carry a glance: the head turns to a companion and back
+          if (seg.glance) f.head.rotation.y = seg.glance * smooth(0.2, 0.7, Math.sin(t * 0.7 + phase) * 0.5 + 0.5)
           break
         }
         // a hold: ease from the walk in, hold the pose, ease out to the walk on
