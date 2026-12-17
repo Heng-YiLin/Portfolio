@@ -49,11 +49,11 @@ export const DRILLS = [
   {
     id: 'homelab',
     fire: [0.2, 0.75, 0.38], // a server's vent on the rack's front
-    responder: { walker: true },
+    responder: { station: 'homelab' },
     toStand: [],
-    stand: [-7.35, 1.42],
-    toSpot: [[-7.0, 1.65]],
-    spot: [-5.6, 1.62],
+    stand: [2.72, -3.45],
+    toSpot: [],
+    spot: [2.4, -3.52],
   },
 ]
 
