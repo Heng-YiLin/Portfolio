@@ -139,6 +139,15 @@ export const books = [
 // kind: 'work' for paid roles, 'volunteer' for university and community roles.
 export const experience = [
   {
+    id: 'boeing',
+    kind: 'work',
+    org: 'Boeing Australia',
+    role: 'Graduate Software Engineer',
+    dates: 'Feb 2026 – Present',
+    place: 'Brisbane, QLD',
+    points: [],
+  },
+  {
     id: 'fortus',
     kind: 'work',
     org: 'Fortus',

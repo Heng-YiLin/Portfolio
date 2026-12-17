@@ -23,7 +23,7 @@ function jobHTML(e) {
     <div>
       <h4 class="job-title">${esc(e.role)}, <span class="job-org">${esc(e.org)}</span></h4>
       <p class="job-place">${esc(e.place)}</p>
-      <ul class="job-points">${e.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
+      ${e.points.length ? `<ul class="job-points">${e.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
     </div>
   </article>`
 }

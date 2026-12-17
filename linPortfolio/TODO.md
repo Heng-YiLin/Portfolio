@@ -7,6 +7,7 @@ Prune finished items; history lives in git. Items marked (Henry) need his input.
 - [ ] (Henry) Copy in `src/content.js` marked DRAFT: the 3D printer and console text. Check the rest is your voice, including the About text on the `henry` item and the Fortus stack (React Native, Expo, Victory Native, TypeScript: is that right?).
 - [ ] (Henry) Intro card copy in `index.html` (#intro, marked DRAFT): the h1 line reuses your About sentence; check the rest is your voice.
 - [ ] (Henry) Project details: screenshots, links (repos, demos), one outcome each, for the thesis, Fortus and Blockchain Buster. Add Buddy as an object once it has a card.
+- [ ] (Henry) Boeing Australia (Graduate Software Engineer, Feb 2026 – Present) is listed with no bullet points yet: add 2–4 in `experience` in `src/content.js`, in your voice and within what you can share publicly.
 - [ ] (Henry) Résumé PDF link and an "open to roles" line in the `henry` entry.
 - [ ] (Henry) Books: add more, with a `note` each, or drop them from the desk panel.
 
