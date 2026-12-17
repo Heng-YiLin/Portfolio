@@ -674,7 +674,7 @@ function printer() {
   const print = new Group()
   print.userData.live = true
   const VASE = 0.5
-  const vase = cyl(0.2, 0.28, VASE, paint(ACCENT), { pos: [0, VASE / 2, 0] }, 20)
+  const vase = cyl(0.2, 0.28, VASE, clay(0xc2c8cf), { pos: [0, VASE / 2, 0] }, 20) // a grey print: the accent stays on the filament
   print.add(vase)
   print.position.set(0, BED, 0)
   g.add(print)
