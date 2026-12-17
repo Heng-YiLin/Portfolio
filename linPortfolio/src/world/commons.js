@@ -4,10 +4,11 @@
 // scripts (workers.js, role 'script'): a stand-up meeting every PERIOD seconds,
 // with one typist leaving the hot desk for it, a colleague who was chatting at
 // the desk, and a presenter who comes over from the coffee counter. Everything is
-// plain clay and paint on the floor (no plinth), merged into ring band 3, so it
-// costs no draw calls. World x, z throughout.
+// plain clay and paint on one plinth, like every station's (its floor is
+// COMMONS_FLOOR, for world.js's groundAt), merged into ring band 3, so it costs
+// no draw calls. World x, z throughout.
 import { Group } from 'three'
-import { ACCENT, box, clay, cyl, paint } from './kit.js'
+import { ACCENT, box, clay, cyl, paint, rbox } from './kit.js'
 
 export const PERIOD = 48 // one meeting a period, on the world clock
 const STILL_T = 26 // reduced motion: mid-meeting, the pair talking at the front
@@ -21,8 +22,28 @@ const COUNTER = [-6.8, -0.3] // the coffee counter, its front facing +x
 
 const SEAT_H = 0.16 // a seated figure's seat (as the other desks)
 
+// the plinth under the whole corner, [cx, cz, w, d, top] as world.js's floors:
+// the stations' profile (0.1 high, 0.05 bevel). Its lips sit at least 0.12 out
+// from every spot a figure stands, and walks cross them square, never along:
+// the west lip (x -6.98) is just past the coffee counter, 0.12 in from the
+// airfield walker's lane (x -7.1, world.js); the north lip (z -0.92) is 0.17
+// past the inspector's way round behind the meeting (z -0.75), which crosses
+// the east lip. That (x -5.02) keeps 0.18 off the second drone pad's pusher
+// (x -4.84).
+const PLINTH_H = 0.1
+const X0 = -6.98
+const X1 = -5.02
+const Z0 = -0.92
+const Z1 = 2.52
+export const COMMONS_FLOOR = [(X0 + X1) / 2, (Z0 + Z1) / 2, X1 - X0, Z1 - Z0, PLINTH_H]
+
 export function commonsPieces() {
-  const g = new Group()
+  const root = new Group()
+  const [fx, fz, fw, fd] = COMMONS_FLOOR
+  root.add(rbox(fw, PLINTH_H, fd, 0.05, clay(0xe3e7ec), { pos: [fx, PLINTH_H / 2, fz] }))
+  const g = new Group() // the furniture, up on the plinth
+  g.position.y = PLINTH_H
+  root.add(g)
   const top = clay(0xd9dde2)
   const dark = clay(0x3a4048)
   const leg = clay(0x5d656e)
@@ -65,8 +86,8 @@ export function commonsPieces() {
   g.add(box(0.24, 0.26, 0.46, top, { pos: [cx, 0.13, cz] }))
   g.add(box(0.12, 0.13, 0.12, dark, { pos: [cx - 0.02, 0.325, cz - 0.1] }))
   for (const dzc of [0.08, 0.15]) g.add(cyl(0.016, 0.014, 0.03, paint(0xf2f4f7), { pos: [cx + 0.03, 0.275, cz + dzc], shadow: false }, 12))
-  g.userData.band = 3
-  return g
+  root.userData.band = 3
+  return root
 }
 
 // what a figure in the commons blocks (dev: the [feet] and [launch] checks, and
