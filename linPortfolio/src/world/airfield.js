@@ -134,25 +134,26 @@ export function mq28() {
 // A small search radar: a pedestal and a short mast, and on top the turning head
 // (`spin`, about y): a yoke carrying a wide, back-tilted antenna.
 export function radar() {
+  const S = 1.4 // its scale: big enough to read beside the aircraft at overview zoom
   const g = new Group()
-  g.add(rbox(0.26, 0.12, 0.26, 0.02, clay(0xb3bac2), { pos: [0, 0.06, 0] }))
-  g.add(cyl(0.035, 0.045, 0.5, steel, { pos: [0, 0.37, 0] }, 12))
+  g.add(rbox(0.26 * S, 0.12 * S, 0.26 * S, 0.02 * S, clay(0xb3bac2), { pos: [0, 0.06 * S, 0] }))
+  g.add(cyl(0.035 * S, 0.045 * S, 0.5 * S, steel, { pos: [0, 0.37 * S, 0] }, 12))
   const spin = new Group()
   spin.userData.live = true
-  spin.position.set(0, 0.64, 0)
-  spin.add(cyl(0.06, 0.06, 0.05, dark, { pos: [0, 0, 0] }, 12))
-  spin.add(box(0.03, 0.1, 0.03, steel, { pos: [0.03, 0.06, 0] }))
+  spin.position.set(0, 0.64 * S, 0)
+  spin.add(cyl(0.06 * S, 0.06 * S, 0.05 * S, dark, { pos: [0, 0, 0] }, 12))
+  spin.add(box(0.03 * S, 0.1 * S, 0.03 * S, steel, { pos: [0.03 * S, 0.06 * S, 0] }))
   // the antenna: a curved reflector, a band of a ring seen edge-on, tilted back
   const arc = new Shape()
-  const R = 0.34
+  const R = 0.34 * S
   const A = 0.62
   arc.absarc(0, 0, R, -A, A, false)
-  arc.absarc(0, 0, R - 0.03, A, -A, true)
-  const reflector = new ExtrudeGeometry(arc, { depth: 0.13, bevelEnabled: false, curveSegments: 10 })
+  arc.absarc(0, 0, R - 0.03 * S, A, -A, true)
+  const reflector = new ExtrudeGeometry(arc, { depth: 0.13 * S, bevelEnabled: false, curveSegments: 10 })
     .rotateX(-Math.PI / 2) // the ring in plan, its band 0.13 high
-    .translate(-R + 0.06, -0.065, 0)
+    .translate(-R + 0.06 * S, -0.065 * S, 0)
   const head = new Group()
-  head.position.set(0, 0.13, 0)
+  head.position.set(0, 0.13 * S, 0)
   head.rotation.z = 0.3
   head.add(mesh(reflector, clay(0xd5dae0)))
   spin.add(head)
