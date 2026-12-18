@@ -890,6 +890,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   frame()
 
   return {
+    // a drag, pinch or fly-to in progress (main.js keeps the labels up meanwhile)
+    busy: () => !!tween || pointers.size > 0,
     focus(id) {
       if (!byId[id]) return
       endIntro()

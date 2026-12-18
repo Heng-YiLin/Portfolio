@@ -200,6 +200,44 @@ function go(id) {
   location.hash = `/${id}`
 }
 
+// idle labels: with no input for IDLE_MS the call-outs fade (body.labels-idle,
+// CSS), and any input brings them straight back. Opacity only, so they stay in
+// the accessibility tree and focusable. The open item's label, a hovered one and
+// one with keyboard focus stay up (CSS), and a drag, pinch or fly-to counts as
+// busy. On touch, a tap on the canvas while they're faded only wakes them. They
+// show for IDLE_MS after the intro, then fade; list mode never fades.
+const IDLE_MS = 4000
+let idleArmed = false
+let idle = false
+let lastInput = 0
+let swallowTap = false
+const takeSwallowed = () => {
+  const s = swallowTap
+  swallowTap = false
+  return s
+}
+const setIdle = (on) => {
+  idle = on
+  body.classList.toggle('labels-idle', on)
+}
+const onInput = (e) => {
+  if (e.type === 'pointerdown') swallowTap = idle && e.pointerType !== 'mouse' && e.target.id === 'world'
+  lastInput = performance.now()
+  if (idle) setIdle(false)
+}
+for (const type of ['pointerdown', 'pointermove', 'wheel', 'touchstart', 'keydown'])
+  window.addEventListener(type, onInput, { capture: true, passive: true })
+function armIdle() {
+  if (idleArmed) return
+  idleArmed = true
+  lastInput = performance.now()
+  setInterval(() => {
+    if (idle || body.dataset.mode !== 'world') return
+    if (world?.busy()) lastInput = performance.now()
+    else if (performance.now() - lastInput >= IDLE_MS) setIdle(true)
+  }, 200)
+}
+
 tagsEl.addEventListener('click', (e) => {
   const t = e.target.closest('.tag')
   if (t) go(t.dataset.id)
@@ -402,12 +440,16 @@ async function start() {
   world = createWorld(canvas, {
     items,
     viewArea,
-    onSelect: (id) => go(id),
-    onBackground: () => current && go(null),
+    // a tap that only woke the faded labels opens nothing
+    onSelect: (id) => !takeSwallowed() && go(id),
+    onBackground: () => !takeSwallowed() && current && go(null),
     onHover: hoverTag,
     onFrame: placeTags,
     // labels wait until the world has finished building itself
-    onReady: () => delete tagsEl.dataset.pending,
+    onReady: () => {
+      delete tagsEl.dataset.pending
+      armIdle()
+    },
   })
   body.dataset.mode = 'world'
   // the intro card closing frees up the left of the screen: reframe the overview
