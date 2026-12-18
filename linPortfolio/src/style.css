@@ -511,6 +511,18 @@ button {
 .tag.tag-off:not(:focus-visible) > * {
   opacity: 0;
 }
+/* idle: nobody has touched anything for a few seconds (main.js sets
+   .labels-idle on body), so the call-outs fade out, slowly, and come back fast
+   on any input. The open item's label, a hovered one (.show) and one with
+   keyboard focus stay. Opacity only: they stay readable to screen readers. */
+.tags .tag {
+  transition: opacity 150ms var(--ease-out);
+}
+.labels-idle .tags .tag:not(.on):not(.show):not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 400ms var(--ease-in);
+}
 /* a larger invisible hit area around the chip for touch */
 .tag-text::before {
   content: '';
