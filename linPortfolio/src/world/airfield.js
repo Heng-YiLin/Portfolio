@@ -32,25 +32,62 @@ const plan = (pts, depth) => new ExtrudeGeometry(new Shape(pts.map(([x, z]) => n
 // A body lofted through stations along x. Each station is [x, w, chine y, top y,
 // bottom y]: a smooth rounded top arching from a sharp chine either side (at
 // half-width w) up to the spine (top y), and a flat-sided, flat-bottomed belly
-// under the chines. A station with w = 0 is a point. The top is smooth-shaded and
-// split finely enough that no ink line crosses it; the chines and the belly stay
-// flat-shaded, so they read as hard edges. The tail end is capped.
-const FACETS = 10 // facets across the top, chine to chine
-function loft(stations) {
-  const top = (st) => {
-    const [x, w, yc, ty] = st
+// under the chines. A station with w = 0 is a point. Between the stations the
+// body runs on smooth curves (monotone cubics through each column, so nothing
+// bulges past them), sampled at `rows` x's: closer along the nose's taper, where
+// the light turns fastest. `bump(x, z)` raises the top (the dorsal intake), so
+// it is part of the one surface. The whole top is one indexed sheet, its normals
+// averaged across every seam, and split finely enough that no ink line crosses
+// it; the chines and the belly stay flat-shaded, so they read as hard edges. The
+// tail end is capped. Returns the geometry and the top's height, topY(x, z).
+const FACETS = 18 // facets across the top, chine to chine
+// monotone cubic (Fritsch-Carlson) through (xs, ys), xs ascending
+function monotone(xs, ys) {
+  const n = xs.length
+  const d = []
+  for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]))
+  const m = [d[0]]
+  for (let i = 1; i < n - 1; i++) m.push(d[i - 1] * d[i] <= 0 ? 0 : (3 * (xs[i + 1] - xs[i - 1])) / ((2 * xs[i + 1] - xs[i] - xs[i - 1]) / d[i - 1] + (xs[i + 1] + xs[i] - 2 * xs[i - 1]) / d[i]))
+  m.push(d[n - 2])
+  return (x) => {
+    let i = 0
+    while (i < n - 2 && x > xs[i + 1]) i++
+    const h = xs[i + 1] - xs[i]
+    const t = Math.min(1, Math.max(0, (x - xs[i]) / h))
+    const t2 = t * t
+    const t3 = t2 * t
+    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * m[i + 1]
+  }
+}
+function loft(stations, rows, bump = () => 0) {
+  const asc = [...stations].sort((a, b) => a[0] - b[0])
+  const col = [1, 2, 3, 4].map((j) => monotone(asc.map((s) => s[0]), asc.map((s) => s[j])))
+  const at = (x) => [x, ...col.map((f) => f(x))]
+  const arch = (w, k) => {
+    const a = Math.PI * (1 - k / FACETS) // -z chine, over the spine, to the +z chine
+    const c = Math.cos(a)
+    // a superellipse: a full shoulder, so the top reads broad and rounded
+    return [Math.pow(Math.sin(a), 0.6), w * Math.sign(c) * Math.pow(Math.abs(c), 0.85)]
+  }
+  const top = ([x, w, yc, ty]) => {
     const pts = []
     for (let k = 0; k <= FACETS; k++) {
-      const a = Math.PI * (1 - k / FACETS) // -z chine, over the spine, to the +z chine
-      const c = Math.cos(a)
-      // a superellipse: a full shoulder, so the top reads broad and rounded
-      pts.push([x, yc + (ty - yc) * Math.pow(Math.sin(a), 0.6), w * Math.sign(c) * Math.pow(Math.abs(c), 0.85)])
+      const [s, z] = arch(w, k)
+      pts.push([x, yc + (ty - yc) * s + bump(x, z), z])
     }
     return pts
   }
+  // the top's height over (x, z), for seating parts on it
+  const topY = (x, z) => {
+    const [, w, yc, ty] = at(x)
+    const u = Math.min(1, Math.abs(z) / Math.max(w, 1e-6)) // |c|^0.85 = u
+    const s = Math.sqrt(Math.max(0, 1 - Math.pow(u, 2 / 0.85)))
+    return yc + (ty - yc) * Math.pow(s, 0.6) + bump(x, z)
+  }
   const belly = ([x, w, yc, , bot]) => [[x, yc, w], [x, bot, w * 0.55], [x, bot, -w * 0.55], [x, yc, -w]]
+  const st = rows.map(at)
   // the top: indexed, so its normals are shared and it shades smooth
-  const tops = stations.map(top)
+  const tops = st.map(top)
   const up = new BufferGeometry()
   up.setAttribute('position', new Float32BufferAttribute(tops.flat(2), 3))
   const idx = []
@@ -59,7 +96,7 @@ function loft(stations) {
     for (let k = 0; k < FACETS; k++) {
       const a = s * N + k
       const b = (s + 1) * N + k
-      // stations run nose (+x) to tail, so this winding faces out
+      // rows run nose (+x) to tail, so this winding faces out
       idx.push(a, b, b + 1, a, b + 1, a + 1)
     }
   }
@@ -69,14 +106,14 @@ function loft(stations) {
   // the belly and the tail cap: flat
   const pos = []
   const tri = (p, q, r) => pos.push(...p, ...q, ...r)
-  const bel = stations.map(belly)
+  const bel = st.map(belly)
   for (let s = 0; s < bel.length - 1; s++) {
     for (let i = 0; i < 3; i++) {
       tri(bel[s][i], bel[s + 1][i], bel[s + 1][i + 1])
       tri(bel[s][i], bel[s + 1][i + 1], bel[s][i + 1])
     }
   }
-  const last = stations[stations.length - 1]
+  const last = st[st.length - 1]
   const rim = [...tops[tops.length - 1], ...bel[bel.length - 1].slice(1, 3)]
   const mid = [last[0], (last[2] + last[3]) / 2, 0]
   for (let i = 0; i < rim.length; i++) tri(mid, rim[(i + 1) % rim.length], rim[i])
@@ -90,7 +127,11 @@ function loft(stations) {
   const join = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o }
   g.setAttribute('position', new Float32BufferAttribute(join(P, Q), 3))
   g.setAttribute('normal', new Float32BufferAttribute(join(smooth.getAttribute('normal').array, flat.getAttribute('normal').array), 3))
-  return g
+  return { geometry: g, topY }
+}
+const smoothstep = (x) => {
+  x = Math.min(1, Math.max(0, x))
+  return x * x * (3 - 2 * x)
 }
 
 // An uncrewed jet in the MQ-28's shape, with no markings of any kind (refined
@@ -103,8 +144,20 @@ function loft(stations) {
 export function mq28() {
   const g = new Group()
   const skin = clay(0xb8bec6)
+  // the dorsal intake: a low hump blended into the spine behind the nose, its
+  // face rising steeply at x 0.43..0.3 and easing back down to the spine by
+  // -0.4; across, a flat crown (half-width 0.04) easing down over 0.12 into the
+  // arch, broad enough that the facets over the spine never fold into an ink line
+  const INTAKE = { h: 0.045, front: 0.43, face: 0.13, back: -0.4, run: 0.5, crown: 0.04, shoulder: 0.12 }
+  const intake = (x, z) =>
+    INTAKE.h * smoothstep((INTAKE.front - x) / INTAKE.face) * smoothstep((x - INTAKE.back) / INTAKE.run) * (1 - smoothstep((Math.abs(z) - INTAKE.crown) / INTAKE.shoulder))
+  // rows: every 0.035 along the nose's taper, every 0.06 behind it
+  const rows = []
+  for (let x = 0.95; x > 0.6; x -= 0.035) rows.push(x)
+  for (let x = 0.6; x > -1.0; x -= 0.06) rows.push(x)
+  rows.push(-1.0)
   //                 x     w     chine top   bottom
-  const body = loft([
+  const { geometry: body, topY } = loft([
     [0.95, 0.0, 0.335, 0.335, 0.335],
     [0.8, 0.05, 0.335, 0.37, 0.31],
     [0.55, 0.108, 0.344, 0.43, 0.29],
@@ -113,18 +166,15 @@ export function mq28() {
     [-0.6, 0.205, 0.36, 0.445, 0.29],
     [-0.88, 0.18, 0.365, 0.425, 0.315],
     [-1.0, 0.16, 0.37, 0.41, 0.34],
-  ])
+  ], rows, intake)
   g.add(mesh(body, skin))
-  // the dorsal intake: a low hump on the spine behind the nose, its mouth a dark
-  // slot facing forward
-  const hump = loft([
-    [0.42, 0.0, 0.455, 0.455, 0.455],
-    [0.3, 0.05, 0.47, 0.505, 0.455],
-    [0.0, 0.065, 0.475, 0.51, 0.46],
-    [-0.35, 0.0, 0.46, 0.46, 0.46],
-  ])
-  g.add(mesh(hump, skin))
-  g.add(bare(box(0.01, 0.03, 0.08, paint(0x262b31), { pos: [0.305, 0.485, 0], rot: [0, 0, 0.5] })))
+  // the intake's mouth: a dark slot lying on the hump's face
+  {
+    const x0 = 0.375
+    const y0 = topY(x0, 0)
+    const slope = Math.atan2(topY(x0 - 0.01, 0) - topY(x0 + 0.01, 0), 0.02)
+    g.add(bare(box(0.04, 0.005, 0.07, paint(0x262b31), { pos: [x0, y0 + 0.0015, 0], rot: [0, 0, slope] })))
+  }
   // the wing: a broad trapezoid set at the chine, root from the body's edge
   g.add(mesh(plan([[0.3, 0], [0.22, 0.2], [-0.07, 0.6], [-0.27, 0.6], [-0.44, 0.2], [-0.48, 0], [-0.44, -0.2], [-0.27, -0.6], [-0.07, -0.6], [0.22, -0.2]], 0.022).translate(0, 0.345, 0), skin))
   // the twin fins on the tail's corners, canted well outward, each with its
