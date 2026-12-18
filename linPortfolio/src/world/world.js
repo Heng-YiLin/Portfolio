@@ -563,7 +563,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     camera.left = -half * a
     camera.right = half * a
     look.copy(view.target)
-    camera.position.copy(look).addScaledVector(DIR, 40)
+    camera.position.copy(look).addScaledVector(lookDir ?? DIR, 40)
     camera.lookAt(look)
     camera.updateProjectionMatrix()
   }
@@ -572,6 +572,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   // nothing reframes it on its own (the life is in the workers and belts)
   let moved = false
   const look = new Vector3()
+  let lookDir = null // dev: a camera direction other than DIR (__world.look's yaw and pitch)
   const markMoved = () => (moved = true)
 
 
@@ -930,9 +931,12 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     truck: () => factory.truckNow(),
     drones: () => factory.dronesNow(), // dev: where the two drones are (null if hidden)
     cars: () => factory.carsAt(factory.clock(t)), // dev: the passing traffic, kind and place
-    // dev: put the camera anywhere, past the zoom limits, e.g. to inspect a figure
-    look: (x, z, half) => {
+    // dev: put the camera anywhere, past the zoom limits, e.g. to inspect a figure;
+    // yaw and pitch (radians) turn it away from the house angle, for a close look
+    // at a model's shading (leave them out to go back to the house angle)
+    look: (x, z, half, yaw, pitch) => {
       tween = null
+      lookDir = yaw === undefined ? null : new Vector3(Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw))
       view.target.set(x, 0.15, z)
       view.half = half
       apply()
