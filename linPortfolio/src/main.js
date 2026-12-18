@@ -221,7 +221,7 @@ const setIdle = (on) => {
   body.classList.toggle('labels-idle', on)
 }
 const onInput = (e) => {
-  if (e.type === 'pointerdown') swallowTap = idle && e.pointerType !== 'mouse' && e.target.id === 'world'
+  if (e.type === 'pointerdown') swallowTap = idle && !labelsOff() && e.pointerType !== 'mouse' && e.target.id === 'world'
   lastInput = performance.now()
   if (idle) setIdle(false)
 }
@@ -237,6 +237,30 @@ function armIdle() {
     else if (performance.now() - lastInput >= IDLE_MS) setIdle(true)
   }, 200)
 }
+
+// the Labels switch in the HUD: off sets body.labels-off (CSS hides every
+// call-out). The inline script in index.html applies a saved 'off' before the
+// first paint; this keeps aria-pressed and localStorage in step. While off the
+// idle fade has nothing to show and a tap is never swallowed (onInput).
+const labelsBtn = document.getElementById('labels-toggle')
+const labelsOff = () => body.classList.contains('labels-off')
+// its name stays "Labels" (aria-pressed carries the state); the tooltip says
+// what a click will do
+const syncLabelsBtn = (off) => {
+  labelsBtn.setAttribute('aria-pressed', String(!off))
+  labelsBtn.title = off ? 'Show labels' : 'Hide labels'
+}
+syncLabelsBtn(labelsOff())
+labelsBtn.addEventListener('click', () => {
+  const off = !labelsOff()
+  body.classList.toggle('labels-off', off)
+  syncLabelsBtn(off)
+  try {
+    if (off) localStorage.setItem('labels', 'off')
+    else localStorage.removeItem('labels')
+  } catch {}
+  announce(off ? 'Labels hidden' : 'Labels shown')
+})
 
 tagsEl.addEventListener('click', (e) => {
   const t = e.target.closest('.tag')
