@@ -168,12 +168,14 @@ export function mq28() {
     [-1.0, 0.16, 0.37, 0.41, 0.34],
   ], rows, intake)
   g.add(mesh(body, skin))
-  // the intake's mouth: a dark slot lying on the hump's face
+  // the intake's mouth: a thin slot lying flush on the hump's leading face, in
+  // the tread grey (a dark accent, not near-black), so it reads as a shadowed
+  // opening close up and is gone at climb or overview size
   {
     const x0 = 0.375
     const y0 = topY(x0, 0)
     const slope = Math.atan2(topY(x0 - 0.01, 0) - topY(x0 + 0.01, 0), 0.02)
-    g.add(bare(box(0.04, 0.005, 0.07, paint(0x262b31), { pos: [x0, y0 + 0.0015, 0], rot: [0, 0, slope] })))
+    g.add(bare(box(0.024, 0.003, 0.07, paint(0x7f8892), { pos: [x0, y0 + 0.001, 0], rot: [0, 0, slope] })))
   }
   // the wing: a broad trapezoid set at the chine, root from the body's edge
   g.add(mesh(plan([[0.3, 0], [0.22, 0.2], [-0.07, 0.6], [-0.27, 0.6], [-0.44, 0.2], [-0.48, 0], [-0.44, -0.2], [-0.27, -0.6], [-0.07, -0.6], [0.22, -0.2]], 0.022).translate(0, 0.345, 0), skin))
