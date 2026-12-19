@@ -564,10 +564,10 @@ function buddy() {
 // walks back round the gate to wait again. The QR is a few squares, not a code.
 const FQ_OFF = new Color(0x8c949e)
 const FQ_OK = new Color(0x2f9e5b)
-const FQ_LANE = 0.05 // the lane, along z, on the cabinet's -x side (the side the camera sees past the digicam)
+const FQ_LANE = 0.05 // the lane, along z, on the cabinet's +x side: the camera sees the lane, and the hub on the cabinet's face, past the digicam
 const FQ_WAIT = [FQ_LANE, -0.68]
 const FQ_OUT = [FQ_LANE, 0.55]
-const FQ_BACK = [FQ_OUT, [-0.2, 0.55], [-0.2, -0.68], FQ_WAIT]
+const FQ_BACK = [FQ_OUT, [0.3, 0.55], [0.3, -0.68], FQ_WAIT] // round the scanner side
 function fitquest() {
   const g = new Group()
   const frame = paint(0x7f8892)
@@ -586,23 +586,24 @@ function fitquest() {
       rack.add(cyl(0.022, 0.022, 0.24, frame, { pos: [x, y, z], rot: [Math.PI / 2, 0, 0], shadow: false }, 8))
       for (const s of [-1, 1]) rack.add(cyl(0.07, 0.07, 0.07, iron, { pos: [x, y, z + s * 0.11], rot: [Math.PI / 2, 0, 0], shadow: false }, 12))
     }
-  rack.position.set(-0.72, 0, -0.42)
+  rack.position.set(-0.72, 0, -0.6)
   g.add(rack)
-  // the gate: a squat cabinet along the lane
-  g.add(rbox(0.2, 0.28, 0.62, 0.02, shell, { pos: [0.48, 0.14, 0] }))
-  g.add(box(0.22, 0.03, 0.64, frame, { pos: [0.48, 0.295, 0] }))
-  // the tripod: a hub out from the cabinet's lane face (-x) on a stem, its axis
-  // tilted up and forward; one arm across the lane, the other two tucked back and down
-  g.add(box(0.16, 0.06, 0.06, frame, { pos: [0.3, 0.26, 0.05] }))
+  // the gate: a squat cabinet along the lane's far side
+  g.add(rbox(0.2, 0.28, 0.62, 0.02, shell, { pos: [-0.38, 0.14, 0] }))
+  g.add(box(0.22, 0.03, 0.64, frame, { pos: [-0.38, 0.295, 0] }))
+  // the tripod: a hub out from the cabinet's lane face (+x, to the camera) on a
+  // stem, its axis tilted down and forward; one arm across the lane, one raised
+  // behind (the next to come down), one hanging in front
+  g.add(box(0.16, 0.06, 0.06, frame, { pos: [-0.2, 0.26, 0.05] }))
   const hub = new Group()
-  hub.position.set(0.22, 0.26, 0.05)
-  hub.rotation.x = -Math.PI / 4
+  hub.position.set(-0.12, 0.26, 0.05)
+  hub.rotation.x = Math.PI / 4
   const rotor = new Group()
   rotor.userData.live = true
   rotor.add(cyl(0.05, 0.05, 0.08, frame, { pos: [0, 0, 0] }, 12))
   const chrome = clay(0xc8ccd2)
   for (let i = 0; i < 3; i++) {
-    const a = Math.PI + (i * 2 * Math.PI) / 3 // one arm across the lane (-x), two tucked back
+    const a = (i * 2 * Math.PI) / 3 // one arm across the lane (+x), one up behind, one down in front
     const arm = cyl(0.02, 0.02, 0.28, chrome, { pos: [Math.cos(a) * 0.15, 0, -Math.sin(a) * 0.15], rot: [0, a, Math.PI / 2] }, 8)
     rotor.add(arm)
   }
@@ -637,13 +638,16 @@ function fitquest() {
   // the pin, over the gate: a disc head with a hole, on a cone tip
   const pin = new Group()
   pin.userData.live = true
-  const blue = paint(0x1f4fd1)
-  pin.add(cyl(0.18, 0.18, 0.08, blue, { pos: [0, 0.2, 0], rot: [Math.PI / 2, 0, 0] }, 28))
-  pin.add(cyl(0.12, 0.0, 0.22, blue, { pos: [0, 0.03, 0] }, 16))
-  const dot = cyl(0.065, 0.065, 0.09, paint(0xeef1f4), { pos: [0, 0.2, 0], rot: [Math.PI / 2, 0, 0], shadow: false }, 16)
+  // the screens' pale accent (Buddy's lit screens, the printer's panel), not the
+  // full accent: at the overview that reads as a hover highlight
+  const blue = paint(0x7f9ce6)
+  pin.add(cyl(0.144, 0.144, 0.064, blue, { pos: [0, 0.16, 0], rot: [Math.PI / 2, 0, 0] }, 28))
+  pin.add(cyl(0.096, 0.0, 0.176, blue, { pos: [0, 0.024, 0] }, 16))
+  const dot = cyl(0.052, 0.052, 0.072, paint(0xeef1f4), { pos: [0, 0.16, 0], rot: [Math.PI / 2, 0, 0], shadow: false }, 16)
+  dot.userData.noEdges = true // a paper hole, no ring round it
   pin.add(dot)
   pin.rotation.y = Math.PI / 4 // its face to the camera
-  pin.position.set(0.22, 0.95, 0)
+  pin.position.set(FQ_LANE, 0.62, FQ_WAIT[1]) // over the lane at the scanner (a check-in), clear of the waiting head, right of the rack on screen
   g.add(pin)
   // the member's way back round the gate, by distance
   const legsOf = FQ_BACK.slice(1).map((p, i) => Math.hypot(p[0] - FQ_BACK[i][0], p[1] - FQ_BACK[i][1]))
@@ -694,9 +698,9 @@ function fitquest() {
       const lit = still ? 1 : pulse(ld, 0.3, 0.15, 1.3, 0.5)
       lamp.color.copy(FQ_OFF).lerp(FQ_OK, lit)
       // a third of a turn each delivery, as the member pushes through
-      rotor.rotation.y = (ld.n + (still ? 0 : cue(ld, 0.7, 0.9))) * ((2 * Math.PI) / 3) // the lane arm swings on (+z) with the member
+      rotor.rotation.y = -(ld.n + (still ? 0 : cue(ld, 0.7, 0.9))) * ((2 * Math.PI) / 3) // the lane arm swings on (+z, and down) with the member
       const hop = still ? 0 : Math.sin(Math.PI * cue(ld, 2.0, 0.7))
-      pin.position.y = 0.95 + (still ? 0 : 0.035 * Math.sin(t * 1.1)) + 0.22 * hop
+      pin.position.y = 0.62 + (still ? 0 : 0.035 * Math.sin(t * 1.1)) + 0.22 * hop
       pin.rotation.y = Math.PI / 4 + (still ? 0 : 0.12 * Math.sin(t * 0.5))
     },
   }
