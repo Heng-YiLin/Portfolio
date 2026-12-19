@@ -238,7 +238,8 @@ function beltBetween(a, b, opts) {
 // legs as a straight run, in a square housing. `a0`/`a1` are the angles from C to
 // the bend's ends A and B, `P` the corner of the square (the path's corner point).
 // All static, so it merges with the straights; the tread scrolls with theirs.
-const SEG = 12 // 7.5 deg facets: below the 35 deg edge threshold, so arcs draw clean
+let SEG = 12 // 7.5 deg facets: below the 35 deg edge threshold, so arcs draw clean
+const SPUR_SEG = 6 // a spur's short bend: 15 deg facets, still clean, at half the triangles
 function arcPts(r, a0, a1) {
   const out = []
   for (let i = 0; i <= SEG; i++) {
@@ -882,9 +883,11 @@ const STATIONS = [
   { id: 'printer', branch: [-1.55, 0], end: [-1.15, 0], worker: [-0.95, 0.6], drop: [-0.95, 1.16], load: [-0.62, 0.9, 0.25], part: 'spool', cage: [-1.0, -1.18] },
   // the console's unpacker works on the spur's west side, leaving the east for Buddy's spur
   { id: 'console', branch: [-0.3, -2.0], end: [-0.3, -1.2], worker: [-0.75, -1.18], drop: [-1.15, -1.35], load: [-0.6, 0.5, -0.4], part: 'cartridge', cage: [0.23, -1.45] },
-  // Buddy's card is carried round to the kiosk, Fit-Quest's to the scanner at its gate
-  { id: 'buddy', branch: [-2.0, -1.85], end: [-2.0, -1.25], worker: [-1.55, -1.25], drop: [-1.3, -1.5], load: [-0.62, 0.75, -0.38], carry: [-1.05, -0.85], part: 'card', cage: [-0.75, -1.25] },
-  { id: 'fitquest', branch: [1.95, -2.1], end: [1.2, -2.1], worker: [1.2, -1.6], drop: [1.55, -1.5], load: [0.5, 0.55, -0.46], carry: [0.9, -0.9], part: 'card', cage: [1.65, -1.0] },
+  // Buddy's and Fit-Quest's spurs turn a corner (via) to reach their plinths: Buddy's
+  // south off the front run and east to the kiosk's foot, Fit-Quest's west off the
+  // left run, past the commons' corner, and south to the squat rack
+  { id: 'buddy', branch: [-2.2, -1.1], via: [[-2.2, -0.61]], end: [-1.05, -0.61], worker: [-1.35, -0.1], drop: [-1.35, 0.25], load: [-0.62, 0.75, -0.38], part: 'card', cage: [-1.35, 0.65] },
+  { id: 'fitquest', branch: [1.82, -2.1], via: [[0.94, -2.1]], end: [0.94, -0.8], worker: [0.57, -1.05], drop: [0.37, -1.4], load: [0.5, 0.55, -0.46], part: 'card', cage: [1.39, -1.0] },
   { id: 'lifting', branch: [0.0, -2.1], end: [0.0, -0.7], worker: [0.45, -0.7], drop: [0.85, -0.81], load: [1.12, 0.48, 0.0], part: 'plate', cage: [-0.55, -0.85] },
   { id: 'digicam', branch: [0.3, -2.0], end: [0.3, -0.8], worker: [0.75, -0.75], drop: [1.37, -0.45], load: [0.55, 1.18, -0.05], part: 'battery', cage: [-0.3, -0.95] },
   // the blade is carried up to the rack's front and slid into its tray
@@ -982,11 +985,31 @@ export function createFactory({ ink }) {
     const onMain = main.at(sB)
     const b0 = [onMain.x, onMain.z]
     const e = w(st.end)
-    const len = Math.hypot(e[0] - b0[0], e[1] - b0[1])
-    const d = [(e[0] - b0[0]) / len, (e[1] - b0[1]) / len]
+    // a spur runs straight to its end, or round a corner (via) with a belt bend
+    const via = (st.via ?? []).map(w)
+    const unit = (a, b) => {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1])
+      return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
+    }
+    const d = unit(b0, via[0] ?? e) // off the main line
+    const dE = unit(via[via.length - 1] ?? b0, e) // into the station
     const s0 = [b0[0] + d[0] * (BELT.w / 2 + 0.01), b0[1] + d[1] * (BELT.w / 2 + 0.01)]
-    add(beltBetween(s0, e, { endA: false }))
-    add(along(bumper(), e[0] + d[0] * (BOX.d / 2 + 0.03), e[1] + d[1] * (BOX.d / 2 + 0.03), d[0], d[1]))
+    const path = via.length ? polyPath([b0, ...via, e], R) : null // the box's way along it
+    const len = path ? path.total : Math.hypot(e[0] - b0[0], e[1] - b0[1])
+    const spur = polyPath([s0, ...via, e], R)
+    spur.segs.forEach((sg, j) => {
+      if (sg.kind === 'line') {
+        if (sg.len > 0.01) add(beltBetween(sg.a, sg.b, { endA: false, endB: j === spur.segs.length - 1 }))
+        return
+      }
+      const a0 = Math.atan2(sg.A[1] - sg.C[1], sg.A[0] - sg.C[0])
+      const turn = mod(Math.atan2(sg.B[1] - sg.C[1], sg.B[0] - sg.C[0]) - a0 + Math.PI, Math.PI * 2) - Math.PI
+      const P = [sg.A[0] + (sg.B[0] - sg.C[0]), sg.A[1] + (sg.B[1] - sg.C[1])]
+      SEG = SPUR_SEG
+      add(bend(R, a0, a0 + turn, [P[0] - sg.C[0], P[1] - sg.C[1]]), sg.C[0], sg.C[1])
+      SEG = 12
+    })
+    add(along(bumper(), e[0] + dE[0] * (BOX.d / 2 + 0.03), e[1] + dE[1] * (BOX.d / 2 + 0.03), dE[0], dE[1]))
     // the pusher housing stands across the main line from the spur
     const hx = b0[0] - d[0] * (BELT.w / 2 + 0.12)
     const hz = b0[1] - d[1] * (BELT.w / 2 + 0.12)
@@ -1005,6 +1028,8 @@ export function createFactory({ ink }) {
       // the box stops with its far edge on the bumper
       e: [e[0] - d[0] * 0.0, e[1] - d[1] * 0.0],
       d,
+      dE,
+      path,
       len,
       route: sB - HEAD + len,
       wk,
@@ -1406,6 +1431,12 @@ export function createFactory({ ink }) {
     }
     const u = Math.min(st.len, dist - st.sB)
     main.at(st.sB, at)
+    if (st.path) {
+      // round the spur's corner the box turns with the belt
+      const yaw = yawOf(at.dx, at.dz)
+      st.path.at(u, at)
+      return { x: at.x, z: at.z, yaw: yaw + yawOf(at.dx, at.dz) - yawOf(st.d[0], st.d[1]), kick: u }
+    }
     return { x: st.b0[0] + st.d[0] * u, z: st.b0[1] + st.d[1] * u, yaw: yawOf(at.dx, at.dz), kick: u }
   }
 
@@ -1464,7 +1495,7 @@ export function createFactory({ ink }) {
       smooth(1.55, 1.75, tau) * (1 - smooth(3.2, 3.4, tau)),
       smooth(3.6 + late, 3.8 + late, tau) * (1 - smooth(5.0 + late * 0.6, 5.3 + late * 0.6, tau)),
     )
-    const by = yawOf(st.d[0], st.d[1])
+    const by = yawOf(st.dE[0], st.dE[1])
     if (kFlat < 1) {
       const x = lerp(st.e[0], st.drop[0], kLift)
       const z = lerp(st.e[1], st.drop[1], kLift)
