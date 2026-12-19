@@ -65,7 +65,7 @@ const T_IN = T_DRIVE + T_PAUSE + T_BACK
 const T_LEAVE = CYCLE - 6.4 // pulls out forward and drives off, by the main road
 const T_DOOR = 0.8
 const T_OPEN = T_IN + T_DOOR // unloading starts
-const GAP = 1.35 // between boxes put on the line: eleven a cycle (ten stations and the mail) all off before the door shuts
+const GAP = 1.125 // between boxes put on the line: thirteen a cycle (twelve stations and the mail) all off before the door shuts
 const WALK = 1.1 // a carrier's trip from the truck to the line, each way
 const UNPACK = 5.6
 const HEAD = 0.1 // where on the line a box is set down
@@ -880,7 +880,11 @@ const STATIONS = [
   { id: 'blockchain', branch: [0.0, 1.6], end: [0.0, 0.95], worker: [-0.42, 1.0], drop: [-0.5, 1.22], load: [-0.25, 0.45, 0.75], part: 'coin', cage: [0.55, 1.13] },
   { id: 'work', branch: [-1.8, 0], end: [-1.15, 0], worker: [-1.0, 0.58], drop: [-0.6, 0.71], load: [-0.25, 0.7, 0.04], part: 'card', cage: [-1.3, -0.55] },
   { id: 'printer', branch: [-1.55, 0], end: [-1.15, 0], worker: [-0.95, 0.6], drop: [-0.95, 1.16], load: [-0.62, 0.9, 0.25], part: 'spool', cage: [-1.0, -1.18] },
-  { id: 'console', branch: [-0.3, -2.0], end: [-0.3, -1.2], worker: [0.15, -1.18], drop: [0.55, -1.35], load: [0.0, 0.5, -0.4], part: 'cartridge', cage: [-0.85, -1.35] },
+  // the console's unpacker works on the spur's west side, leaving the east for Buddy's spur
+  { id: 'console', branch: [-0.3, -2.0], end: [-0.3, -1.2], worker: [-0.75, -1.18], drop: [-1.15, -1.35], load: [-0.6, 0.5, -0.4], part: 'cartridge', cage: [0.23, -1.45] },
+  // Buddy's card is carried round to the kiosk, Fit-Quest's to the scanner at its gate
+  { id: 'buddy', branch: [-2.0, -1.85], end: [-2.0, -1.25], worker: [-1.55, -1.25], drop: [-1.3, -1.5], load: [-0.62, 0.75, -0.38], carry: [-1.05, -0.85], part: 'card', cage: [-0.75, -1.25] },
+  { id: 'fitquest', branch: [1.95, -2.1], end: [1.2, -2.1], worker: [1.2, -1.6], drop: [1.55, -1.5], load: [0.5, 0.55, -0.46], carry: [0.9, -0.9], part: 'card', cage: [1.65, -1.0] },
   { id: 'lifting', branch: [0.0, -2.1], end: [0.0, -0.7], worker: [0.45, -0.7], drop: [0.85, -0.81], load: [1.12, 0.48, 0.0], part: 'plate', cage: [-0.55, -0.85] },
   { id: 'digicam', branch: [0.3, -2.0], end: [0.3, -0.8], worker: [0.75, -0.75], drop: [1.37, -0.45], load: [0.55, 1.18, -0.05], part: 'battery', cage: [-0.3, -0.95] },
   // the blade is carried up to the rack's front and slid into its tray
@@ -1684,7 +1688,7 @@ export function createFactory({ ink }) {
             const row = Math.floor(st.k / 3)
             const col = (st.k % 3) - 1
             // in the load bed, carried along with the truck
-            const lx = -TRUCK.len / 2 + 0.17 + row * 0.28
+            const lx = -TRUCK.len / 2 + 0.16 + row * 0.25 // four rows of three, inside the box
             const lz = col * 0.27
             const yaw = Math.atan2(-tp.hz, tp.hx)
             boxes.put(slot, place(tp.x + lx * tp.hx - lz * tp.hz, 0.3, tp.z + lx * tp.hz + lz * tp.hx, Math.PI / 2 + yaw))

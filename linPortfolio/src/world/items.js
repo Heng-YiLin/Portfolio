@@ -460,6 +460,248 @@ function fortus() {
   }
 }
 
+/* ---------------------------------------------------------------- buddy */
+
+// Buddy: a school-yard kiosk (a portrait screen on a post, under a small canopy)
+// and an oversized phone on a stand, facing each other across two parents who
+// are chatting between them. Each delivery lights both screens with the same soft
+// accent, and a plain speech-bubble card pops up between the parents and fades.
+// The kiosk is the hero: taller, at the back; the phone smaller than Fortus's.
+const BUDDY_REST = new Color(0xb3bcc7)
+const BUDDY_LIT = new Color(0x7f9ce6)
+function buddy() {
+  const g = new Group()
+  const frame = paint(0x7f8892)
+  const shell = clay(0x5d656e)
+  // one material for both screens, so they light together (batched, its colour
+  // copied each frame); lamps and glass carry no ink
+  const screen = paint(0xb3bcc7).clone()
+  const bar = paint(0xeef1f4)
+  const face = (w, h, pos, rot) => {
+    const m = box(w, h, 0.006, screen, { pos, rot, shadow: false })
+    m.userData.keep = true
+    m.userData.noEdges = true
+    return m
+  }
+  const bars = (parent, w, y0, z) => {
+    // two message bars, one from each side: no text
+    const a = box(w * 0.55, 0.07, 0.006, bar, { pos: [-w * 0.14, y0, z], shadow: false })
+    const b = box(w * 0.55, 0.07, 0.006, bar, { pos: [w * 0.14, y0 - 0.13, z], shadow: false })
+    for (const m of [a, b]) {
+      m.userData.noEdges = true
+      parent.add(m)
+    }
+  }
+  // the kiosk: a base, a post, a portrait display and a canopy over it
+  const kiosk = new Group()
+  kiosk.add(box(0.4, 0.05, 0.3, frame, { pos: [0, 0.025, 0] }))
+  kiosk.add(box(0.08, 0.5, 0.08, frame, { pos: [0, 0.3, -0.02] }))
+  kiosk.add(rbox(0.52, 0.8, 0.09, 0.02, shell, { pos: [0, 0.95, 0] }))
+  kiosk.add(face(0.42, 0.68, [0, 0.95, 0.048]))
+  bars(kiosk, 0.42, 1.1, 0.052)
+  kiosk.add(box(0.66, 0.035, 0.34, frame, { pos: [0, 1.42, 0.06], rot: [0.12, 0, 0] }))
+  kiosk.add(box(0.05, 0.08, 0.05, frame, { pos: [0, 1.37, -0.02] }))
+  kiosk.position.set(-0.62, 0, -0.38)
+  kiosk.rotation.y = 0.72 // toward the phone and the camera
+  g.add(kiosk)
+  // the phone, on a wedge stand, its screen turned toward the kiosk
+  const phone = new Group()
+  phone.add(box(0.36, 0.08, 0.28, frame, { pos: [0, 0.04, 0] }))
+  const body = new Group()
+  body.add(rbox(0.42, 0.78, 0.06, 0.02, clay(0x30353c), { pos: [0, 0.39, 0] }))
+  body.add(face(0.36, 0.66, [0, 0.4, 0.033]))
+  bars(body, 0.36, 0.52, 0.037)
+  body.position.set(0, 0.07, 0.02)
+  body.rotation.x = -0.16 // leaning back on the stand
+  phone.add(body)
+  phone.position.set(0.58, 0, -0.18)
+  phone.rotation.y = -0.3
+  g.add(phone)
+  // the speech bubble between the parents: a plain card and its tail, no text
+  const bubble = new Group()
+  bubble.userData.live = true
+  const card = paint(0xdfe6fb).clone()
+  card.transparent = true
+  card.depthWrite = false
+  const c = rbox(0.3, 0.17, 0.02, 0.01, card, { pos: [0, 0, 0], shadow: false })
+  const tail = box(0.06, 0.06, 0.02, card, { pos: [-0.06, -0.09, 0], rot: [0, 0, Math.PI / 4], shadow: false })
+  for (const m of [c, tail]) {
+    m.userData.noEdges = true
+    bubble.add(m)
+  }
+  bubble.position.set(0.3, 0.6, 0.24)
+  bubble.rotation.y = 0.72 // square to the camera
+  g.add(bubble)
+  return {
+    group: g,
+    size: [2.0, 1.5],
+    label: [-0.3, -0.4, 0.2],
+    workers: [
+      { role: 'talk', pos: [-0.12, 0, 0.26], rot: Math.PI / 2 - 0.25 },
+      { role: 'listen', pos: [0.32, 0, 0.36], rot: -Math.PI / 2 - 0.25 },
+    ],
+    live(t, still, ld) {
+      // both screens the same soft accent; the bubble pops up after them and fades
+      const lit = still ? 1 : pulse(ld, 0.2, 0.5, 2.2, 1.0)
+      screen.color.copy(BUDDY_REST).lerp(BUDDY_LIT, lit)
+      const pop = still ? 1 : cue(ld, 0.9, 0.35)
+      const fade = still ? 0 : cue(ld, 3.6, 0.9)
+      const k = pop * (1 - fade)
+      bubble.visible = k > 0.01
+      bubble.scale.setScalar(0.4 + 0.6 * pop + 0.12 * Math.sin(Math.PI * pop))
+      bubble.position.y = 0.54 + 0.06 * pop
+      card.opacity = k
+    },
+  }
+}
+
+/* ------------------------------------------------------------- fitquest */
+
+// Fit-Quest: a squat tripod turnstile with a QR scanner post at its entry, a map
+// pin floating over it and a dumbbell rack behind. One member waits at the gate;
+// each delivery (the card, into the scanner) flashes its lamp green, the arms
+// turn a third, the member walks through and the pin hops. Later the member
+// walks back round the gate to wait again. The QR is a few squares, not a code.
+const FQ_OFF = new Color(0x8c949e)
+const FQ_OK = new Color(0x2f9e5b)
+const FQ_LANE = 0.05 // the lane, along z, on the cabinet's -x side (the side the camera sees past the digicam)
+const FQ_WAIT = [FQ_LANE, -0.68]
+const FQ_OUT = [FQ_LANE, 0.55]
+const FQ_BACK = [FQ_OUT, [-0.2, 0.55], [-0.2, -0.68], FQ_WAIT]
+function fitquest() {
+  const g = new Group()
+  const frame = paint(0x7f8892)
+  const shell = clay(0xb8bcc2)
+  const iron = clay(0x2f343b)
+  // the rack: two tiers of round dumbbells (round heads, not the lifting plates)
+  const rack = new Group()
+  for (const x of [-0.31, 0.31]) {
+    rack.add(box(0.05, 0.42, 0.05, frame, { pos: [x, 0.21, 0.1] }))
+    rack.add(box(0.05, 0.62, 0.05, frame, { pos: [x, 0.31, -0.1] }))
+  }
+  rack.add(box(0.68, 0.04, 0.2, frame, { pos: [0, 0.3, 0.08], rot: [0.3, 0, 0] }))
+  rack.add(box(0.68, 0.04, 0.2, frame, { pos: [0, 0.52, -0.08], rot: [0.3, 0, 0] }))
+  for (const [y, z] of [[0.38, 0.08], [0.6, -0.08]])
+    for (const x of [-0.15, 0.15]) {
+      rack.add(cyl(0.022, 0.022, 0.24, frame, { pos: [x, y, z], rot: [Math.PI / 2, 0, 0], shadow: false }, 8))
+      for (const s of [-1, 1]) rack.add(cyl(0.07, 0.07, 0.07, iron, { pos: [x, y, z + s * 0.11], rot: [Math.PI / 2, 0, 0], shadow: false }, 12))
+    }
+  rack.position.set(-0.72, 0, -0.42)
+  g.add(rack)
+  // the gate: a squat cabinet along the lane
+  g.add(rbox(0.2, 0.28, 0.62, 0.02, shell, { pos: [0.48, 0.14, 0] }))
+  g.add(box(0.22, 0.03, 0.64, frame, { pos: [0.48, 0.295, 0] }))
+  // the tripod: a hub out from the cabinet's lane face (-x) on a stem, its axis
+  // tilted up and forward; one arm across the lane, the other two tucked back and down
+  g.add(box(0.16, 0.06, 0.06, frame, { pos: [0.3, 0.26, 0.05] }))
+  const hub = new Group()
+  hub.position.set(0.22, 0.26, 0.05)
+  hub.rotation.x = -Math.PI / 4
+  const rotor = new Group()
+  rotor.userData.live = true
+  rotor.add(cyl(0.05, 0.05, 0.08, frame, { pos: [0, 0, 0] }, 12))
+  const chrome = clay(0xc8ccd2)
+  for (let i = 0; i < 3; i++) {
+    const a = Math.PI + (i * 2 * Math.PI) / 3 // one arm across the lane (-x), two tucked back
+    const arm = cyl(0.02, 0.02, 0.28, chrome, { pos: [Math.cos(a) * 0.15, 0, -Math.sin(a) * 0.15], rot: [0, a, Math.PI / 2] }, 8)
+    rotor.add(arm)
+  }
+  hub.add(rotor)
+  g.add(hub)
+  // the scanner post at the entry: a head turned to the lane, QR squares on it,
+  // a lamp on top that flashes green
+  const post = new Group()
+  post.add(box(0.06, 0.36, 0.06, frame, { pos: [0, 0.18, 0] }))
+  const head = new Group()
+  head.add(rbox(0.06, 0.16, 0.18, 0.02, shell, { pos: [0, 0, 0] }))
+  const dark = paint(0x2a2e33)
+  const sq = (y, z, s) => {
+    const m = box(0.006, s, s, dark, { pos: [0.032, y, z], shadow: false })
+    m.userData.noEdges = true
+    head.add(m)
+  }
+  sq(0.035, -0.04, 0.045)
+  sq(0.035, 0.04, 0.045)
+  sq(-0.04, -0.04, 0.045)
+  sq(-0.035, 0.035, 0.025)
+  const lamp = paint(0x8c949e).clone()
+  const lens = box(0.07, 0.025, 0.19, lamp, { pos: [0, 0.095, 0], shadow: false })
+  lens.userData.keep = true
+  lens.userData.noEdges = true
+  head.add(lens)
+  head.position.set(0, 0.42, 0)
+  head.rotation.z = 0.25 // tipped up to the one coming in
+  post.add(head)
+  post.position.set(0.5, 0, -0.46)
+  g.add(post)
+  // the pin, over the gate: a disc head with a hole, on a cone tip
+  const pin = new Group()
+  pin.userData.live = true
+  const blue = paint(0x1f4fd1)
+  pin.add(cyl(0.18, 0.18, 0.08, blue, { pos: [0, 0.2, 0], rot: [Math.PI / 2, 0, 0] }, 28))
+  pin.add(cyl(0.12, 0.0, 0.22, blue, { pos: [0, 0.03, 0] }, 16))
+  const dot = cyl(0.065, 0.065, 0.09, paint(0xeef1f4), { pos: [0, 0.2, 0], rot: [Math.PI / 2, 0, 0], shadow: false }, 16)
+  pin.add(dot)
+  pin.rotation.y = Math.PI / 4 // its face to the camera
+  pin.position.set(0.22, 0.95, 0)
+  g.add(pin)
+  // the member's way back round the gate, by distance
+  const legsOf = FQ_BACK.slice(1).map((p, i) => Math.hypot(p[0] - FQ_BACK[i][0], p[1] - FQ_BACK[i][1]))
+  const backLen = legsOf.reduce((a, b) => a + b, 0)
+  const along = (d) => {
+    for (let i = 0; i < legsOf.length; i++) {
+      if (d <= legsOf[i] || i === legsOf.length - 1) {
+        const [a, b] = [FQ_BACK[i], FQ_BACK[i + 1]]
+        const u = Math.min(1, d / legsOf[i])
+        return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, Math.atan2(b[0] - a[0], b[1] - a[1])]
+      }
+      d -= legsOf[i]
+    }
+  }
+  const THROUGH = [0.8, 3.0] // the walk through the gate
+  const BACK = [9.0, 13.5] // and back round it
+  let lastLd = { since: Infinity, n: 0 }
+  return {
+    group: g,
+    size: [2.3, 1.6],
+    label: [-0.4, -0.3, 0.3],
+    workers: [{ role: 'haul', pos: [FQ_WAIT[0], 0, FQ_WAIT[1]], rot: 0 }],
+    before(t, still, wks) {
+      const wk = wks[0]
+      if (!wk) return
+      const s = still ? Infinity : lastLd.since
+      let x = FQ_WAIT[0]
+      let z = FQ_WAIT[1]
+      let yaw = 0
+      let moving = false
+      if (s >= THROUGH[0] && s < THROUGH[1]) {
+        const u = (s - THROUGH[0]) / (THROUGH[1] - THROUGH[0])
+        z = FQ_WAIT[1] + (FQ_OUT[1] - FQ_WAIT[1]) * u
+        moving = true
+      } else if (s >= THROUGH[1] && s < BACK[0]) {
+        z = FQ_OUT[1]
+        yaw = -0.4 // looking round at the rack
+      } else if (s >= BACK[0] && s < BACK[1]) {
+        ;[x, z, yaw] = along(((s - BACK[0]) / (BACK[1] - BACK[0])) * backLen)
+        moving = true
+      }
+      wk.group.position.set(x, wk.group.position.y, z)
+      wk.group.rotation.y = yaw
+      wk.state.moving = moving
+    },
+    live(t, still, ld) {
+      lastLd = ld
+      const lit = still ? 1 : pulse(ld, 0.3, 0.15, 1.3, 0.5)
+      lamp.color.copy(FQ_OFF).lerp(FQ_OK, lit)
+      // a third of a turn each delivery, as the member pushes through
+      rotor.rotation.y = (ld.n + (still ? 0 : cue(ld, 0.7, 0.9))) * ((2 * Math.PI) / 3) // the lane arm swings on (+z) with the member
+      const hop = still ? 0 : Math.sin(Math.PI * cue(ld, 2.0, 0.7))
+      pin.position.y = 0.95 + (still ? 0 : 0.035 * Math.sin(t * 1.1)) + 0.22 * hop
+      pin.rotation.y = Math.PI / 4 + (still ? 0 : 0.12 * Math.sin(t * 0.5))
+    },
+  }
+}
+
 /* ---------------------------------------------------------- blockchain */
 
 function coinFace() {
@@ -1297,6 +1539,8 @@ export const builders = {
   digicam,
   lifting,
   console: consoleBox,
+  buddy,
+  fitquest,
 }
 
 // Where each object stands in the world (x, z). The camera looks from +x +z.
@@ -1315,6 +1559,8 @@ export const layout = {
   homelab: [1.75, -4.45], // between Fortus and the coin, clear of the airfield's view
   digicam: [-3.3, 4.9],
   lifting: [-0.3, 5.0],
-  console: [2.9, 4.9],
+  console: [2.6, 4.9], // west a little, to make room for Buddy's spur
+  buddy: [5.35, 4.75], // the front-right corner, off the front run
+  fitquest: [-5.85, 4.45], // the front-left corner, off the left run, south of the commons
   boeing: [-6.5, -2.9], // the hangar: 2.4 x 1.8, open toward the line (+x) and the camera (+z)
 }
