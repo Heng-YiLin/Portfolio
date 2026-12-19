@@ -213,7 +213,7 @@ const SIT_T = 0.7 // seconds to sit down or stand up
  * path: [[x, z], [x, z]] for walk/carry/push (walks there and back);
  * climb: { from, to } heights for climb.
  */
-export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1, perch = false, script }) {
+export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1, perch = false, script, bend = false }) {
   // a fixed phase from where it stands, so every run (and every seek) looks the same
   phase ??= (((pos[0] * 7.13 + pos[2] * 3.71) % 10) + 10) % 10
   const f = figure()
@@ -247,6 +247,9 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
   if (role === 'fix') {
     f.armR.add(part('wrench', [0, -0.3, 0.01], [0.3, 0, 0]))
     g.add(part('toolbox', [0.5, 0, 0.05], [0, 0.4, 0]))
+  }
+  // bend: a figure that squats (Fit-Quest's member) gets the kneeler's legs too
+  if (role === 'fix' || bend) {
     knees = [f.legL, f.legR].map((pivot) => {
       pivot.children[0].scale.setScalar(0.0001) // the straight leg, put away
       const seg = (parent) => {
@@ -377,6 +380,33 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         else {
           f.armL.rotation.x = state.moving ? -Math.sin(stride) * 0.45 : 0
           f.armR.rotation.x = state.moving ? Math.sin(stride) * 0.45 : 0
+        }
+        // a rep, set from outside (items.js, Fit-Quest): press 0..1 raises both
+        // arms overhead; hold 0..1 takes them up and back to a bar on the
+        // shoulders; squat 0..1 bends the knees (a figure built with bend), the
+        // feet planted under the hips. Only for a figure built with bend.
+        if (!bend) break
+        f.body.rotation.x = 0
+        const pr = state.press ?? 0
+        const ho = state.hold ?? 0
+        if (pr > 0 || ho > 0) {
+          f.armL.rotation.x = f.armR.rotation.x = lerp(lerp(f.armR.rotation.x, -1.1 - 1.9 * pr, Math.min(1, pr * 4)), -2.3, ho)
+          f.armL.rotation.z = -0.14 - 0.35 * ho
+          f.armR.rotation.z = 0.14 + 0.35 * ho
+        } else {
+          f.armL.rotation.z = -0.14
+          f.armR.rotation.z = 0.14
+        }
+        {
+          const a = 1.1 * (state.squat ?? 0)
+          for (const k of knees) {
+            k.thigh.rotation.x = -a
+            k.shin.rotation.x = 2 * a
+          }
+          if (a > 0) {
+            f.root.position.y = -2 * KNEE * (1 - Math.cos(a))
+            f.body.rotation.x = 0.25 * a
+          }
         }
         break
       }
