@@ -119,6 +119,45 @@ indexMenu.addEventListener('click', (e) => {
   if (e.target.closest('a')) setIndex(false)
 })
 
+/* ---- view angles: the home button and the views menu (the cube is the world's) ---- */
+
+const VIEWS = [
+  ['home', 'Home'],
+  ['top', 'Top'],
+  ['front', 'Front'],
+  ['right', 'Right'],
+  ['back', 'Back'],
+  ['left', 'Left'],
+  ['front-right', 'Front right'],
+  ['back-right', 'Back right'],
+  ['back-left', 'Back left'],
+  ['front-left', 'Front left'],
+]
+const viewsBtn = document.getElementById('views-toggle')
+const viewsMenu = document.getElementById('views-menu')
+viewsMenu.innerHTML = VIEWS.map(([id, label]) => `<li><button type="button" data-view="${id}" aria-label="${label} view">${label}</button></li>`).join('')
+function setViews(open) {
+  viewsMenu.hidden = !open
+  viewsBtn.setAttribute('aria-expanded', String(open))
+  if (open) viewsMenu.querySelector('button')?.focus()
+}
+viewsBtn.addEventListener('click', () => setViews(viewsMenu.hidden))
+viewsMenu.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-view]')
+  if (!b) return
+  world?.view(b.dataset.view)
+  announce(`${b.textContent} view`)
+  setViews(false)
+  viewsBtn.focus()
+})
+document.getElementById('view-home').addEventListener('click', () => {
+  world?.view('home')
+  announce('Home view')
+})
+document.addEventListener('pointerdown', (e) => {
+  if (!viewsMenu.hidden && !e.target.closest('.view-tools')) setViews(false)
+})
+
 /* ---- state: which entry is open ---- */
 
 let world = null
@@ -286,6 +325,9 @@ document.addEventListener('keydown', (e) => {
   if (!indexMenu.hidden) {
     setIndex(false)
     indexBtn.focus()
+  } else if (!viewsMenu.hidden) {
+    setViews(false)
+    viewsBtn.focus()
   } else if (current) go(null)
 })
 
@@ -473,6 +515,7 @@ async function start() {
   world = createWorld(canvas, {
     items,
     viewArea,
+    cubeEl: document.getElementById('view-cube'),
     // a tap that only woke the faded labels opens nothing
     onSelect: (id) => !takeSwallowed() && go(id),
     onBackground: () => !takeSwallowed() && current && go(null),
