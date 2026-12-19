@@ -288,6 +288,96 @@ button {
   outline-offset: -2px;
 }
 
+/* view angles, top right under the HUD: the cube (the world draws it into
+   .view-cube), a home button and the views menu. World mode only, and not while
+   a panel is open. Phones get just the menu button. */
+.view-tools {
+  position: fixed;
+  top: 64px;
+  right: clamp(0.75rem, 2.5vw, 1.5rem);
+  z-index: 15;
+  display: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+[data-mode='world'] .view-tools {
+  display: flex;
+}
+[data-open] .view-tools,
+[data-shot] .view-tools {
+  display: none;
+}
+.view-cube {
+  width: 96px;
+  height: 96px;
+}
+.view-row {
+  display: flex;
+  gap: 0.4rem;
+}
+.view-btn {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+}
+.view-btn svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.view-btn[aria-expanded='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+.views-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin: 0.4rem 0 0;
+  padding: 0.35rem 0;
+  list-style: none;
+  min-width: 11rem;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  transform-origin: top right;
+  animation: menu-in 160ms var(--ease-out);
+}
+.views-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}
+.views-menu button:hover,
+.views-menu button:focus-visible {
+  background: var(--accent-soft);
+  outline-offset: -2px;
+}
+@media (max-width: 759px) {
+  .view-cube {
+    width: 76px;
+    height: 76px;
+  }
+}
+@media (max-width: 479px) {
+  .view-cube,
+  #view-home {
+    display: none;
+  }
+}
+
 /* ---------- the world ---------- */
 
 .stage {
