@@ -35,6 +35,9 @@ function extras(item) {
   if (item.list) {
     html += `<ul class="rows">${item.list.map((r) => `<li><span>${esc(r.brand)}</span><strong>${esc(r.name)}</strong></li>`).join('')}</ul>`
   }
+  if (item.links) {
+    html += `<ul class="rows">${item.links.map((l) => `<li><a href="${esc(l.href)}" target="_blank" rel="noreferrer">${esc(l.label)}</a></li>`).join('')}</ul>`
+  }
   if (item.experienceId) {
     const job = experience.find((e) => e.id === item.experienceId)
     if (job?.points.length) html += `<ul class="job-points">${job.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`

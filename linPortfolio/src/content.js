@@ -55,6 +55,25 @@ export const items = [
     experienceId: 'fortus', // bullet points come from `experience` below
   },
   {
+    id: 'buddy',
+    kind: 'project',
+    title: 'Buddy',
+    tag: 'Jun 2024 to Nov 2024',
+    body: [
+      'Diversity Prize, UQ Innovation Showcase 2024.',
+      'A hybrid system designed to alleviate loneliness experienced by immigrant parents by facilitating community engagement through both mobile and physical interactions. The system combines a mobile application with physical screens placed in schools to support meaningful connections and interactions between parents.',
+    ],
+    links: [{ label: 'Showcase article', href: 'https://eecs.uq.edu.au/article/2024/11/celebrating-power-bright-ideas-innovation-showcase' }],
+  },
+  {
+    id: 'fitquest',
+    kind: 'project',
+    title: 'Fit-Quest',
+    tag: 'Jun 2024 to Dec 2024',
+    body: ['High distinction, Web/Mobile Programming.', 'Developed a gym tracking app and website with location, QR code and backend features.'],
+    stack: ['React.js', 'React Native'],
+  },
+  {
     id: 'boeing',
     kind: 'project',
     title: 'Boeing Australia',

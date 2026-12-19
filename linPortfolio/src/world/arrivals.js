@@ -295,11 +295,11 @@ export function createArrivals({ add, workers, polyPath, integrate, sampleLeg, t
   // printer's corner and down its east side (stop), on down to the walkway along the
   // main road, west to the console (stop), on to the commons, then about there
   const carDoor = [CAR_PARK[0] - 0.08, CAR_PARK[1] + 0.12] // inside, by the door
-  const carWalk = polyPath([[7.48, -0.5], [7.48, 0.0], [5.4, 0.0], [5.4, 0.6], [6.9, 0.6], [6.9, 6.25], [-5.7, 6.25], [-5.7, 3.15]], 0.3)
+  const carWalk = polyPath([[7.48, -0.5], [7.48, 0.0], [5.4, 0.0], [5.4, 0.6], [6.9, 0.6], [6.9, 6.25], [-7.3, 6.25], [-7.3, 3.15], [-5.7, 3.15]], 0.3) // round Fit-Quest's west end
   const carStops = [
     { s: carWalk.sAt(5.75, 0.0), hold: 7, face: N }, // the noticeboard
     { s: carWalk.sAt(6.9, 1.9), hold: 7, face: W }, // the printer
-    { s: carWalk.sAt(2.9, 6.25), hold: 7, face: N }, // the console
+    { s: carWalk.sAt(2.6, 6.25), hold: 7, face: N }, // the console
     { s: carWalk.total },
   ]
   const carProg = program(0, carStops)
