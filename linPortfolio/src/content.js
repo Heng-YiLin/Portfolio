@@ -136,13 +136,13 @@ export const education = [
 
 // Honours and awards, shown after education in the work panel
 export const awards = [
+  { title: "Dean's Commendation for Academic Excellence", issuer: 'University of Queensland', date: 'Jun 2025' },
+  { title: "Dean's Commendation for Academic Excellence", issuer: 'University of Queensland', date: 'Nov 2024' },
   {
     title: 'Innovation Showcase 2024, Diversity Prize',
     issuer: 'Emesent and the UQ School of Electrical Engineering and Computer Science',
     date: 'Nov 2024',
   },
-  { title: "Dean's Commendation for Academic Excellence", issuer: 'University of Queensland', date: 'Jun 2025' },
-  { title: "Dean's Commendation for Academic Excellence", issuer: 'University of Queensland', date: 'Nov 2024' },
 ]
 
 export const skills = [
