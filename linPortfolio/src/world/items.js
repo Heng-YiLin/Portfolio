@@ -4,7 +4,7 @@
 //   workers: worker configs (see workers.js), in the same local space
 //   live:    optional (t) => void for moving parts, which are marked userData.live
 // Ids match `items` in src/content.js.
-import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, TubeGeometry, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, RingGeometry, TubeGeometry, Vector3 } from 'three'
 import { BAY, KIT, L, LAUNCH_EVERY, bench, comms, launchPose, mq28, radar, setGear, smallRack } from './airfield.js'
 import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
 import { SHAPES, createPrint, printedGeometry } from './printshapes.js'
@@ -557,23 +557,59 @@ function buddy() {
 
 /* ------------------------------------------------------------- fitquest */
 
-// Fit-Quest: a squat tripod turnstile with a QR scanner post at its entry, a map
-// pin floating over it and a dumbbell rack behind. One member waits at the gate;
-// each delivery (the card, into the scanner) flashes its lamp green, the arms
-// turn a third, the member walks through and the pin hops. Later the member
-// walks back round the gate to wait again. The QR is a few squares, not a code.
-const FQ_OFF = new Color(0x8c949e)
-const FQ_OK = new Color(0x2f9e5b)
-const FQ_LANE = 0.05 // the lane, along z, on the cabinet's +x side: the camera sees the lane, and the hub on the cabinet's face, past the digicam
-const FQ_WAIT = [FQ_LANE, -0.68]
-const FQ_OUT = [FQ_LANE, 0.55]
-const FQ_BACK = [FQ_OUT, [0.3, 0.55], [0.3, -0.68], FQ_WAIT] // round the scanner side
+// Fit-Quest: a gym-tracking quest. Three mini gyms on mats round the plot (the
+// dumbbell rack, a squat rack, a treadmill), each with a small quest pin over it,
+// and a dashed path on the floor linking them in a loop. One member walks the
+// quest and does a short rep at each gym: a press at the rack, a squat under
+// the bar, a jog on the belt. Each delivery (the card, onto the squat rack)
+// lights the next quest point with a hop and a ring on the floor; the member
+// heads there, the point holds a moment, then dims. Seekable by ld.n.
+const FQ_DIM = new Color(0xc3cad6)
+const FQ_LIT = new Color(0x7f9ce6) // the screens' pale accent
+const FQ_AT = [
+  [-0.72, -0.14], // the rack: facing out, pressing
+  [0.5, -0.46], // the squat rack: under the bar
+  [0.06, 0.42], // the treadmill: on the belt, facing its console (-x)
+]
+const FQ_YAW = [0, 0, -Math.PI / 2]
+// the walks between gyms, i to i + 1
+const FQ_WALK = [
+  [FQ_AT[0], [0.5, -0.14], FQ_AT[1]], // out to the rack's front, and back in under the bar
+  [FQ_AT[1], [0.5, -0.14], [0.42, 0.42], FQ_AT[2]], // out, and onto the belt from its tail
+  [FQ_AT[2], [0.06, 0.14], FQ_AT[0]], // off the belt's side, and over to the rack
+]
+const FQ_V = 0.42 // walking speed, units a second
+const FQ_GO = 1.0 // seconds after a delivery the member sets off
+const FQ_BAR = 0.25 // the bar's height on its hooks: the member's shoulders
+const FQ_STILL = 1 // reduced motion: mid-squat at the squat rack, its point lit
 function fitquest() {
   const g = new Group()
   const frame = paint(0x7f8892)
-  const shell = clay(0xb8bcc2)
   const iron = clay(0x2f343b)
-  // the rack: two tiers of round dumbbells (round heads, not the lifting plates)
+  // the mats under each gym and the quest's dashes between them: flat, a shade
+  // under the floor (as the road), no ink
+  const floorMat = paint(0xd7dce2)
+  const flat = (w, d, x, z, yaw = 0) => {
+    const m = mesh(new PlaneGeometry(w, d).rotateX(-Math.PI / 2), floorMat, { pos: [x, 0.003, z], rot: [0, yaw, 0], shadow: false })
+    m.userData.noEdges = true
+    g.add(m)
+  }
+  flat(0.8, 0.5, -0.72, -0.42)
+  flat(0.62, 0.42, 0.5, -0.42)
+  flat(0.74, 0.34, -0.05, 0.42)
+  for (const w of FQ_WALK)
+    for (let i = 1; i < w.length; i++) {
+      const [a, b] = [w[i - 1], w[i]]
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1])
+      const yaw = Math.atan2(b[0] - a[0], b[1] - a[1])
+      for (let d = 0.06; d < l - 0.04; d += 0.13) {
+        const x = a[0] + ((b[0] - a[0]) * d) / l
+        const z = a[1] + ((b[1] - a[1]) * d) / l
+        if (FQ_AT.some((p) => Math.hypot(p[0] - x, p[1] - z) < 0.2)) continue // not on the mats' spots
+        flat(0.03, 0.07, x, z, yaw)
+      }
+    }
+  // gym 1, the rack: two tiers of round dumbbells
   const rack = new Group()
   for (const x of [-0.31, 0.31]) {
     rack.add(box(0.05, 0.42, 0.05, frame, { pos: [x, 0.21, 0.1] }))
@@ -583,125 +619,159 @@ function fitquest() {
   rack.add(box(0.68, 0.04, 0.2, frame, { pos: [0, 0.52, -0.08], rot: [0.3, 0, 0] }))
   for (const [y, z] of [[0.38, 0.08], [0.6, -0.08]])
     for (const x of [-0.15, 0.15]) {
-      rack.add(cyl(0.022, 0.022, 0.24, frame, { pos: [x, y, z], rot: [Math.PI / 2, 0, 0], shadow: false }, 8))
-      for (const s of [-1, 1]) rack.add(cyl(0.07, 0.07, 0.07, iron, { pos: [x, y, z + s * 0.11], rot: [Math.PI / 2, 0, 0], shadow: false }, 12))
+      rack.add(cyl(0.022, 0.022, 0.24, frame, { pos: [x, y, z], rot: [Math.PI / 2, 0, 0], shadow: false }, 6))
+      for (const s of [-1, 1]) rack.add(cyl(0.07, 0.07, 0.07, iron, { pos: [x, y, z + s * 0.11], rot: [Math.PI / 2, 0, 0], shadow: false }, 9))
     }
   rack.position.set(-0.72, 0, -0.6)
   g.add(rack)
-  // the gate: a squat cabinet along the lane's far side
-  g.add(rbox(0.2, 0.28, 0.62, 0.02, shell, { pos: [-0.38, 0.14, 0] }))
-  g.add(box(0.22, 0.03, 0.64, frame, { pos: [-0.38, 0.295, 0] }))
-  // the tripod: a hub out from the cabinet's lane face (+x, to the camera) on a
-  // stem, its axis tilted down and forward; one arm across the lane, one raised
-  // behind (the next to come down), one hanging in front
-  g.add(box(0.16, 0.06, 0.06, frame, { pos: [-0.2, 0.26, 0.05] }))
-  const hub = new Group()
-  hub.position.set(-0.12, 0.26, 0.05)
-  hub.rotation.x = Math.PI / 4
-  const rotor = new Group()
-  rotor.userData.live = true
-  rotor.add(cyl(0.05, 0.05, 0.08, frame, { pos: [0, 0, 0] }, 12))
-  const chrome = clay(0xc8ccd2)
-  for (let i = 0; i < 3; i++) {
-    const a = (i * 2 * Math.PI) / 3 // one arm across the lane (+x), one up behind, one down in front
-    const arm = cyl(0.02, 0.02, 0.28, chrome, { pos: [Math.cos(a) * 0.15, 0, -Math.sin(a) * 0.15], rot: [0, a, Math.PI / 2] }, 8)
-    rotor.add(arm)
+  // gym 2, the squat rack: two posts and a top beam, a hook on each post, and the
+  // bar with its plates (live: it rides the member's shoulders down and up)
+  const [sx, sz] = FQ_AT[1]
+  const bz = sz - 0.035 // the bar sits just behind the neck
+  for (const s of [-1, 1]) {
+    g.add(box(0.06, 0.53, 0.06, frame, { pos: [sx + s * 0.22, 0.265, bz - 0.05] }))
+    g.add(box(0.06, 0.03, 0.08, frame, { pos: [sx + s * 0.22, FQ_BAR - 0.03, bz - 0.01], shadow: false }))
   }
-  hub.add(rotor)
-  g.add(hub)
-  // the scanner post at the entry: a head turned to the lane, QR squares on it,
-  // a lamp on top that flashes green
-  const post = new Group()
-  post.add(box(0.06, 0.36, 0.06, frame, { pos: [0, 0.18, 0] }))
-  const head = new Group()
-  head.add(rbox(0.06, 0.16, 0.18, 0.02, shell, { pos: [0, 0, 0] }))
-  const dark = paint(0x2a2e33)
-  const sq = (y, z, s) => {
-    const m = box(0.006, s, s, dark, { pos: [0.032, y, z], shadow: false })
-    m.userData.noEdges = true
-    head.add(m)
-  }
-  sq(0.035, -0.04, 0.045)
-  sq(0.035, 0.04, 0.045)
-  sq(-0.04, -0.04, 0.045)
-  sq(-0.035, 0.035, 0.025)
-  const lamp = paint(0x8c949e).clone()
-  const lens = box(0.07, 0.025, 0.19, lamp, { pos: [0, 0.095, 0], shadow: false })
-  lens.userData.keep = true
-  lens.userData.noEdges = true
-  head.add(lens)
-  head.position.set(0, 0.42, 0)
-  head.rotation.z = 0.25 // tipped up to the one coming in
-  post.add(head)
-  post.position.set(0.5, 0, -0.46)
-  g.add(post)
-  // the pin, over the gate: a disc head with a hole, on a cone tip
-  const pin = new Group()
-  pin.userData.live = true
-  // the screens' pale accent (Buddy's lit screens, the printer's panel), not the
-  // full accent: at the overview that reads as a hover highlight
-  const blue = paint(0x7f9ce6)
-  pin.add(cyl(0.144, 0.144, 0.064, blue, { pos: [0, 0.16, 0], rot: [Math.PI / 2, 0, 0] }, 28))
-  pin.add(cyl(0.096, 0.0, 0.176, blue, { pos: [0, 0.024, 0] }, 16))
-  const dot = cyl(0.052, 0.052, 0.072, paint(0xeef1f4), { pos: [0, 0.16, 0], rot: [Math.PI / 2, 0, 0], shadow: false }, 16)
-  dot.userData.noEdges = true // a paper hole, no ring round it
-  pin.add(dot)
-  pin.rotation.y = Math.PI / 4 // its face to the camera
-  pin.position.set(FQ_LANE, 0.62, FQ_WAIT[1]) // over the lane at the scanner (a check-in), clear of the waiting head, right of the rack on screen
-  g.add(pin)
-  // the member's way back round the gate, by distance
-  const legsOf = FQ_BACK.slice(1).map((p, i) => Math.hypot(p[0] - FQ_BACK[i][0], p[1] - FQ_BACK[i][1]))
-  const backLen = legsOf.reduce((a, b) => a + b, 0)
-  const along = (d) => {
-    for (let i = 0; i < legsOf.length; i++) {
-      if (d <= legsOf[i] || i === legsOf.length - 1) {
-        const [a, b] = [FQ_BACK[i], FQ_BACK[i + 1]]
-        const u = Math.min(1, d / legsOf[i])
-        return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, Math.atan2(b[0] - a[0], b[1] - a[1])]
+  g.add(box(0.5, 0.05, 0.06, frame, { pos: [sx, 0.55, bz - 0.05] }))
+  const bar = new Group()
+  bar.userData.live = true
+  bar.add(cyl(0.014, 0.014, 0.74, clay(0xc8ccd2), { rot: [0, 0, Math.PI / 2], shadow: false }, 6))
+  for (const s of [-1, 1]) bar.add(cyl(0.09, 0.09, 0.04, iron, { pos: [s * 0.31, 0, 0], rot: [0, 0, Math.PI / 2] }, 12))
+  bar.position.set(sx, FQ_BAR, bz)
+  g.add(bar)
+  // gym 3, the treadmill: a dark belt flat on the floor, its console at the head
+  // (-x) on two uprights with a handlebar
+  const [tx, tz] = FQ_AT[2]
+  const belt = mesh(new PlaneGeometry(0.62, 0.2).rotateX(-Math.PI / 2), frame, { pos: [tx - 0.06, 0.005, tz], shadow: false })
+  belt.userData.noEdges = true
+  g.add(belt)
+  for (const s of [-1, 1]) g.add(box(0.04, 0.34, 0.04, frame, { pos: [tx - 0.36, 0.17, tz + s * 0.12] }))
+  g.add(box(0.06, 0.12, 0.32, clay(0xb8bcc2), { pos: [tx - 0.36, 0.37, tz], rot: [0, 0, -0.5] }))
+  g.add(box(0.18, 0.03, 0.03, frame, { pos: [tx - 0.27, 0.28, tz - 0.12], shadow: false }))
+  g.add(box(0.18, 0.03, 0.03, frame, { pos: [tx - 0.27, 0.28, tz + 0.12], shadow: false }))
+  // a quest pin over each gym: a disc with a paper hole, on a cone tip, in its
+  // own colour (dim, or lit to the pale accent); and one ring on the floor that
+  // goes out under the point as it lights
+  const OVER = [[-0.72, 0.76, -0.55], [sx, 0.7, bz - 0.05], [tx + 0.02, 0.66, tz]] // over the rack, the rack's beam, the runner
+  const pins = OVER.map((at) => {
+    const pin = new Group()
+    pin.userData.live = true
+    const col = paint(0xc3cad6).clone() // its own, to light alone
+    const disc = cyl(0.086, 0.086, 0.04, col, { pos: [0, 0.096, 0], rot: [Math.PI / 2, 0, 0] }, 14)
+    const tip = cyl(0.058, 0.0, 0.106, col, { pos: [0, 0.014, 0] }, 7)
+    disc.userData.keep = tip.userData.keep = true
+    pin.add(disc, tip)
+    const dot = cyl(0.031, 0.031, 0.044, paint(0xeef1f4), { pos: [0, 0.096, 0], rot: [Math.PI / 2, 0, 0], shadow: false }, 8)
+    dot.userData.noEdges = true // a paper hole, no ring round it
+    pin.add(dot)
+    pin.rotation.y = Math.PI / 4 // its face to the camera
+    pin.position.set(...at)
+    g.add(pin)
+    return { pin, col, y: at[1] }
+  })
+  const ring = mesh(new RingGeometry(0.84, 1, 20).rotateX(-Math.PI / 2), paint(0x7f9ce6), { shadow: false })
+  ring.userData.keep = true
+  ring.userData.noEdges = true
+  ring.position.y = 0.004
+  g.add(ring)
+  // each walk, by distance
+  const walks = FQ_WALK.map((w) => {
+    const legs = w.slice(1).map((p, i) => ({ a: w[i], b: p, l: Math.hypot(p[0] - w[i][0], p[1] - w[i][1]), yaw: Math.atan2(p[0] - w[i][0], p[1] - w[i][1]) }))
+    return { legs, len: legs.reduce((s, l) => s + l.l, 0) }
+  })
+  // angles the short way round
+  const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
+  const walkAt = (w, d) => {
+    for (let i = 0; i < w.legs.length; i++) {
+      const l = w.legs[i]
+      if (d <= l.l || i === w.legs.length - 1) {
+        const u = Math.min(1, Math.max(0, d / l.l))
+        const from = i ? w.legs[i - 1].yaw : l.yaw
+        return [l.a[0] + (l.b[0] - l.a[0]) * u, l.a[1] + (l.b[1] - l.a[1]) * u, turn(from, l.yaw, smooth(0, 0.1, d))] // round each corner
       }
-      d -= legsOf[i]
+      d -= l.l
     }
   }
-  const THROUGH = [0.8, 3.0] // the walk through the gate
-  const BACK = [9.0, 13.5] // and back round it
+  const mod3 = (n) => ((n % 3) + 3) % 3
+  // where the quest stands: the gym being worked, the walk under way (0..1 of its
+  // length, or -1), and how lit each point is
+  const quest = (ld) => {
+    const to = mod3(ld.n)
+    const from = mod3(ld.n - 1)
+    const s = ld.since
+    const w = walks[from]
+    const dur = w.len / FQ_V
+    const walking = ld.n > 0 && s >= FQ_GO && s < FQ_GO + dur
+    const before = ld.n > 0 && s < FQ_GO
+    const gym = before ? from : to
+    const arrive = FQ_GO + dur
+    const lit = ld.n > 0 ? pulse(ld, 0.3, 0.3, arrive + 1.2 - 0.6, 0.8) : 0
+    // turning: to the first leg before setting off, to the gym's facing on arrival
+    const yaw = before ? turn(FQ_YAW[from], w.legs[0].yaw, smooth(FQ_GO - 0.5, FQ_GO, s)) : ld.n > 0 ? turn(w.legs.at(-1).yaw, FQ_YAW[to], smooth(arrive, arrive + 0.5, s)) : FQ_YAW[to]
+    return { gym, to, walking, d: walking ? (s - FQ_GO) * FQ_V : 0, w, lit, yaw, settle: before ? 1 - smooth(FQ_GO - 0.7, FQ_GO - 0.4, s) : smooth(arrive, arrive + 0.5, s) }
+  }
   let lastLd = { since: Infinity, n: 0 }
+  const SQ = { t: 0 }
   return {
     group: g,
     size: [2.3, 1.6],
     label: [-0.4, -0.3, 0.3],
-    workers: [{ role: 'haul', pos: [FQ_WAIT[0], 0, FQ_WAIT[1]], rot: 0 }],
+    workers: [{ role: 'haul', pos: [FQ_AT[0][0], 0, FQ_AT[0][1]], rot: 0, bend: true }],
     before(t, still, wks) {
       const wk = wks[0]
       if (!wk) return
-      const s = still ? Infinity : lastLd.since
-      let x = FQ_WAIT[0]
-      let z = FQ_WAIT[1]
-      let yaw = 0
-      let moving = false
-      if (s >= THROUGH[0] && s < THROUGH[1]) {
-        const u = (s - THROUGH[0]) / (THROUGH[1] - THROUGH[0])
-        z = FQ_WAIT[1] + (FQ_OUT[1] - FQ_WAIT[1]) * u
-        moving = true
-      } else if (s >= THROUGH[1] && s < BACK[0]) {
-        z = FQ_OUT[1]
-        yaw = -0.4 // looking round at the rack
-      } else if (s >= BACK[0] && s < BACK[1]) {
-        ;[x, z, yaw] = along(((s - BACK[0]) / (BACK[1] - BACK[0])) * backLen)
-        moving = true
+      const st = wk.state
+      st.press = st.squat = st.hold = 0
+      st.moving = false
+      let x, z, yaw
+      if (still) {
+        ;[x, z] = FQ_AT[FQ_STILL]
+        yaw = FQ_YAW[FQ_STILL]
+        st.hold = 1
+        st.squat = 0.6
+      } else {
+        const q = quest(lastLd)
+        if (q.walking) {
+          ;[x, z, yaw] = walkAt(q.w, q.d)
+          st.moving = true
+        } else {
+          ;[x, z] = FQ_AT[q.gym]
+          yaw = q.yaw
+          // a rep: three seconds on, two off, eased in as the member settles
+          const c = (t % 5) / 5
+          const on = smooth(0, 0.08, c) * (1 - smooth(0.55, 0.63, c)) * q.settle
+          const k = (1 - Math.cos(t * 2.6)) / 2
+          if (q.gym === 0) st.press = on * k
+          if (q.gym === 1) {
+            st.hold = q.settle
+            st.squat = on * k
+          }
+          if (q.gym === 2) st.moving = q.settle > 0.5 // jogging on the belt
+        }
       }
       wk.group.position.set(x, wk.group.position.y, z)
       wk.group.rotation.y = yaw
-      wk.state.moving = moving
+      SQ.t = st.squat
     },
     live(t, still, ld) {
       lastLd = ld
-      const lit = still ? 1 : pulse(ld, 0.3, 0.15, 1.3, 0.5)
-      lamp.color.copy(FQ_OFF).lerp(FQ_OK, lit)
-      // a third of a turn each delivery, as the member pushes through
-      rotor.rotation.y = -(ld.n + (still ? 0 : cue(ld, 0.7, 0.9))) * ((2 * Math.PI) / 3) // the lane arm swings on (+z, and down) with the member
-      const hop = still ? 0 : Math.sin(Math.PI * cue(ld, 2.0, 0.7))
-      pin.position.y = 0.62 + (still ? 0 : 0.035 * Math.sin(t * 1.1)) + 0.22 * hop
-      pin.rotation.y = Math.PI / 4 + (still ? 0 : 0.12 * Math.sin(t * 0.5))
+      const q = still ? { to: FQ_STILL, lit: 1 } : quest(ld)
+      // the bar rides the member's shoulders as the knees bend (workers.js: the
+      // hips drop 2 x knee x (1 - cos a), a = 1.1 x squat, in figure units)
+      bar.position.y = FQ_BAR - 0.36 * 2 * 0.195 * (1 - Math.cos(1.1 * SQ.t))
+      pins.forEach((p, i) => {
+        const on = i === q.to ? q.lit : 0
+        p.col.color.copy(FQ_DIM).lerp(FQ_LIT, on)
+        const hop = still || i !== q.to ? 0 : Math.sin(Math.PI * cue(ld, 0.3, 0.7))
+        p.pin.position.y = p.y + (still ? 0 : 0.025 * Math.sin(t * 1.1 + i * 2.1)) + 0.16 * hop
+      })
+      // the ring: out from the lit point's gym and gone, over a second
+      const r = still ? 1 : cue(ld, 0.3, 1.0)
+      ring.visible = !still && ld.n > 0 && r > 0 && r < 1
+      const [rx, rz] = FQ_AT[q.to]
+      ring.position.x = rx
+      ring.position.z = rz
+      ring.scale.setScalar(0.12 + 0.3 * r)
     },
   }
 }
