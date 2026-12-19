@@ -1634,7 +1634,7 @@ export const layout = {
   digicam: [-3.3, 4.9],
   lifting: [-0.3, 5.0],
   console: [2.6, 4.9], // west a little, to make room for Buddy's spur
-  buddy: [5.35, 4.75], // the front-right corner, off the front run
-  fitquest: [-5.85, 4.45], // the front-left corner, off the left run, south of the commons
+  buddy: [5.55, 4.0], // the front-right corner, its spur round the loop's corner to the kiosk
+  fitquest: [-5.72, 4.45], // the front-left corner, south of the commons, its spur round to the squat rack
   boeing: [-6.5, -2.9], // the hangar: 2.4 x 1.8, open toward the line (+x) and the camera (+z)
 }
