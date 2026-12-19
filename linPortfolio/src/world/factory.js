@@ -885,9 +885,11 @@ const STATIONS = [
   { id: 'console', branch: [-0.3, -2.0], end: [-0.3, -1.2], worker: [-0.75, -1.18], drop: [-1.15, -1.35], load: [-0.6, 0.5, -0.4], part: 'cartridge', cage: [0.23, -1.45] },
   // Buddy's and Fit-Quest's spurs turn a corner (via) to reach their plinths: Buddy's
   // south off the front run and east to the kiosk's foot, Fit-Quest's west off the
-  // left run, past the commons' corner, and south to the squat rack
+  // left run, past the commons' corner, and south to the plinth's north edge
   { id: 'buddy', branch: [-2.2, -1.1], via: [[-2.2, -0.61]], end: [-1.05, -0.61], worker: [-1.35, -0.1], drop: [-1.35, 0.25], load: [-0.62, 0.75, -0.38], part: 'card', cage: [-1.35, 0.65] },
-  { id: 'fitquest', branch: [1.82, -2.1], via: [[0.94, -2.1]], end: [0.94, -0.8], worker: [0.57, -1.05], drop: [0.37, -1.4], load: [0.5, 0.55, -0.46], part: 'card', cage: [1.39, -1.0] },
+  // Fit-Quest's stops on the floor short of the plinth, clear of the squat rack; its
+  // unpacker and cage sit off the spur's west side, between the commons and the plinth
+  { id: 'fitquest', branch: [1.82, -2.1], via: [[0.94, -2.1]], end: [0.94, -1.05], worker: [0.55, -1.05], drop: [0.52, -1.33], load: [0.5, 0.55, -0.46], part: 'card', cage: [0.27, -1.67] },
   { id: 'lifting', branch: [0.0, -2.1], end: [0.0, -0.7], worker: [0.45, -0.7], drop: [0.85, -0.81], load: [1.12, 0.48, 0.0], part: 'plate', cage: [-0.55, -0.85] },
   { id: 'digicam', branch: [0.3, -2.0], end: [0.3, -0.8], worker: [0.75, -0.75], drop: [1.37, -0.45], load: [0.55, 1.18, -0.05], part: 'battery', cage: [-0.3, -0.95] },
   // the blade is carried up to the rack's front and slid into its tray
