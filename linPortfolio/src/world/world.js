@@ -5,6 +5,7 @@ import {
   Box3,
   Color,
   DirectionalLight,
+  Matrix4,
   Group,
   HemisphereLight,
   LineBasicMaterial,
@@ -31,6 +32,7 @@ import { createInk } from './ink.js'
 import { HIDDEN, createBatches } from './batch.js'
 import { createWorker, workerMeshes } from './workers.js'
 import { weekVisitors } from '../analytics.js'
+import { createViewCube } from './viewcube.js'
 
 // The floor runs on forever: one plane far bigger than any view (pan is clamped to
 // the content and zoom-out to 1.15x the overview), so no edge is ever on screen.
@@ -42,9 +44,28 @@ const PLINTH_H = 0.1
 const forceMotion = import.meta.env.DEV && new URLSearchParams(location.search).has('motion')
 const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)')
 const motion = { get matches() { return !forceMotion && reducedQuery.matches } }
+// the house angle: the camera looks down from 33 degrees, turned 45 degrees round
+// (the home view). Middle-drag and the view cube change both; everything that
+// works in screen space (pan, zoom, fit, labels, picking) follows the camera.
 const YAW = Math.PI / 4
 const PITCH = (33 * Math.PI) / 180
-const DIR = new Vector3(Math.cos(PITCH) * Math.sin(YAW), Math.sin(PITCH), Math.cos(PITCH) * Math.cos(YAW))
+const D2R = Math.PI / 180
+const PITCH_MIN = 15 * D2R // orbit: no lower than this above the floor (the side views go to 0)
+const ORBIT = 0.006 // radians per px of middle-drag
+const BACK = 80 // the camera's distance from its target plane (near 0.1, far 200)
+// the standard views, by name: yaw and pitch, or null to keep the current yaw
+const VIEWS = {
+  home: [YAW, PITCH],
+  top: [null, 90 * D2R],
+  front: [0, 0],
+  right: [90 * D2R, 0],
+  back: [180 * D2R, 0],
+  left: [-90 * D2R, 0],
+  'front-right': [45 * D2R, PITCH],
+  'back-right': [135 * D2R, PITCH],
+  'back-left': [-135 * D2R, PITCH],
+  'front-left': [-45 * D2R, PITCH],
+}
 
 // a few workers crossing the floor on the open lanes between the loop and the stations
 const TRAFFIC = [
@@ -78,7 +99,7 @@ function floorTexture() {
   return tex
 }
 
-export function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, onReady, viewArea }) {
+export function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, onReady, viewArea, cubeEl, onView }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
@@ -528,18 +549,37 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   worldBox.max.x = Math.min(worldBox.max.x, EDGE + 0.3) // the gate; the road beyond it is just floor
 
   /* ---- camera ---- */
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100)
+  // the camera's basis comes straight from yaw and pitch (dir: towards the camera,
+  // right: level, up: dir x right), so it turns smoothly through the top view
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, BACK + 120)
   const right = new Vector3()
   const up = new Vector3()
-  {
-    camera.position.copy(DIR).multiplyScalar(40)
-    camera.lookAt(0, 0, 0)
-    camera.updateMatrixWorld()
-    right.setFromMatrixColumn(camera.matrixWorld, 0)
-    up.setFromMatrixColumn(camera.matrixWorld, 1)
-  }
+  const dir = new Vector3()
+  const basis = new Matrix4()
   const size = { w: 1, h: 1 }
-  const view = { target: new Vector3(), half: 8 } // half = half the frustum height, world units
+  // target: a point on the plane through the origin facing the camera, at the
+  // screen's centre; half = half the frustum height, world units
+  const view = { target: new Vector3(), half: 8, yaw: YAW, pitch: PITCH }
+  function setAngles(yaw, pitch) {
+    view.yaw = yaw
+    view.pitch = pitch
+    const cp = Math.cos(pitch)
+    const sp = Math.sin(pitch)
+    dir.set(cp * Math.sin(yaw), sp, cp * Math.cos(yaw))
+    right.set(Math.cos(yaw), 0, -Math.sin(yaw))
+    up.set(-sp * Math.sin(yaw), cp, -sp * Math.cos(yaw))
+    camera.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, dir))
+  }
+  setAngles(YAW, PITCH)
+  // the point the view turns about: where the screen's centre meets the floor, or,
+  // looking along the floor, the point of the centre line nearest the content
+  const pivotAt = (target, out = new Vector3()) => {
+    if (dir.y > 0.2) return out.copy(target).addScaledVector(dir, -target.y / dir.y)
+    const s = worldBox.getCenter(out).sub(target).dot(dir)
+    return out.copy(target).addScaledVector(dir, s)
+  }
+  // the target (on the camera-facing plane through the origin) that puts p at the centre
+  const onPlane = (p, out = new Vector3()) => out.copy(p).addScaledVector(dir, -p.dot(dir))
   let overview = { target: new Vector3(), half: 8 } // the resting view
   let full = overview // the whole content in view: pan and zoom limits are relative to it
 
@@ -562,17 +602,14 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     camera.bottom = -half
     camera.left = -half * a
     camera.right = half * a
-    look.copy(view.target)
-    camera.position.copy(look).addScaledVector(lookDir ?? DIR, 40)
-    camera.lookAt(look)
+    camera.position.copy(view.target).addScaledVector(dir, BACK)
     camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
   }
 
   // set by the first drag, wheel or pinch: after that the overview is theirs and
   // nothing reframes it on its own (the life is in the workers and belts)
   let moved = false
-  const look = new Vector3()
-  let lookDir = null // dev: a camera direction other than DIR (__world.look's yaw and pitch)
   const markMoved = () => (moved = true)
 
 
@@ -606,15 +643,65 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const easeOut = (t) => 1 - (1 - t) ** 3
   const easeInOutSine = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t)
   const easeInOutQuint = (t) => (t < 0.5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5 / 2)
+  // a tween runs in pivot space: the floor point at the centre, the zoom and the
+  // angles, so a turn keeps what's in the middle where it is
+  const stateOf = (to, yaw = view.yaw, pitch = view.pitch) => ({ pivot: pivotAt(to.target), half: to.half, yaw, pitch })
+  const pv = new Vector3()
+  function setState(st) {
+    setAngles(st.yaw, st.pitch)
+    onPlane(st.pivot, view.target)
+    view.half = st.half
+  }
+  // a view: { target, half } (fitted at the current angles), or a state with yaw and pitch
   function goTo(to, duration = 0.9, ease = easeInOut) {
+    const st = to.pivot ? to : stateOf(to)
+    const turns = st.yaw !== view.yaw || st.pitch !== view.pitch
     if (motion.matches || !duration) {
-      view.target.copy(to.target)
-      view.half = to.half
       tween = null
+      setState(st)
+      if (turns) resizeLimits()
       apply()
       return
     }
-    tween = { from: { target: view.target.clone(), half: view.half }, to, t: 0, duration, ease }
+    tween = { from: stateOf(view), to: st, t: 0, duration, ease, turns }
+  }
+  // the shortest way round to a yaw
+  const nearYaw = (from, to) => from + ((((to - from) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI
+  // turn to an angle. The top and the four sides frame the whole workshop at
+  // that angle (like the overview); the isos, edges and home keep what's in the
+  // middle and the zoom, except home, which goes back to the house overview.
+  function turn(yaw, pitch, frame) {
+    if (focused) return
+    endIntro()
+    markMoved()
+    yaw = nearYaw(view.yaw, yaw)
+    let st
+    if (frame) {
+      const keep = [view.yaw, view.pitch]
+      setAngles(yaw, pitch)
+      resizeLimits()
+      st = stateOf(overview)
+      setAngles(...keep)
+      resizeLimits()
+    } else st = { pivot: pivotAt(view.target), half: view.half, yaw, pitch }
+    goTo(st, 0.8, easeInOut)
+  }
+  // the nearest quarter turn (from the house angle, exactly between two, Front is down)
+  const snapYaw = () => Math.round(view.yaw / (Math.PI / 2) - 0.01) * (Math.PI / 2)
+  function turnTo(name) {
+    const v = VIEWS[name]
+    if (!v) return
+    turn(v[0] ?? snapYaw(), v[1], v[1] !== PITCH || name === 'home')
+    onView?.(name)
+  }
+  // a click on the cube: a face centre is that face's view, an edge or a corner
+  // looks along it (corners are the isos)
+  function turnToRegion(key) {
+    const [x, y, z] = key.split(',').map(Number)
+    const side = !!(x || z)
+    if (y > 0 && !side) turn(snapYaw(), Math.PI / 2, true)
+    else turn(side ? Math.atan2(x, z) : view.yaw, y > 0 ? (x && z ? PITCH : 45 * D2R) : 0, y <= 0 && !(x && z))
+    onView?.(key)
   }
 
   /* ---- pan and zoom ---- */
@@ -649,13 +736,21 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     return [e.clientX - r.left, e.clientY - r.top]
   }
 
+  // the middle button orbits: no autoscroll
+  canvas.addEventListener('mousedown', (e) => e.button === 1 && e.preventDefault())
   canvas.addEventListener('pointerdown', (e) => {
     endIntro()
     markMoved()
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, local(e))
     tween = null
-    if (pointers.size === 1) drag = { start: local(e), last: local(e), moved: false }
+    if (e.pointerType === 'mouse' && e.button === 1) {
+      e.preventDefault()
+      // turn about the floor point at the centre; never below 15 degrees, unless a
+      // side view already put it lower
+      drag = { orbit: true, last: local(e), moved: true, pivot: pivotAt(view.target), floor: Math.min(PITCH_MIN, view.pitch) }
+      canvas.style.cursor = 'grabbing'
+    } else if (pointers.size === 1) drag = { start: local(e), last: local(e), moved: false }
     else if (pointers.size === 2) {
       const [a, b] = [...pointers.values()]
       drag = { pinch: Math.hypot(a[0] - b[0], a[1] - b[1]), moved: true }
@@ -669,6 +764,17 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     }
     pointers.set(e.pointerId, p)
     if (!drag || focused) return
+    if (drag.orbit) {
+      // 1:1: a pixel is always the same turn; drag down to look more from above
+      const yaw = view.yaw - (p[0] - drag.last[0]) * ORBIT
+      const pitch = Math.max(drag.floor, Math.min(Math.PI / 2, view.pitch + (p[1] - drag.last[1]) * ORBIT))
+      setAngles(yaw, pitch)
+      onPlane(drag.pivot, view.target)
+      resizeLimits()
+      apply()
+      drag.last = p
+      return
+    }
     if (pointers.size === 2 && drag.pinch) {
       const [a, b] = [...pointers.values()]
       const dist = Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -746,7 +852,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     renderer.setSize(w, h, false)
     resizeLimits()
     const to = focused ? fit(byId[focused].bounds, viewArea('focus'), 1.65) : overview
-    if (tween) tween.to = to
+    if (tween) tween.to = { ...stateOf(to), yaw: tween.to.yaw, pitch: tween.to.pitch }
     else {
       view.target.copy(to.target)
       view.half = to.half
@@ -795,6 +901,53 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     if (introT < introEnd) introT = introEnd
   }
 
+  /* ---- the view cube ---- */
+  // drawn into its element's box (cubeEl, placed by CSS) after the main pass, by
+  // the same renderer; the element takes the pointer for it
+  renderer.info.autoReset = false
+  const cube = cubeEl ? createViewCube() : null
+  let cubeBox = null
+  function measureCube() {
+    if (!cube) return
+    const r = cubeEl.getBoundingClientRect()
+    const c = canvas.getBoundingClientRect()
+    cubeBox = r.width && r.height ? { x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height } : null
+    dirty = true
+  }
+  function drawCube() {
+    if (!cubeBox) return
+    cube.sync(camera.quaternion)
+    const { x, y, w, h } = cubeBox
+    const by = size.h - y - h
+    renderer.autoClear = false
+    renderer.setScissorTest(true)
+    renderer.setScissor(x, by, w, h)
+    renderer.setViewport(x, by, w, h)
+    renderer.clearDepth()
+    renderer.render(cube.scene, cube.camera)
+    renderer.setScissorTest(false)
+    renderer.setViewport(0, 0, size.w, size.h)
+    renderer.autoClear = true
+  }
+  if (cube) {
+    new ResizeObserver(measureCube).observe(cubeEl)
+    addEventListener('resize', measureCube)
+    const at = (e) => {
+      const r = cubeEl.getBoundingClientRect()
+      return cube.regionAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)
+    }
+    const light = (key) => {
+      if (cube.hover(key)) dirty = true
+      cubeEl.style.cursor = key ? 'pointer' : ''
+    }
+    cubeEl.addEventListener('pointermove', (e) => light(at(e)))
+    cubeEl.addEventListener('pointerleave', () => light(null))
+    cubeEl.addEventListener('click', (e) => {
+      const key = at(e)
+      if (key) turnToRegion(key)
+    })
+  }
+
   /* ---- frame loop ---- */
   const timer = new Timer()
   const inkColor = new Color(INK)
@@ -816,9 +969,14 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     if (tween) {
       tween.t = Math.min(1, tween.t + dt / tween.duration)
       const k = tween.ease(tween.t)
-      view.target.lerpVectors(tween.from.target, tween.to.target, k)
-      view.half = tween.from.half + (tween.to.half - tween.from.half) * k
-      if (tween.t >= 1) tween = null
+      const { from, to } = tween
+      setAngles(from.yaw + (to.yaw - from.yaw) * k, from.pitch + (to.pitch - from.pitch) * k)
+      onPlane(pv.lerpVectors(from.pivot, to.pivot, k), view.target)
+      view.half = from.half + (to.half - from.half) * k
+      if (tween.t >= 1) {
+        if (tween.turns) resizeLimits()
+        tween = null
+      }
       apply()
     }
     stepIntro(dt)
@@ -862,7 +1020,9 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     })
     labels.zoom = overview.half / view.half // 1 at the overview
     onFrame?.(labels)
+    renderer.info.reset() // the main pass and the cube's, counted together
     renderer.render(scene, camera)
+    drawCube()
     dirty = false
     // dev: the draw-call budget (shadow pass included); warn on each new peak over it
     if (import.meta.env.DEV) {
@@ -936,11 +1096,18 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     // at a model's shading (leave them out to go back to the house angle)
     look: (x, z, half, yaw, pitch) => {
       tween = null
-      lookDir = yaw === undefined ? null : new Vector3(Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw))
-      view.target.set(x, 0.15, z)
+      setAngles(yaw ?? YAW, pitch ?? PITCH)
+      onPlane(new Vector3(x, 0.15, z), view.target)
       view.half = half
+      resizeLimits()
       apply()
     },
+    // turn to a standard view: home, top, front, right, back, left, or a corner iso
+    // (front-right, back-right, back-left, front-left)
+    view: turnTo,
+    project: (x, y, z) => { const v = new Vector3(x, y, z).project(camera); return [+((v.x * 0.5 + 0.5) * size.w).toFixed(0), +((-v.y * 0.5 + 0.5) * size.h).toFixed(0)] }, // dev: a world point on screen
+    box: () => ({ min: worldBox.min.toArray().map((v) => +v.toFixed(2)), max: worldBox.max.toArray().map((v) => +v.toFixed(2)) }), // dev: the content box the overview fits
+    angles: () => ({ yaw: +(view.yaw / D2R).toFixed(1), pitch: +(view.pitch / D2R).toFixed(1) }), // dev
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, t, still: motion.matches, intro: introT }),
     // dev: what draws, by kind
     breakdown() {
@@ -962,10 +1129,12 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     passes() {
       const sm = renderer.shadowMap
       sm.needsUpdate = true
+      renderer.info.reset()
       renderer.render(scene, camera)
       const all = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }
       sm.autoUpdate = false
       sm.needsUpdate = false
+      renderer.info.reset()
       renderer.render(scene, camera)
       const main = renderer.info.render.calls
       sm.autoUpdate = true

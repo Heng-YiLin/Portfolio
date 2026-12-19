@@ -119,6 +119,45 @@ indexMenu.addEventListener('click', (e) => {
   if (e.target.closest('a')) setIndex(false)
 })
 
+/* ---- view angles: the home button and the views menu (the cube is the world's) ---- */
+
+const VIEWS = [
+  ['home', 'Home'],
+  ['top', 'Top'],
+  ['front', 'Front'],
+  ['right', 'Right'],
+  ['back', 'Back'],
+  ['left', 'Left'],
+  ['front-right', 'Front right'],
+  ['back-right', 'Back right'],
+  ['back-left', 'Back left'],
+  ['front-left', 'Front left'],
+]
+const viewsBtn = document.getElementById('views-toggle')
+const viewsMenu = document.getElementById('views-menu')
+viewsMenu.innerHTML = VIEWS.map(([id, label]) => `<li><button type="button" data-view="${id}" aria-label="${label} view">${label}</button></li>`).join('')
+function setViews(open) {
+  viewsMenu.hidden = !open
+  viewsBtn.setAttribute('aria-expanded', String(open))
+  if (open) viewsMenu.querySelector('button')?.focus()
+}
+viewsBtn.addEventListener('click', () => setViews(viewsMenu.hidden))
+viewsMenu.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-view]')
+  if (!b) return
+  world?.view(b.dataset.view)
+  announce(`${b.textContent} view`)
+  setViews(false)
+  viewsBtn.focus()
+})
+document.getElementById('view-home').addEventListener('click', () => {
+  world?.view('home')
+  announce('Home view')
+})
+document.addEventListener('pointerdown', (e) => {
+  if (!viewsMenu.hidden && !e.target.closest('.view-tools')) setViews(false)
+})
+
 /* ---- state: which entry is open ---- */
 
 let world = null
@@ -286,6 +325,9 @@ document.addEventListener('keydown', (e) => {
   if (!indexMenu.hidden) {
     setIndex(false)
     indexBtn.focus()
+  } else if (!viewsMenu.hidden) {
+    setViews(false)
+    viewsBtn.focus()
   } else if (current) go(null)
 })
 
@@ -384,14 +426,18 @@ function placeTags(labels) {
       const chipTop = l.y - c.lift - c.h
       if (chipTop < top) drop = Math.min(c.lift, top - chipTop)
     }
-    // an object off screen hides its chip (no clipped sliver at the edge); it
-    // stays in the tab order, and focus shows it
-    const off = l.x < 0 || l.x > W || l.y < 0 || l.y > innerHeight
+    // an object off screen hides its chip (no clipped sliver at the edge), and so
+    // does a chip that would sit under the view tools; it stays in the tab order,
+    // and focus shows it
+    const bottom = l.y - c.lift + drop
+    const x0 = l.x + shift - c.w / 2
+    const tb = toolsBox()
+    const under = tb && x0 < tb.x1 && x0 + c.w > tb.x0 && bottom - c.h < tb.y1 && bottom > tb.y0
+    const off = l.x < 0 || l.x > W || l.y < 0 || l.y > innerHeight || under
     if (t._off !== off) t.classList.toggle('tag-off', (t._off = off))
     const shown = !off && touch && (!t.classList.contains('tag-minor') || z)
     if (shown) {
-      const bottom = l.y - c.lift + drop
-      boxes.push({ t, shift, drop, raise: 0, x0: l.x + shift - c.w / 2, x1: l.x + shift + c.w / 2, y0: bottom - c.h, y1: bottom })
+      boxes.push({ t, shift, drop, raise: 0, x0, x1: x0 + c.w, y0: bottom - c.h, y1: bottom })
     } else set(t, shift, drop, 0)
   }
   // a chip slid in from the edge can land on another: lift it, leader and all,
@@ -434,10 +480,23 @@ function hudBottom() {
   if (hudB === null) hudB = hudEl ? hudEl.getBoundingClientRect().bottom : 60
   return hudB
 }
+// the view tools' box (the cube and its buttons; not the menu), or null when
+// they're hidden: read once, again on resize and when they show or hide
+const toolsEls = [document.getElementById('view-cube'), document.querySelector('.view-row')]
+let toolsB
+function toolsBox() {
+  if (toolsB === undefined) {
+    const rs = toolsEls.map((e) => e?.getBoundingClientRect()).filter((r) => r && r.width && r.height)
+    toolsB = rs.length ? { x0: Math.min(...rs.map((r) => r.left)) - 4, x1: Math.max(...rs.map((r) => r.right)) + 4, y0: Math.min(...rs.map((r) => r.top)) - 4, y1: Math.max(...rs.map((r) => r.bottom)) + 4 } : null
+  }
+  return toolsB
+}
 const remeasure = () => {
   sizes = new Map()
   hudB = null
+  toolsB = undefined
 }
+new ResizeObserver(() => (toolsB = undefined)).observe(document.getElementById('view-tools'))
 addEventListener('resize', remeasure)
 document.fonts?.ready.then(remeasure)
 
@@ -473,6 +532,7 @@ async function start() {
   world = createWorld(canvas, {
     items,
     viewArea,
+    cubeEl: document.getElementById('view-cube'),
     // a tap that only woke the faded labels opens nothing
     onSelect: (id) => !takeSwallowed() && go(id),
     onBackground: () => !takeSwallowed() && current && go(null),
