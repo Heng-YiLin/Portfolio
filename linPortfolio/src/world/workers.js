@@ -46,7 +46,7 @@ function shoulders(g) {
 }
 
 const geo = {
-  head: new SphereGeometry(0.1, 14, 9),
+  head: new SphereGeometry(0.1, 12, 7), // a flat ink silhouette: twelve sides read round at any zoom we allow
   torso: shoulders(new CapsuleGeometry(0.11, 0.22, 3, 8)), // the outline comes from the caps' profile, not the sides
   arm: new CapsuleGeometry(ARM.r, ARM.l, 2, 6), // unlit ink: only the outline shows, so few sides will do
   leg: new CapsuleGeometry(LEG.r, LEG.l, 2, 6),
@@ -57,7 +57,7 @@ const geo = {
   // a hard hat: a tall dome over the head's top half, a short peak in front, a
   // narrow rim round the sides and back, and a ridge from front to back
   hat: mergeGeometries([
-    new SphereGeometry(0.113, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.18, 1.04),
+    new SphereGeometry(0.113, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.18, 1.04),
     new CylinderGeometry(0.122, 0.122, 0.012, 18).scale(1 + 0.1 * BUILD, 1, 1.04 + 0.1 * BUILD), // the rim, wider as built up
     new CylinderGeometry(0.16, 0.16, 0.012, 14, 1, false, -Math.PI / 2, Math.PI).scale(0.76 + 0.06 * BUILD, 1, 1).translate(0, 0.002, 0),
     new BoxGeometry(0.026, 0.024, 0.2).translate(0, 0.128, 0),
