@@ -130,9 +130,18 @@ export const education = [
     dates: '2018 to 2025',
     points: [
       'Thesis: Interactive Causal Loop Diagram GUI using the QSEM framework (High Distinction)',
-      "Dean's Commendation for Academic Excellence, Jun 2025",
-      "Dean's Commendation for Academic Excellence, Nov 2024",
     ],
+  },
+]
+
+// Honours and awards, shown after education in the work panel
+export const awards = [
+  { title: "Dean's Commendation for Academic Excellence", issuer: 'University of Queensland', date: 'Jun 2025' },
+  { title: "Dean's Commendation for Academic Excellence", issuer: 'University of Queensland', date: 'Nov 2024' },
+  {
+    title: 'Innovation Showcase 2024, Diversity Prize',
+    issuer: 'Emesent and the UQ School of Electrical Engineering and Computer Science',
+    date: 'Nov 2024',
   },
 ]
 

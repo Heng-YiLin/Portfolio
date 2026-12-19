@@ -1,7 +1,7 @@
 import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
-import { books, education, experience, experienceGroups, items, privacyNote, profile, skills } from './content.js'
+import { awards, books, education, experience, experienceGroups, items, privacyNote, profile, skills } from './content.js'
 import { createLoop } from './loop.js'
 import { countEntry, loadAnalytics } from './analytics.js'
 
@@ -60,6 +60,12 @@ function extras(item) {
         <ul class="job-points">${e.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div></article>`,
       )
       .join('')}
+      <h3 class="h3">Honours and awards</h3>${awards
+        .map(
+          (a) => `<article class="job"><p class="job-dates">${esc(a.date)}</p><div><h4 class="job-title">${esc(a.title)}</h4>
+          <p class="job-place">${esc(a.issuer)}</p></div></article>`,
+        )
+        .join('')}
       <h3 class="h3">Skills</h3>
       <ul class="rows">${skills.map((s) => `<li><span>${esc(s.label)}</span><strong>${esc(s.text)}</strong></li>`).join('')}</ul>`
   }
