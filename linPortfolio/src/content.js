@@ -4,6 +4,7 @@
 
 // shown under the contact links (not Henry's voice: a plain site notice)
 export const privacyNote = 'Anonymous visit counts via GoatCounter. No cookies.'
+export const modelCredit = 'Cat model: Li Hua Tabby Cat by Polyfork, CC BY 4.0, recoloured.'
 
 export const profile = {
   name: 'Henry Lin',

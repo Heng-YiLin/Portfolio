@@ -238,8 +238,9 @@ function beltBetween(a, b, opts) {
 // legs as a straight run, in a square housing. `a0`/`a1` are the angles from C to
 // the bend's ends A and B, `P` the corner of the square (the path's corner point).
 // All static, so it merges with the straights; the tread scrolls with theirs.
-let SEG = 12 // 7.5 deg facets: below the 35 deg edge threshold, so arcs draw clean
-const SPUR_SEG = 6 // a spur's short bend: 15 deg facets, still clean, at half the triangles
+// 15 deg facets on every bend, main line and spurs: below the 35 deg edge threshold,
+// so arcs draw clean, at half the triangles of 7.5 deg
+const SEG = 6
 function arcPts(r, a0, a1) {
   const out = []
   for (let i = 0; i <= SEG; i++) {
@@ -1007,9 +1008,7 @@ export function createFactory({ ink }) {
       const a0 = Math.atan2(sg.A[1] - sg.C[1], sg.A[0] - sg.C[0])
       const turn = mod(Math.atan2(sg.B[1] - sg.C[1], sg.B[0] - sg.C[0]) - a0 + Math.PI, Math.PI * 2) - Math.PI
       const P = [sg.A[0] + (sg.B[0] - sg.C[0]), sg.A[1] + (sg.B[1] - sg.C[1])]
-      SEG = SPUR_SEG
       add(bend(R, a0, a0 + turn, [P[0] - sg.C[0], P[1] - sg.C[1]]), sg.C[0], sg.C[1])
-      SEG = 12
     })
     add(along(bumper(), e[0] + dE[0] * (BOX.d / 2 + 0.03), e[1] + dE[1] * (BOX.d / 2 + 0.03), dE[0], dE[1]))
     // the pusher housing stands across the main line from the spur
