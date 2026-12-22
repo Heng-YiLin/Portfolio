@@ -153,8 +153,8 @@ export function mq28() {
     INTAKE.h * smoothstep((INTAKE.front - x) / INTAKE.face) * smoothstep((x - INTAKE.back) / INTAKE.run) * (1 - smoothstep((Math.abs(z) - INTAKE.crown) / INTAKE.shoulder))
   // rows: every 0.035 along the nose's taper, every 0.06 behind it
   const rows = []
-  for (let x = 0.95; x > 0.6; x -= 0.035) rows.push(x)
-  for (let x = 0.6; x > -1.0; x -= 0.06) rows.push(x)
+  for (let x = 0.95; x > 0.6; x -= 0.045) rows.push(x)
+  for (let x = 0.6; x > -1.0; x -= 0.08) rows.push(x)
   rows.push(-1.0)
   //                 x     w     chine top   bottom
   const { geometry: body, topY } = loft([
