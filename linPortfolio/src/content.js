@@ -142,6 +142,13 @@ export const items = [
       'An old grey console and a stack of discs. Games are how I unwind, and a big part of why I care about responsive, satisfying interfaces.',
     ],
   },
+  {
+    id: 'garden',
+    kind: 'hobby',
+    title: 'Garden',
+    tag: 'Growing',
+    body: ['My garden hobby.'],
+  },
 ]
 
 export const education = [

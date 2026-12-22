@@ -4,9 +4,10 @@
 //   workers: worker configs (see workers.js), in the same local space
 //   live:    optional (t) => void for moving parts, which are marked userData.live
 // Ids match `items` in src/content.js.
-import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, RingGeometry, TubeGeometry, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, RingGeometry, TubeGeometry, Vector3 } from 'three'
 import { BAY, KIT, L, LAUNCH_EVERY, bench, comms, launchPose, mq28, radar, setGear, smallRack } from './airfield.js'
 import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { SHAPES, createPrint, printedGeometry } from './printshapes.js'
 
 const screenMat = (tex) => paint(0xffffff, { map: tex })
@@ -1601,6 +1602,97 @@ function boeing() {
   }
 }
 
+/* --------------------------------------------------------------- garden */
+
+// A limb from a to b: an open six-sided taper (its ends are always buried in a
+// joint, a pot or a crown), so a few of them make a twisted trunk cheaply.
+const UP = new Vector3(0, 1, 0)
+function limb(a, b, r0, r1, mat) {
+  const A = new Vector3(...a)
+  const d = new Vector3(...b).sub(A)
+  // run each end on by its radius, so a bend between two limbs never opens a gap
+  const len = d.length()
+  const mid = A.clone().addScaledVector(d, 0.5 + (r1 - r0) / 2 / len)
+  const m = mesh(new CylinderGeometry(r1, r0, len + r0 + r1, 6, 1, true), mat, { pos: mid.toArray() })
+  m.quaternion.copy(new Quaternion().setFromUnitVectors(UP, d.clone().normalize()))
+  return m
+}
+// a leafy pad: a soft 80-face ball (no facet lines at 35 deg), squashed (sy)
+// into a cloud pad and stretched (sx) a little wider than deep
+const leaf = (r, mat, pos, sy = 1, sx = 1) => mesh(new IcosahedronGeometry(r, 1), mat, { pos, scale: [sx, sy, 1] })
+
+const GARDEN_SWAY = 0.03 // the maple's crown, radians either way
+function garden() {
+  const g = new Group()
+  const bark = paint(0x6f6259)
+
+  // a bed of pale gravel, and three stepping stones across its front
+  g.add(box(0.84, 0.012, 0.64, clay(0xd3d8de), { pos: [0, 0.006, 0], shadow: false }))
+  const stone = clay(0xb7bec6)
+  for (const [x, z, r] of [[-0.33, 0.22, 0.06], [-0.18, 0.26, 0.052], [-0.04, 0.22, 0.056]]) {
+    g.add(cyl(r, r, 0.02, stone, { pos: [x, 0.022, z], shadow: false }, 6))
+  }
+
+  // the Japanese maple, back left: a slim trunk that leans, then forks, under
+  // three offset tiers of a quiet red; the crown sways on the factory clock
+  const mx = -0.18, mz = -0.08
+  const k0 = [mx, 0, mz], k1 = [mx + 0.035, 0.2, mz], k2 = [mx + 0.0, 0.36, mz + 0.01]
+  g.add(limb(k0, k1, 0.024, 0.017, bark), limb(k1, k2, 0.017, 0.012, bark))
+  g.add(limb(k2, [mx - 0.09, 0.43, mz + 0.01], 0.01, 0.007, bark), limb(k2, [mx + 0.08, 0.47, mz - 0.01], 0.01, 0.007, bark))
+  const crown = new Group()
+  crown.position.set(...k2)
+  const red = paint(0x9a5d58)
+  const redDeep = paint(0x84524f)
+  crown.add(leaf(0.16, redDeep, [-0.08, 0.06, 0.01], 0.36, 1.25))
+  crown.add(leaf(0.15, red, [0.08, 0.12, -0.01], 0.36, 1.25))
+  crown.add(leaf(0.1, red, [-0.01, 0.21, 0], 0.42, 1.2))
+  crown.userData.live = true
+  g.add(crown)
+
+  // the lemon tree, back right: a clay pot, a round crown and seven lemons
+  const lx = 0.24, lz = -0.13
+  g.add(cyl(0.085, 0.065, 0.12, paint(0xb38a74), { pos: [lx, 0.06, lz] }, 12))
+  g.add(limb([lx, 0.11, lz], [lx, 0.2, lz], 0.014, 0.011, bark))
+  const R = 0.115, cy = 0.29
+  g.add(leaf(R, paint(0x6c8a5f), [lx, cy, lz], 0.95))
+  const lemons = []
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4 + 0.5 // a golden-angle walk round the crown
+    const y = cy - 0.03 + 0.07 * Math.sin(i * 1.9)
+    const rr = Math.sqrt(Math.max(0, 1 - ((y - cy) / (R * 0.95)) ** 2)) * R * 1.06 // proud of the leaves
+    const geo = new IcosahedronGeometry(0.021, 0)
+    geo.scale(1, 1.2, 1)
+    geo.translate(lx + Math.cos(a) * rr, y, lz + Math.sin(a) * rr)
+    lemons.push(geo)
+  }
+  const fruit = mesh(mergeGeometries(lemons), paint(0xcdb862), { shadow: false })
+  fruit.userData.noEdges = true // twenty facets each would ink as a cage
+  g.add(fruit)
+
+  // the bonsai, front right: a glazed tray on a low slab, a twisted trunk and
+  // three flat cloud pads of a dark pine green
+  const bx = 0.2, bz = 0.17
+  g.add(box(0.3, 0.025, 0.18, clay(0x8f98a2), { pos: [bx, 0.0125, bz] }))
+  g.add(box(0.23, 0.04, 0.13, paint(0x55657a), { pos: [bx, 0.045, bz] }))
+  const t0 = [bx - 0.03, 0.065, bz], t1 = [bx + 0.03, 0.12, bz + 0.01], t2 = [bx - 0.035, 0.175, bz - 0.01], t3 = [bx + 0.005, 0.22, bz]
+  g.add(limb(t0, t1, 0.022, 0.017, bark), limb(t1, t2, 0.017, 0.013, bark), limb(t2, t3, 0.013, 0.01, bark))
+  g.add(limb(t1, [bx + 0.09, 0.15, bz + 0.02], 0.01, 0.007, bark))
+  const pine = paint(0x4f6651)
+  g.add(leaf(0.065, pine, [bx + 0.1, 0.16, bz + 0.02], 0.38, 1.25))
+  g.add(leaf(0.07, pine, [bx - 0.055, 0.19, bz - 0.01], 0.36, 1.25))
+  g.add(leaf(0.06, pine, [bx + 0.005, 0.245, bz], 0.42, 1.15))
+
+  return {
+    group: g,
+    size: [0.9, 0.7],
+    label: [-0.2, 0.0, 0.0],
+    live(t, still) {
+      const s = still ? 0 : GARDEN_SWAY
+      crown.rotation.set(s * 0.5 * Math.sin(t * 0.7 + 1), 0, s * Math.sin(t * 0.9))
+    },
+  }
+}
+
 export const builders = {
   henry,
   boeing,
@@ -1613,6 +1705,7 @@ export const builders = {
   digicam,
   lifting,
   console: consoleBox,
+  garden,
   buddy,
   fitquest,
 }
@@ -1636,5 +1729,6 @@ export const layout = {
   console: [2.6, 4.9], // west a little, to make room for Buddy's spur
   buddy: [5.55, 4.0], // the front-right corner, its spur round the loop's corner to the kiosk
   fitquest: [-5.72, 4.45], // the front-left corner, south of the commons, its spur round to the squat rack
+  garden: [-2.26, 0.6], // inside the loop, left of the office: clear of the patrol (x -3.2) and the pads
   boeing: [-6.5, -2.9], // the hangar: 2.4 x 1.8, open toward the line (+x) and the camera (+z)
 }
