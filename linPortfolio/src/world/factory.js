@@ -47,7 +47,7 @@ import { DRONE, approach, droneModel, flyBy, flySlot, hash } from './drones.js'
 import { createTraffic, overlap } from './traffic.js'
 import { createArrivals } from './arrivals.js'
 import { layout } from './items.js'
-import { createWorker } from './workers.js'
+import { SIZE, createWorker, prop } from './workers.js'
 
 export const BELT = { w: 0.36, h: 0.24 } // tread width; tread top height
 const SPEED = 0.6 // belt speed, world units a second
@@ -65,10 +65,11 @@ const T_IN = T_DRIVE + T_PAUSE + T_BACK
 const T_LEAVE = CYCLE - 6.4 // pulls out forward and drives off, by the main road
 const T_DOOR = 0.8
 const T_OPEN = T_IN + T_DOOR // unloading starts
-const GAP = 1.125 // between boxes put on the line: thirteen a cycle (twelve stations and the mail) all off before the door shuts
-const WALK = 1.1 // a carrier's trip from the truck to the line, each way
+const GAP = 1.04 // between boxes put on the line: fourteen a cycle (thirteen stations and the mail) all off before the door shuts
+const WALK = 1.0 // a carrier's trip from the truck to the line, each way: no longer than GAP, so each of the two is back for its next box
 const UNPACK = 5.6
 const HEAD = 0.1 // where on the line a box is set down
+const PLINTH_TOP = 0.1 // an item's plinth (world.js): the garden's box and can are set down on it
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x))
 const smooth = (a, b, x) => {
@@ -475,6 +476,7 @@ const PARTS = {
   panel: { kind: 'block', s: [0.22, 0.3, 0.02] }, // a screen panel
   coin: { kind: 'round', s: [0.1, 0.03, 0.1] }, // a coin segment
   avionics: { kind: 'block', s: [0.16, 0.08, 0.12] }, // a unit for the jet
+  pot: { kind: 'round', s: [0.038, 0.045, 0.038] }, // a seedling in its pot, for the garden's bed
 }
 
 /* ------------------------------------------------------------ machines */
@@ -921,6 +923,32 @@ const STATIONS = [
   // the hangar's part is carried in: the unpacker walks it to the hatch by the nose
   // (carry: where they stand to put it in), then walks back
   { id: 'boeing', branch: [2.6, 0.75], end: [1.25, 0.75], worker: [1.5, 0.05], drop: [1.62, 0.42], load: [0.6, 0.44, 0.16], carry: [0.86, 0.25], part: 'avionics', cage: [1.9, 1.75] },
+  // the garden's spur runs in off the left run to the plinth's west edge, north of
+  // the floor inspector's spot (commons.js) so its pusher is clear of them. Its
+  // unpacker is the gardener: sets the box down on the gravel (dropY, the plinth's
+  // top), carries the seedling to the raised bed and plants it, cages the box on the
+  // floor by the belt (turned to fit between), then tends the trees (GARDEN_TEND)
+  { id: 'garden', branch: [-1.41, -0.2], end: [-0.92, -0.2], worker: [-0.56, -0.06], drop: [-0.42, 0.22], dropY: PLINTH_TOP, load: [-0.2, 0.17, -0.29], carry: [-0.22, -0.06], part: 'pot', cage: [-0.965, 0.33], cageYaw: Math.PI / 2, garden: true },
+]
+
+// The gardener's round between boxes, in seconds after their box reached the
+// spur's end (the unpack takes the first UNPACK + 0.5), at places offset from the
+// garden as the stations' are: walk to the lemon tree, kneel for the can, water
+// the tree, put the can down, walk to the bonsai and prune it, walk to the bed and
+// work it on one knee, and walk back to meet the next box
+const GARDEN_CAN = [0.2, -0.12] // where it waters the lemon tree from, the can at its feet
+const GARDEN_TEND = [
+  { to: 6.6, at: 'wp' },
+  { to: 9.8, walk: ['wp', GARDEN_CAN] },
+  { to: 11.0, at: GARDEN_CAN, face: [0.42, -0.24], pose: 'pick', take: 10.4 },
+  { to: 15.0, at: GARDEN_CAN, face: [0.42, -0.24], pose: 'water' },
+  { to: 16.2, at: GARDEN_CAN, face: [0.42, -0.24], pose: 'pick', put: 15.6 },
+  { to: 17.8, walk: [GARDEN_CAN, [0.08, 0.26]] },
+  { to: 22.8, at: [0.08, 0.26], face: [0.33, 0.25], pose: 'prune' },
+  { to: 24.5, walk: [[0.08, 0.26], [-0.22, -0.06]] },
+  { to: 29.0, at: [-0.22, -0.06], face: [-0.2, -0.29], pose: 'pat' },
+  { to: 30.5, walk: [[-0.22, -0.06], 'wp'] },
+  { to: CYCLE, at: 'wp' },
 ]
 
 // The mail rides the line to its end; a walker takes it from there to Henry's desk.
@@ -1069,9 +1097,10 @@ export function createFactory({ ink }) {
     const hz = b0[1] - d[1] * (BELT.w / 2 + 0.12)
     add(along(pusherHousing(), hx, hz, -d[1], d[0]))
     const cage = w(st.cage)
-    add(returnsCage(), cage[0], cage[1])
+    const cg = add(returnsCage(), cage[0], cage[1])
+    cg.rotation.y = st.cageYaw ?? 0
     const wp = w(st.worker)
-    const wk = createWorker({ role: 'station', pos: [wp[0], 0, wp[1]], hat: i % 2 === 0 }) // every other one in a hard hat
+    const wk = createWorker({ role: 'station', pos: [wp[0], 0, wp[1]], hat: !st.garden && i % 2 === 0, garden: st.garden }) // every other one in a hard hat
     wk.group.rotation.y = yawOf(e[0] - wp[0], e[1] - wp[1])
     workers.push(wk)
     return {
@@ -1100,6 +1129,78 @@ export function createFactory({ ink }) {
   // deliveries go out in route order, nearest station first
   const order = [...stations].sort((a, b) => a.sB - b.sB)
   order.forEach((st, k) => (st.k = k))
+
+  /* the gardener's round (GARDEN_TEND), and the can they put down by the lemon tree */
+  const gst = stations.find((st) => st.garden)
+  const gPlan = []
+  let canPark = null
+  if (gst) {
+    const [ix, iz] = layout[gst.id]
+    const W = (p) => (p === 'wp' ? gst.wp : [ix + p[0], iz + p[1]])
+    let t0 = 0
+    for (const sg of GARDEN_TEND) {
+      gPlan.push({ ...sg, t0, at: sg.at && W(sg.at), walk: sg.walk?.map(W), face: sg.face && W(sg.face) })
+      t0 = sg.to
+    }
+    const water = gPlan.find((sg) => sg.pose === 'water')
+    const yaw = yawOf(water.face[0] - water.at[0], water.face[1] - water.at[1])
+    // where the can-hand comes down when kneeling there: a little ahead, to the side
+    const px = water.at[0] + Math.sin(yaw) * 0.06 - Math.cos(yaw) * 0.055
+    const pz = water.at[1] + Math.cos(yaw) * 0.06 + Math.sin(yaw) * 0.055
+    const holder = new Group()
+    holder.userData.live = true
+    canPark = prop('can', [px, PLINTH_TOP + 0.076, pz], [0, yaw, 0])
+    holder.add(canPark)
+    add(holder)
+  }
+  const tendYaw = (sg) => (sg.walk ? yawOf(sg.walk[1][0] - sg.walk[0][0], sg.walk[1][1] - sg.walk[0][1]) : sg.face ? yawOf(sg.face[0] - sg.at[0], sg.face[1] - sg.at[1]) : yawOf(gst.e[0] - gst.wp[0], gst.e[1] - gst.wp[1]))
+  // tau: seconds after their box reached the spur's end, or null for the
+  // reduced-motion still (watering the lemon tree, the can held out)
+  function tend(tau) {
+    const wk = gst.wk
+    const S = wk.state
+    S.kneel = S.water = S.prune = S.pat = S.pick = S.walking = 0
+    S.reach = 0
+    const take = gPlan.find((sg) => sg.take).take
+    const put = gPlan.find((sg) => sg.put).put
+    let sg
+    let x, z, yaw
+    if (tau === null) {
+      sg = gPlan.find((q) => q.pose === 'water')
+      ;[x, z] = sg.at
+      yaw = tendYaw(sg)
+      S.water = 1
+      S.hold = 1
+    } else {
+      const i = gPlan.findIndex((q) => tau < q.to)
+      sg = gPlan[i < 0 ? gPlan.length - 1 : i]
+      const prev = gPlan[(gPlan.indexOf(sg) - 1 + gPlan.length) % gPlan.length]
+      S.hold = tau >= take && tau < put ? 1 : 0
+      const from = tendYaw(prev)
+      if (sg.walk) {
+        const [a, b] = sg.walk
+        const u = clamp01((tau - sg.t0) / (sg.to - sg.t0))
+        x = lerp(a[0], b[0], u)
+        z = lerp(a[1], b[1], u)
+        yaw = turnTo(from, tendYaw(sg), smooth(0, 0.15, u))
+        S.walking = 1
+        S.step = u * Math.hypot(b[0] - a[0], b[1] - a[1]) * 28
+      } else {
+        ;[x, z] = sg.at
+        yaw = turnTo(from, tendYaw(sg), smooth(sg.t0, sg.t0 + 0.4, tau))
+        const e = 0.5
+        const k = smooth(sg.t0, sg.t0 + e, tau) * (1 - smooth(sg.to - e, sg.to, tau))
+        if (sg.pose === 'pick') S.kneel = S.pick = k
+        if (sg.pose === 'pat') S.kneel = S.pat = k
+        if (sg.pose === 'water') S.water = smooth(sg.t0, sg.t0 + 0.6, tau) * (1 - smooth(sg.to - 0.6, sg.to, tau))
+        if (sg.pose === 'prune') S.prune = k
+      }
+    }
+    wk.group.position.x = x
+    wk.group.position.z = z
+    wk.group.rotation.y = yaw
+    canPark.scale.setScalar(S.hold ? 0.0001 : SIZE)
+  }
 
   /* the road in from the front, its gate, the apron to the bay, and the dock */
   const road = new Group()
@@ -1553,7 +1654,7 @@ export function createFactory({ ink }) {
     if (kFlat < 1) {
       const x = lerp(st.e[0], st.drop[0], kLift)
       const z = lerp(st.e[1], st.drop[1], kLift)
-      const y = lerp(BELT.h, 0, kLift) + Math.sin(kLift * Math.PI) * 0.18
+      const y = lerp(BELT.h, st.dropY ?? 0, kLift) + Math.sin(kLift * Math.PI) * 0.18
       const sy = 1 - kFlat * 0.9
       // sealed until the flaps lift; from then on the open box, its lid gone
       if (kOpen > 0) opened.put(st.i, place(x, y, z, by, 1 + kFlat * 0.3, sy, 1))
@@ -1571,8 +1672,8 @@ export function createFactory({ ink }) {
       const n = 1 + (done(st, t) % 4)
       const x = lerp(st.drop[0], st.cage[0], kCage)
       const z = lerp(st.drop[1], st.cage[1], kCage)
-      const y = lerp(0.02, 0.04 + n * 0.022, kCage) + Math.sin(kCage * Math.PI) * 0.15
-      flats.put(st.i * 5 + 4, place(x, y, z, 0))
+      const y = lerp(0.02 + (st.dropY ?? 0), 0.04 + n * 0.022, kCage) + Math.sin(kCage * Math.PI) * 0.15
+      flats.put(st.i * 5 + 4, place(x, y, z, st.cageYaw ?? 0))
     }
     // the part rises out of the box, flies into the station and settles there
     if (kOut > 0 && tau < 3.6) {
@@ -1586,7 +1687,8 @@ export function createFactory({ ink }) {
         const kHand = ease((tau - 1.65) / 0.4)
         x = lerp(lerp(st.drop[0], hx, kHand), st.load[0], kLoad)
         z = lerp(lerp(st.drop[1], hz, kHand), st.load[2], kLoad)
-        y = lerp(lerp(0.1 + kOut * 0.25, 0.34, kHand), st.load[1], kLoad)
+        const fy = st.dropY ?? 0 // the floor it is unpacked on
+        y = lerp(lerp(fy + 0.1 + kOut * 0.25, fy + 0.34, kHand), st.load[1], kLoad)
       } else {
         x = lerp(st.drop[0], st.load[0], kLoad)
         z = lerp(st.drop[1], st.load[2], kLoad)
@@ -1793,7 +1895,8 @@ export function createFactory({ ink }) {
           st.since = t - load
           st.n = st === droneSt ? cy + dronesBy(load) : cy
         }
-        if (t >= arrive && t - arrive < UNPACK) {
+        // the reduced-motion still holds the gardener at the lemon tree, can out
+        if (t >= arrive && t - arrive < UNPACK && !(still && st === gst)) {
           busy[st.i] = 1
           unpack(st, t - arrive, slot, target, t)
         }
@@ -1914,6 +2017,11 @@ export function createFactory({ ink }) {
           st.wk.group.position.z = st.wp[1]
           st.wk.state.walking = 0
         }
+        if (st === gst) tend(still ? null : mod(t - (T_OPEN + st.k * GAP + WALK + st.route / SPEED), CYCLE))
+      } else if (st === gst) {
+        const S = st.wk.state // the can stays down while a box is unpacked
+        S.hold = S.kneel = S.water = S.prune = S.pat = S.pick = 0
+        canPark.scale.setScalar(SIZE)
       }
     }
 
@@ -2000,7 +2108,7 @@ export function createFactory({ ink }) {
     for (const st of stations) {
       const n = done(st, t)
       const count = n === 0 ? 0 : 1 + ((n - 1) % 4)
-      for (let k = 0; k < count; k++) flats.put(st.i * 5 + k, place(st.cage[0], 0.035 + k * 0.022, st.cage[1], 0.08 * k - 0.1))
+      for (let k = 0; k < count; k++) flats.put(st.i * 5 + k, place(st.cage[0], 0.035 + k * 0.022, st.cage[1], (st.cageYaw ?? 0) + 0.08 * k - 0.1))
     }
 
     batches.forEach((b) => b.end())
