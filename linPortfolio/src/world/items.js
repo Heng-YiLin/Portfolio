@@ -1621,40 +1621,53 @@ function limb(a, b, r0, r1, mat) {
 // into a cloud pad and stretched (sx) a little wider than deep
 const leaf = (r, mat, pos, sy = 1, sx = 1) => mesh(new IcosahedronGeometry(r, 1), mat, { pos, scale: [sx, sy, 1] })
 
-const GARDEN_SWAY = 0.03 // the maple's crown, radians either way
+// The garden: a wide plinth of pale gravel with a lemon tree, a bonsai and a
+// raised bed. Its own spur brings a box of seedlings each cycle; the gardener
+// (the spur's unpacker, factory.js) plants one in the bed, then waters the lemon,
+// prunes the bonsai and works the bed. The watering can is the gardener's (workers.js).
+export const GARDEN = {
+  size: [1.4, 1.0],
+  lemon: [0.42, -0.24],
+  bonsai: [0.33, 0.25],
+  bed: [-0.2, -0.29], // the raised bed's centre; its soil top at BED_Y
+  bedY: 0.075,
+}
 function garden() {
   const g = new Group()
   const bark = paint(0x6f6259)
+  const [W, D] = GARDEN.size
 
-  // a bed of pale gravel, and three stepping stones across its front
-  g.add(box(0.84, 0.012, 0.64, clay(0xd3d8de), { pos: [0, 0.006, 0], shadow: false }))
+  // a bed of pale gravel, and two stepping stones past the box drop to the bonsai
+  g.add(box(W - 0.1, 0.012, D - 0.1, clay(0xd3d8de), { pos: [0, 0.006, 0], shadow: false }))
   const stone = clay(0xb7bec6)
-  for (const [x, z, r] of [[-0.33, 0.22, 0.06], [-0.18, 0.26, 0.052], [-0.04, 0.22, 0.056]]) {
-    g.add(cyl(r, r, 0.02, stone, { pos: [x, 0.022, z], shadow: false }, 6))
+  for (const [x, z, r] of [[-0.12, 0.36, 0.058], [0.02, 0.32, 0.054]]) {
+    g.add(cyl(r, r, 0.016, stone, { pos: [x, 0.02, z], shadow: false }, 6))
   }
 
-  // the Japanese maple, back left: a slim trunk that leans, then forks, under
-  // three offset tiers of a quiet red; the crown sways on the factory clock
-  const mx = -0.18, mz = -0.08
-  const k0 = [mx, 0, mz], k1 = [mx + 0.035, 0.2, mz], k2 = [mx + 0.0, 0.36, mz + 0.01]
-  g.add(limb(k0, k1, 0.024, 0.017, bark), limb(k1, k2, 0.017, 0.012, bark))
-  g.add(limb(k2, [mx - 0.09, 0.43, mz + 0.01], 0.01, 0.007, bark), limb(k2, [mx + 0.08, 0.47, mz - 0.01], 0.01, 0.007, bark))
-  const crown = new Group()
-  crown.position.set(...k2)
-  const red = paint(0x9a5d58)
-  const redDeep = paint(0x84524f)
-  crown.add(leaf(0.16, redDeep, [-0.08, 0.06, 0.01], 0.36, 1.25))
-  crown.add(leaf(0.15, red, [0.08, 0.12, -0.01], 0.36, 1.25))
-  crown.add(leaf(0.1, red, [-0.01, 0.21, 0], 0.42, 1.2))
-  crown.userData.live = true
-  g.add(crown)
+  // the raised bed: a timber box of dark soil, three seedlings come up in it
+  const [ex, ez] = GARDEN.bed
+  g.add(box(0.42, 0.07, 0.2, paint(0x8a7766), { pos: [ex, 0.035, ez] }))
+  const soil = box(0.37, 0.006, 0.15, paint(0x5e5550), { pos: [ex, 0.07, ez], shadow: false })
+  soil.userData.noEdges = true
+  g.add(soil)
+  const sprouts = []
+  for (const [x, s] of [[-0.12, 1], [0.0, 0.8], [0.12, 1.1]]) {
+    const geo = new IcosahedronGeometry(0.028 * s, 0)
+    geo.scale(1.2, 0.7, 1.2)
+    geo.translate(ex + x, GARDEN.bedY + 0.022 * s, ez)
+    sprouts.push(geo)
+  }
+  const leafy = paint(0x6c8a5f)
+  const sp = mesh(mergeGeometries(sprouts), leafy, { shadow: false })
+  sp.userData.noEdges = true
+  g.add(sp)
 
-  // the lemon tree, back right: a clay pot, a round crown and seven lemons
-  const lx = 0.24, lz = -0.13
+  // the lemon tree, back right: a terracotta pot, a round crown and seven lemons
+  const [lx, lz] = GARDEN.lemon
   g.add(cyl(0.085, 0.065, 0.12, paint(0xb38a74), { pos: [lx, 0.06, lz] }, 12))
   g.add(limb([lx, 0.11, lz], [lx, 0.2, lz], 0.014, 0.011, bark))
   const R = 0.115, cy = 0.29
-  g.add(leaf(R, paint(0x6c8a5f), [lx, cy, lz], 0.95))
+  g.add(leaf(R, leafy, [lx, cy, lz], 0.95))
   const lemons = []
   for (let i = 0; i < 7; i++) {
     const a = i * 2.4 + 0.5 // a golden-angle walk round the crown
@@ -1671,7 +1684,7 @@ function garden() {
 
   // the bonsai, front right: a glazed tray on a low slab, a twisted trunk and
   // three flat cloud pads of a dark pine green
-  const bx = 0.2, bz = 0.17
+  const [bx, bz] = GARDEN.bonsai
   g.add(box(0.3, 0.025, 0.18, clay(0x8f98a2), { pos: [bx, 0.0125, bz] }))
   g.add(box(0.23, 0.04, 0.13, paint(0x55657a), { pos: [bx, 0.045, bz] }))
   const t0 = [bx - 0.03, 0.065, bz], t1 = [bx + 0.03, 0.12, bz + 0.01], t2 = [bx - 0.035, 0.175, bz - 0.01], t3 = [bx + 0.005, 0.22, bz]
@@ -1682,15 +1695,7 @@ function garden() {
   g.add(leaf(0.07, pine, [bx - 0.055, 0.19, bz - 0.01], 0.36, 1.25))
   g.add(leaf(0.06, pine, [bx + 0.005, 0.245, bz], 0.42, 1.15))
 
-  return {
-    group: g,
-    size: [0.9, 0.7],
-    label: [-0.2, 0.0, 0.0],
-    live(t, still) {
-      const s = still ? 0 : GARDEN_SWAY
-      crown.rotation.set(s * 0.5 * Math.sin(t * 0.7 + 1), 0, s * Math.sin(t * 0.9))
-    },
-  }
+  return { group: g, size: GARDEN.size, label: [0.1, 0.0, 0.0] }
 }
 
 export const builders = {
@@ -1729,6 +1734,6 @@ export const layout = {
   console: [2.6, 4.9], // west a little, to make room for Buddy's spur
   buddy: [5.55, 4.0], // the front-right corner, its spur round the loop's corner to the kiosk
   fitquest: [-5.72, 4.45], // the front-left corner, south of the commons, its spur round to the squat rack
-  garden: [-2.26, 0.6], // inside the loop, left of the office: clear of the patrol (x -3.2) and the pads
+  garden: [-2.49, 0.05], // inside the loop, left of the office: clear of the patrol (x -3.2, z 0.9 on), the pads and the office
   boeing: [-6.5, -2.9], // the hangar: 2.4 x 1.8, open toward the line (+x) and the camera (+z)
 }
