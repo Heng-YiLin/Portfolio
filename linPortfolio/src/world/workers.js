@@ -70,6 +70,13 @@ const geo = {
     new BoxGeometry(0.025, 0.05, 0.02).translate(0.0375, -0.255, 0),
   ]),
   toolbox: mergeGeometries([new BoxGeometry(0.46, 0.22, 0.24).translate(0, 0.11, 0), new BoxGeometry(0.2, 0.04, 0.04).translate(0, 0.26, 0)]),
+  // the gardener's watering can, built hanging from the hand (its top at y 0):
+  // a round body, a handle up to the grip and a long spout forward (+z)
+  can: mergeGeometries([
+    new CylinderGeometry(0.07, 0.075, 0.14, 10).translate(0, -0.13, 0),
+    new BoxGeometry(0.03, 0.06, 0.03).translate(0, -0.03, 0),
+    new CylinderGeometry(0.014, 0.018, 0.2, 5).rotateX(-1.0).translate(0, -0.11, 0.13),
+  ]),
 }
 const ink = new MeshBasicMaterial({ color: INK })
 const mats = {
@@ -78,8 +85,9 @@ const mats = {
   board: paint(0xe4e8ec),
   wrench: clay(0x8c949e),
   toolbox: clay(0x6d757e),
+  can: paint(0x6d8a7a),
 }
-const PROPS = new Set(['hat', 'board', 'wrench', 'toolbox']) // small: no shadows
+const PROPS = new Set(['hat', 'board', 'wrench', 'toolbox', 'can']) // small: no shadows
 
 // every placed part, by kind; workerMeshes() turns them into instanced meshes
 const noSlots = () => Object.fromEntries(Object.keys(geo).map((k) => [k, []]))
@@ -90,6 +98,13 @@ function part(kind, pos = [0, 0, 0], rot = [0, 0, 0], scale = 1) {
   o.rotation.set(...rot)
   o.scale.setScalar(scale)
   slots[kind].push(o)
+  return o
+}
+
+// a prop of the figures' kind placed in the world on its own (the gardener's can,
+// put down): scaled as a figure is, drawn with the figures' instances
+export function prop(kind, pos, rot = [0, 0, 0]) {
+  const o = part(kind, pos, rot, SIZE / H)
   return o
 }
 
@@ -213,7 +228,7 @@ const SIT_T = 0.7 // seconds to sit down or stand up
  * path: [[x, z], [x, z]] for walk/carry/push (walks there and back);
  * climb: { from, to } heights for climb.
  */
-export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1, perch = false, script, bend = false }) {
+export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, climb, stops, aim = 0, hat = false, phase, speed = 1, perch = false, script, bend = false, garden = false }) {
   // a fixed phase from where it stands, so every run (and every seek) looks the same
   phase ??= (((pos[0] * 7.13 + pos[2] * 3.71) % 10) + 10) % 10
   const f = figure()
@@ -249,7 +264,7 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
     g.add(part('toolbox', [0.5, 0, 0.05], [0, 0.4, 0]))
   }
   // bend: a figure that squats (Fit-Quest's member) gets the kneeler's legs too
-  if (role === 'fix' || bend) {
+  if (role === 'fix' || bend || garden) {
     knees = [f.legL, f.legR].map((pivot) => {
       pivot.children[0].scale.setScalar(0.0001) // the straight leg, put away
       const seg = (parent) => {
@@ -269,6 +284,14 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
   }
   if (role === 'ladder') f.armR.add(part('wrench', [0, -0.3, 0.01], [0.2, 0, 0]))
   if (role === 'tinker') f.armR.add(part('tool', [0, -0.37, 0.0], [0, 0, 0], 0.55)) // the screwdriver, on along the arm
+  // the gardener (a station's unpacker, factory.js): secateurs in the right hand,
+  // and the watering can in the left while state.hold is 1
+  let can = null
+  if (garden) {
+    f.armR.add(part('tool', [0, -0.34, 0.03], [0.6, 0, 0], 0.4))
+    can = part('can', [0, -ARM.l - ARM.r, 0])
+    f.armL.add(can)
+  }
   if (role === 'sit' || role === 'type') {
     // seated: thighs forward, body a little lower
     f.legL.rotation.x = f.legR.rotation.x = -1.45
@@ -421,6 +444,45 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         f.body.position.y = TORSO_Y + Math.sin(p * 1.5) * 0.006
         // walking: a carry station's worker taking the part to the machine (factory.js)
         legs(state.step ?? 0, 0.4 * (state.walking ?? 0))
+        // the gardener's work between boxes: kneel (0..1, on one knee), the can in the
+        // left hand (hold), watering (water), snipping at the bonsai (prune) and
+        // working the bed's soil (pat), each 0..1
+        if (garden) {
+          const kn = state.kneel ?? 0
+          if (kn > 0) kneel(kn)
+          else for (const q of knees) q.thigh.rotation.x = q.shin.rotation.x = 0
+          can.scale.setScalar(state.hold ? 1 : 0.0001)
+          const wa = state.water ?? 0
+          const pr = state.prune ?? 0
+          const pa = state.pat ?? 0
+          const pick = state.pick ?? 0 // down to the can on the ground
+          if (wa > 0) {
+            // the can held out and tipped: the arm forward, a slow pour
+            f.armL.rotation.x = lerp(f.armL.rotation.x, -0.95 + Math.sin(p * 1.3) * 0.08, wa)
+            f.armL.rotation.z = lerp(f.armL.rotation.z, 0.12, wa)
+            f.head.rotation.x = lerp(f.head.rotation.x, 0.3, wa)
+          }
+          if (pr > 0) {
+            // both hands in the pads, the secateurs closing in short snips
+            const snip = Math.max(0, Math.sin(p * 5.5)) * 0.1
+            f.armR.rotation.x = lerp(f.armR.rotation.x, -1.05 - snip, pr)
+            f.armR.rotation.z = lerp(f.armR.rotation.z, -0.18, pr)
+            f.armL.rotation.x = lerp(f.armL.rotation.x, -0.95, pr)
+            f.armL.rotation.z = lerp(f.armL.rotation.z, 0.2, pr)
+            f.head.rotation.x = lerp(f.head.rotation.x, 0.35, pr)
+            f.body.rotation.x = lerp(f.body.rotation.x, 0.1, pr)
+          }
+          if (pa > 0) {
+            // on one knee at the bed, the hands taking turns at the soil
+            f.armL.rotation.x = lerp(f.armL.rotation.x, -0.85 + Math.sin(p * 3) * 0.12, pa)
+            f.armR.rotation.x = lerp(f.armR.rotation.x, -0.85 - Math.sin(p * 3) * 0.12, pa)
+            f.head.rotation.x = lerp(f.head.rotation.x, 0.4, pa)
+          }
+          if (pick > 0) {
+            f.armL.rotation.x = lerp(f.armL.rotation.x, -0.55, pick)
+            f.head.rotation.x = lerp(f.head.rotation.x, 0.35, pick)
+          }
+        }
         // wave: 0..1, the right arm up and waving from the shoulder (the drone pad)
         const w = state.wave ?? 0
         if (w > 0) {
