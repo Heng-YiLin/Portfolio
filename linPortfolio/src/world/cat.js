@@ -45,8 +45,8 @@ const POSES = {
     RightHindUpLeg: [-1.2, 0, 0],
     LeftHindLeg: [2.2, 0, 0],
     RightHindLeg: [2.2, 0, 0],
-    Tail: [0.5, -1.9, 0], // level, then round to the head's side
-    TailTip: [-0.4, -1.1, 0],
+    Tail: [0.5, -2.0, 0], // level, then round the flank on the floor to the head
+    TailTip: [0.5, -1.0, 0],
   },
   // the play bow: front legs out along the floor, chest low, hips up on straight hind legs
   stretch: {
