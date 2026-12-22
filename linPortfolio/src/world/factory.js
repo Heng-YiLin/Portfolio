@@ -214,7 +214,7 @@ function belt(len, { endA = true, endB = true, gaps = [] } = {}) {
       const l = x1 - x0
       const x = (x0 + x1) / 2
       g.add(box(l, 0.09, 0.035, rail, { pos: [x, h - 0.02, s * (w / 2 + 0.0175)] }))
-      g.add(bare(box(l, 0.012, 0.037, trim, { pos: [x, h + 0.031, s * (w / 2 + 0.0175)] })))
+      g.add(bare(box(l, 0.012, 0.037, trim, { pos: [x, h + 0.031, s * (w / 2 + 0.0175)], shadow: false }))) // the rail under it casts its shadow
     }
   }
   if (endA) g.add(cyl(0.055, 0.055, w + 0.02, under, { pos: [-len / 2, h - 0.04, 0], rot: [Math.PI / 2, 0, 0] }, 14))
@@ -228,15 +228,18 @@ function belt(len, { endA = true, endB = true, gaps = [] } = {}) {
   return g
 }
 
-// the stretches of [-len/2, len/2] left between the gaps (none shorter than 1 mm)
+// the stretches of [-len/2, len/2] left between the gaps; none shorter than 0.04,
+// which would only draw as a stray block of ink
+const RUN_MIN = 0.04
+const RAIL_T = 0.035 // a rail's thickness
 function railRuns(len, gaps) {
   const runs = []
   let x = -len / 2
   for (const q of [...gaps].sort((a, b) => a.from - b.from)) {
-    if (q.from > x + 0.001) runs.push([x, Math.min(q.from, len / 2)])
+    if (Math.min(q.from, len / 2) - x >= RUN_MIN) runs.push([x, Math.min(q.from, len / 2)])
     x = Math.max(x, q.to)
   }
-  if (len / 2 > x + 0.001) runs.push([x, len / 2])
+  if (len / 2 - x >= RUN_MIN) runs.push([x, len / 2])
   return runs
 }
 
@@ -905,7 +908,7 @@ const STATIONS = [
   // Buddy's and Fit-Quest's spurs turn a corner (via) to reach their plinths: Buddy's
   // south off the front run and east to the kiosk's foot, Fit-Quest's west off the
   // left run, past the commons' corner, and south to the plinth's north edge
-  { id: 'buddy', branch: [-2.2, -1.1], via: [[-2.2, -0.61]], end: [-1.05, -0.61], worker: [-1.35, -0.1], drop: [-1.35, 0.25], load: [-0.62, 0.75, -0.38], part: 'card', cage: [-1.35, 0.65] },
+  { id: 'buddy', branch: [-2.2, -1.1], via: [[-2.2, -0.585]], end: [-1.05, -0.585], worker: [-1.35, -0.1], drop: [-1.35, 0.25], load: [-0.62, 0.75, -0.38], part: 'card', cage: [-1.35, 0.65] },
   // Fit-Quest's stops on the floor short of the plinth, clear of the squat rack; its
   // unpacker and cage sit off the spur's west side, between the commons and the plinth
   { id: 'fitquest', branch: [1.82, -2.1], via: [[0.94, -2.1]], end: [0.94, -1.05], worker: [0.55, -1.05], drop: [0.52, -1.33], load: [0.5, 0.55, -0.46], part: 'card', cage: [0.27, -1.67] },
@@ -979,7 +982,8 @@ export function createFactory({ ink }) {
   /* the main line: straights, a belt bend at each corner, a bumper at the end */
   const main = polyPath(MAIN, R)
   // its mouths: where a spur or a pad meets it, its rail on that side stops at the
-  // outer faces of the spur's rails (or the pad lip's ends), and they run in flush
+  // spur's tread edges (or the pad lip's ends), so its cut ends fill the corners and
+  // the spur's rails butt their outer face
   const mouths = [
     ...STATIONS.map((st) => {
       const [ix, iz] = layout[st.id]
@@ -988,7 +992,7 @@ export function createFactory({ ink }) {
       const dx = ix + to[0] - p.x
       const dz = iz + to[1] - p.z
       const l = Math.hypot(dx, dz)
-      return { x: p.x, z: p.z, d: [dx / l, dz / l], half: BELT.w / 2 + 0.035 }
+      return { x: p.x, z: p.z, d: [dx / l, dz / l], half: BELT.w / 2 }
     }),
     ...PADS.map((pd) => ({ x: LINE_X, z: pd.z, d: [-pd.push[0], -pd.push[1]], half: 0.15 })),
   ]
@@ -1043,14 +1047,15 @@ export function createFactory({ ink }) {
     }
     const d = unit(b0, via[0] ?? e) // off the main line
     const dE = unit(via[via.length - 1] ?? b0, e) // into the station
-    // from the main tread's edge, so its rails run in to meet the main rail's ends
+    // its tread from the main tread's edge, its rails from the main rail's outer face
     const s0 = [b0[0] + d[0] * (BELT.w / 2), b0[1] + d[1] * (BELT.w / 2)]
     const path = via.length ? polyPath([b0, ...via, e], R) : null // the box's way along it
     const len = path ? path.total : Math.hypot(e[0] - b0[0], e[1] - b0[1])
     const spur = polyPath([s0, ...via, e], R)
     spur.segs.forEach((sg, j) => {
       if (sg.kind === 'line') {
-        if (sg.len > 0.01) add(beltBetween(sg.a, sg.b, { endA: false, endB: j === spur.segs.length - 1 }))
+        const inset = j === 0 ? [-1, 1].map((side) => ({ side, from: -sg.len, to: -sg.len / 2 + RAIL_T })) : []
+        if (sg.len > 0.01) add(beltBetween(sg.a, sg.b, { endA: false, endB: j === spur.segs.length - 1, gaps: inset }))
         return
       }
       const a0 = Math.atan2(sg.A[1] - sg.C[1], sg.A[0] - sg.C[0])
