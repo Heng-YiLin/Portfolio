@@ -504,11 +504,11 @@ function pusherHousing() {
   g.add(box(0.18, 0.02, 0.012, trim, { pos: [0, BELT.h + 0.06, -0.095] }))
   return g
 }
-// its paddle: a plate on a rod, built facing +z (the push direction)
-const paddleGeo = mergeGeometries([
-  coloured(new BoxGeometry(0.26, 0.12, 0.03), darkMat),
-  coloured(new BoxGeometry(0.03, 0.03, 0.3).translate(0, 0, -0.16), frameMat),
-])
+// its paddle: a plate, built facing +z (the push direction), on a round rod
+// (`rodTo`) that runs from the housing's middle to the plate's back at any reach, so
+// it never shows behind the housing
+const paddleGeo = coloured(new BoxGeometry(0.26, 0.12, 0.03), darkMat)
+const rodTo = (x, z, dx, dz, r) => place(x, BELT.h + 0.08, z, yawOf(dx, dz), 0.015, r - 0.015, 0.015, Math.PI / 2)
 
 function bumper() {
   const g = new Group()
@@ -1228,8 +1228,8 @@ export function createFactory({ ink }) {
   const truckM = new Matrix4()
   const wheelM = new Matrix4()
   const flats = batch(flatGeo, clay(0xb9a48a), N * 5, ink)
-  const blocks = batch(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), clay(0xe3e7ec), N + 1 + PADS.length, ink) // parts, the letter, the pad pushers' rods
-  const rounds = batch(new CylinderGeometry(1, 1, 1, 14).translate(0, 0.5, 0), clay(0x7f8a98), N, ink)
+  const blocks = batch(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), clay(0xe3e7ec), N + 1 + PADS.length, ink) // parts, the letter
+  const rounds = batch(new CylinderGeometry(1, 1, 1, 14).translate(0, 0.5, 0), clay(0x7f8a98), N + N + PADS.length, ink) // parts, the pushers' rods
   const paddles = batch(paddleGeo, vcMat, N + PADS.length, ink) // and the pads'
   const batches = [boxes, hot, opened, flaps, flats, blocks, rounds, paddles, wheels]
   batches.forEach((b) => add(b.group))
@@ -1649,7 +1649,6 @@ export function createFactory({ ink }) {
     }
     return cp
   }
-  const padM = new Matrix4()
   // the courier's body at factory time T, or null when it isn't flying
   function courierAt(T) {
     const cy = Math.floor(T / CYCLE)
@@ -1887,7 +1886,7 @@ export function createFactory({ ink }) {
       const [px, pz] = pd.push
       const r = reach[i]
       paddles.put(N + i, place(pd.housing[0] + px * r, BELT.h + 0.08, pd.housing[1] + pz * r, yawOf(px, pz)))
-      if (r > 0.3) blocks.put(N + 1 + i, padM.copy(place(pd.housing[0] + px * ((r - 0.3) / 2 + 0.02), BELT.h + 0.065, pd.housing[1], yawOf(px, pz), 0.022, 0.03, r - 0.28)))
+      rounds.put(N + N + i, rodTo(pd.housing[0], pd.housing[1], px, pz, r))
     })
     // the fly-by
     flyer.group.visible = false
@@ -1905,6 +1904,7 @@ export function createFactory({ ink }) {
       const out = k > 0 ? Math.min(1, k / (BELT.w * 0.8)) * (1 - smooth(BELT.w * 1.1, BELT.w * 1.1 + 0.25, k)) : 0
       const reach = 0.02 + out * (BELT.w + 0.06)
       paddles.put(st.i, place(st.hx + st.d[0] * reach, BELT.h + 0.08, st.hz + st.d[1] * reach, yawOf(st.d[0], st.d[1])))
+      rounds.put(N + st.i, rodTo(st.hx, st.hz, st.d[0], st.d[1], reach))
       if (!busy[st.i]) {
         st.wk.state.reach = 0
         st.wk.group.rotation.y = yawOf(st.e[0] - st.wp[0], st.e[1] - st.wp[1])
