@@ -775,6 +775,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
 
   // the middle button orbits: no autoscroll
   canvas.addEventListener('mousedown', (e) => e.button === 1 && e.preventDefault())
+  // the right button grabs and pans: no browser menu (save image and so on)
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   canvas.addEventListener('pointerdown', (e) => {
     endIntro()
     markMoved()
@@ -787,7 +789,10 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       // side view already put it lower
       drag = { orbit: true, last: local(e), moved: true, pivot: pivotAt(view.target), floor: Math.min(PITCH_MIN, view.pitch) }
       canvas.style.cursor = 'grabbing'
-    } else if (pointers.size === 1) drag = { start: local(e), last: local(e), moved: false }
+    } else if (pointers.size === 1) {
+      drag = { start: local(e), last: local(e), moved: false, grab: e.pointerType === 'mouse' && e.button === 2 }
+      if (drag.grab) canvas.style.cursor = 'grabbing'
+    }
     else if (pointers.size === 2) {
       const [a, b] = [...pointers.values()]
       drag = { pinch: Math.hypot(a[0] - b[0], a[1] - b[1]), moved: true }
@@ -835,7 +840,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const release = (e) => {
     pointers.delete(e.pointerId)
     if (pointers.size) return
-    const wasDrag = drag?.moved
+    const wasDrag = drag?.moved || drag?.grab // a right click never selects
     drag = null
     canvas.style.cursor = hovered ? 'pointer' : ''
     if (wasDrag || e.type === 'pointercancel') return
