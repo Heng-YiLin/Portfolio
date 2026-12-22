@@ -33,6 +33,7 @@ import { HIDDEN, createBatches } from './batch.js'
 import { createWorker, workerMeshes } from './workers.js'
 import { weekVisitors } from '../analytics.js'
 import { createViewCube } from './viewcube.js'
+import { catAt } from './cat-route.js'
 
 // The floor runs on forever: one plane far bigger than any view (pan is clamped to
 // the content and zoom-out to 1.15x the overview), so no edge is ever on screen.
@@ -321,6 +322,9 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     const STEP = CYCLE / 640
     const launchHits = new Map()
     let launchN = 0
+    const catIssues = new Map()
+    let catLip = 0
+    let catLipMax = [0, '']
     // nine cycles: one with each of the three fire drills
     for (let k = 0; k <= 9 * 640; k++) {
       const tt = k * STEP
@@ -365,6 +369,23 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
         if (cr && Math.hypot(cr.x - foot.x, cr.y - a.y, cr.z - foot.z) < 1.4) launchHits.set('courier', `courier drone ${Math.hypot(cr.x - foot.x, cr.y - a.y, cr.z - foot.z).toFixed(2)} away at t ${tt.toFixed(1)}`)
         launchN++
       }
+      // the office cat (cat.js): on the floor, across a lip only in passing, and
+      // clear of everyone on foot (it doesn't need its model to be checked)
+      {
+        const c = catAt(tt)
+        const hx = Math.sin(c.yaw) * 0.12 // its nose and tail ends
+        const hz = Math.cos(c.yaw) * 0.12
+        const g = groundAt(c.x, c.z)
+        const step = Math.abs(groundAt(c.x + hx, c.z + hz) - g) > 0.004 || Math.abs(groundAt(c.x - hx, c.z - hz) - g) > 0.004
+        catLip = step || onEdge(c.x, c.z) ? catLip + STEP : 0
+        if (catLip > catLipMax[0]) catLipMax = [catLip, `${c.x.toFixed(2)},${c.z.toFixed(2)} t ${tt.toFixed(1)}`]
+        for (const wk of grounded) {
+          if (wk.group.scale.x < 1e-3) continue
+          const p = wk.group.getWorldPosition(new Vector3())
+          const d = Math.hypot(p.x - c.x, p.z - c.z)
+          if (d < 0.2 && !(catIssues.get(wk)?.[0] <= d)) catIssues.set(wk, [d, `[cat] near ${wk.role}: ${d.toFixed(2)} at ${c.x.toFixed(2)},${c.z.toFixed(2)} t ${tt.toFixed(1)}`])
+        }
+      }
       for (const wk of grounded) {
         const p = wk.group.getWorldPosition(new Vector3())
         if (wk.seated()) continue // a commons figure sitting down
@@ -384,6 +405,9 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     console.info(launchHits.size ? `[launch] ${launchHits.size} in the way:\n${[...launchHits.values()].join('\n')}` : `[launch] clear (${(launchN * STEP).toFixed(0)} s of launches: figures, kit and both drones)`)
     const lip = [...edge].filter(([, e]) => e[1] > 0.3)
     console.info(lip.length ? lip.map(([wk, e]) => `[feet] on edge: ${wk.role} ${e[2]} (${e[1].toFixed(1)} s)`).join('\n') : '[feet] edges clear')
+    const catLines = [...catIssues.values()].map((x) => x[1])
+    if (catLipMax[0] > 0.3) catLines.push(`[cat] on a lip at ${catLipMax[1]} (${catLipMax[0].toFixed(1)} s)`)
+    console.info(catLines.length ? catLines.join('\n') : '[cat] clear (on the floor, off the lips, clear of the figures)')
     // the visitors (arrivals.js), with the car (no count) and with the bus (12):
     // their vehicles clear of the trucks and traffic and under a raised arm, and
     // the visitors on the floor, off the plinths' lips and out of everyone's way
@@ -457,6 +481,19 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       if (o.geometry.boundingSphere.radius * Math.max(sc.x, sc.y, sc.z) < 0.3) o.castShadow = false
     })
   }
+  // the office cat (cat.js): loaded after the world is up, in its own chunk; the
+  // world runs the same without it
+  let cat = null
+  const catBuf = new Vector2()
+  import('./cat.js')
+    .then((m) => m.loadCat(`${import.meta.env.BASE_URL}models/tux-cat.glb`))
+    .then((c) => {
+      cat = c
+      cat.object.visible = false
+      scene.add(cat.object)
+      dirty = true
+    })
+    .catch((err) => import.meta.env.DEV && console.warn('[cat] not loaded:', err.message))
   // every ink edge drawn in one call (ink.js), once the whole world is built
   const ink = createInk(scene)
   // and the merged clay of every object, ring and moving part in a few (batch.js)
@@ -1002,6 +1039,15 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     for (const live of lives) live(still ? 0 : t, still)
     fire.post(t, still)
     for (const wk of grounded) standOn(wk)
+    if (cat) {
+      const c = catAt(t, still)
+      cat.object.position.set(c.x, groundAt(c.x, c.z), c.z)
+      cat.object.rotation.y = c.yaw
+      cat.pose(c, t)
+      cat.object.visible = !!builds.done // after the intro has grown the floor
+      renderer.getDrawingBufferSize(catBuf)
+      cat.px.value.set(catBuf.x / 2, catBuf.y / 2) // its outline: one pixel, like the ink edges
+    }
     for (const e of entries) {
       const on = e.id === hovered || e.id === focused ? 1 : 0
       e.hover = still ? on : e.hover + (on - e.hover) * Math.min(1, dt * 12)
