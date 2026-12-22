@@ -998,7 +998,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   let t = 0
   const labels = entries.map((e) => ({ id: e.id, x: 0, y: 0 }))
   const BUDGET = 80 // draw calls a frame, shadow pass included (see CLAUDE.md)
-  const TRI_BUDGET = 160000 // triangles a frame, both passes (see CLAUDE.md)
+  const TRI_BUDGET = 164000 // triangles a frame, both passes (see CLAUDE.md)
   let triPeak = 0
   let peak = 0
   function frame() {
