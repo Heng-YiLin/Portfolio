@@ -152,10 +152,12 @@ export function mq28() {
   const INTAKE = { h: 0.045, front: 0.43, face: 0.13, back: -0.4, run: 0.5, crown: 0.04, shoulder: 0.12 }
   const intake = (x, z) =>
     INTAKE.h * smoothstep((INTAKE.front - x) / INTAKE.face) * smoothstep((x - INTAKE.back) / INTAKE.run) * (1 - smoothstep((Math.abs(z) - INTAKE.crown) / INTAKE.shoulder))
-  // rows: every 0.035 along the nose's taper, every 0.06 behind it
+  // rows: every 0.045 along the nose's taper, every 0.08 over the intake hump,
+  // and every 0.16 behind it, where the body runs nearly straight to the tail
   const rows = []
   for (let x = 0.95; x > 0.6; x -= 0.045) rows.push(x)
-  for (let x = 0.6; x > -1.0; x -= 0.08) rows.push(x)
+  for (let x = 0.6; x > -0.4; x -= 0.08) rows.push(x)
+  for (let x = -0.52; x > -1.0; x -= 0.16) rows.push(x)
   rows.push(-1.0)
   //                 x     w     chine top   bottom
   const { geometry: body, topY } = loft([
