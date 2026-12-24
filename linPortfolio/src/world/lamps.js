@@ -21,15 +21,22 @@ export const LAMPS = [
   ...[-13, -5, 3].map((x) => ({ kind: 'street', x, z: 6.42, yaw: ROAD })),
   // up the lab road's east side, past the kerb (x 11.1)
   { kind: 'street', x: 11.45, z: -0.8, yaw: LAB_ROAD },
-  // the floor: a few, spread out, with dark between them. The house view looks from
-  // +x +z, so each stands up and to the left of what it lights and aims down and
-  // right, its lit face toward the camera
-  work(-1.85, -4.6, -0.6, -3.2), // the thesis and Fortus, between them
-  work(2.45, -3.05, 3.6, -3.05), // the homelab and the coin, between them
-  work(4.35, -0.1, 5.6, 1.4), // the work station and the printer
-  work(-2.3, 3.7, -1.4, 4.5), // digicam and the lifting rig
-  work(4.2, 3.4, 5.2, 4.3), // Buddy
-  work(-5.5, -1.5, -4.6, -0.6), // the commons and the Boeing bay's mouth
+  // the floor: one for each project (Henry's own is the lamp on their desk). The
+  // house view looks from +x +z, so each stands up and to the left of what it lights
+  // and aims down and right, its lit face toward the camera
+  work(-5.05, -3.5, -3.6, -3.5), // the thesis
+  work(-1.85, -4.6, -0.5, -3.6), // Fortus
+  work(0.7, -3.52, 1.75, -3.6), // the homelab
+  work(2.45, -3.05, 3.9, -3.2), // the coin
+  work(4.35, -1.0, 5.7, -0.6), // the work station
+  work(4.1, 0.9, 5.4, 1.9), // the printer
+  work(-4.45, 3.3, -3.3, 4.7), // digicam
+  work(-1.9, 4.4, -0.4, 4.9), // the lifting rig
+  work(1.2, 3.6, 2.4, 4.7), // the console
+  work(4.2, 3.4, 5.4, 4.2), // Buddy
+  work(-7.75, 2.7, -6.0, 4.3), // Fit-Quest
+  work(-3.2, -0.2, -2.5, 1.2), // the garden
+  work(-7.6, -4.2, -6.5, -2.9), // the Boeing bay
 ]
 
 const POST_H = 1.32 // the street lamp's arm, under the drones' heights

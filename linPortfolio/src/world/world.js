@@ -105,6 +105,8 @@ const SPOTS = [
   ),
 ]
 
+const LAMPS_ON_S = 0.9 // seconds the lamps take to come on after the intro
+
 function floorTexture() {
   // one tile of the build plate: 0.5-unit squares with a heavier line every 2 units
   const tex = textTexture(256, 256, (ctx, w, h) => {
@@ -1193,8 +1195,9 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const accentColor = new Color(ACCENT)
   let nightK = startNight ? 1 : 0 // 0 day, 1 night
   let nightTo = nightK
+  let lit = 0 // the lamps come on once the intro has grown them, not before
   function applyNight() {
-    night.set(nightK)
+    night.set(nightK, lit)
     cube?.night(nightK)
     accentColor.lerpColors(DAY_ACCENT, NIGHT_ACCENT, nightK)
     dirty = true
@@ -1233,6 +1236,10 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       applyNight()
     }
     stepIntro(dt)
+    if (builds.done && lit < 1) {
+      lit = still ? 1 : Math.min(1, lit + dt / LAMPS_ON_S)
+      if (nightK > 0) applyNight()
+    }
     if (builds.done && visitorCount !== undefined && !factory.arrivals.started()) {
       factory.arrivals.start(visitorCount, t, still)
       dirty = true
