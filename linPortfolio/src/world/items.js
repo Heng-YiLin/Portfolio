@@ -5,7 +5,7 @@
 //   live:    optional (t) => void for moving parts, which are marked userData.live
 // Ids match `items` in src/content.js.
 import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, RingGeometry, TubeGeometry, Vector3 } from 'three'
-import { BAY, KIT, L, LAUNCH_EVERY, bench, comms, launchPose, mq28, radar, setGear, smallRack } from './airfield.js'
+import { BAY, KIT, L, LAUNCH_EVERY, bench, comms, launchPose, mq28, radar, setGear, setLights, smallRack, strobeAt } from './airfield.js'
 import { ACCENT, CSS, FONT, LAMP as LIT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { SHAPES, createPrint, flies, printedDrone, printedFlight, printedGeometry, T_SPIN } from './printshapes.js'
@@ -1604,6 +1604,7 @@ function boeing() {
         planes[1].group.visible = false
         planes[0].hatch.rotation.x = 0
         setGear(planes[0], 0)
+        setLights(planes[0], { strobe: false }) // lenses only: no flash, no beam
         for (const r of planes[0].rudders) r.rotation.y = 0
         return
       }
@@ -1612,13 +1613,18 @@ function boeing() {
       const base = Math.floor(n / LAUNCH_EVERY)
       const pick = (k) => planes[((k % 2) + 2) % 2]
       const launching = ((n % LAUNCH_EVERY) + LAUNCH_EVERY) % LAUNCH_EVERY === 0
+      const strobe = strobeAt(t)
       let worked
       if (launching) {
         // this delivery's aircraft goes; the next one rises in as it rolls
         worked = pick(base)
         place(worked, launchPose(s, pose))
         setGear(worked, pose.gear)
+        // the landing lights' beam from lining up until just after lift-off
+        setLights(worked, { strobe, beam: s > L.lined - 1.2 && s < L.lift + 0.5 })
         const fresh = pick(base + 1)
+        // the next airframe's lights come on once this one has gone: one set at a time
+        setLights(fresh, { strobe, on: s >= L.gone })
         place(fresh, parked, s < L.fresh ? 0 : smooth(0, 1, (s - L.fresh) / (L.freshUp * 1.5))) // a lift: eased both ends
         fresh.hatch.rotation.x = -1.25
         setGear(fresh, 0)
@@ -1627,6 +1633,7 @@ function boeing() {
         worked = pick(base + 1)
         place(worked, parked)
         setGear(worked, 0)
+        setLights(worked, { strobe })
         pick(base).group.visible = false
       }
       // the hatch stands open; the part goes in, it swings shut, the tails are
