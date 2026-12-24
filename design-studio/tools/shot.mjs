@@ -1,6 +1,6 @@
 // Headless shots of the dev world at given seek/look spots, plus the dev check
 // lines, stats() and passes(). Usage:
-//   node shot.mjs <url> <outDir> <prefix> [spots.json] [--wait ms]
+//   node shot.mjs <url> <outDir> <prefix> [spots.json] [--wait ms] [--size WxH]
 // spots.json: [{ "name": "truck", "t": 36, "look": [7.3, -2.2, 1.3] }, ...]
 // Prints a JSON report: console lines matching [..], errors, stats per spot.
 import { spawn } from 'node:child_process'
@@ -11,8 +11,8 @@ import { join } from 'node:path'
 const [url, outDir, prefix, spotsFile] = process.argv.slice(2)
 const waitArg = process.argv.indexOf('--wait')
 const settle = waitArg > 0 ? +process.argv[waitArg + 1] : 30000
-const W = 1400
-const H = 900
+const sizeArg = process.argv.indexOf('--size') // e.g. --size 390x844, a phone
+const [W, H] = sizeArg > 0 ? process.argv[sizeArg + 1].split('x').map(Number) : [1400, 900]
 const spots = spotsFile ? JSON.parse(readFileSync(spotsFile, 'utf8')) : []
 mkdirSync(outDir, { recursive: true })
 
@@ -67,7 +67,12 @@ const evaluate = async (expr) => {
 await send('Runtime.enable')
 await send('Log.enable')
 await send('Page.enable')
-await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false })
+await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: W < 600 })
+if (W < 600) {
+  // a phone is a touch screen: no hover, so the call-out labels show as they do there
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }, { name: 'any-hover', value: 'none' }] })
+}
 if (process.argv.includes('--reduce')) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
 await send('Page.navigate', { url })
 for (let i = 0; i < 100 && !(await evaluate('!!window.__world')); i++) await sleep(300)
@@ -75,8 +80,10 @@ await sleep(settle) // the intro, and the dev sweeps, which log after a while
 const report = { spots: {}, overview: null }
 // close the intro card so it never covers a shot
 await evaluate(`document.querySelector('#intro button[aria-label], #intro .close, #intro [data-close]')?.click()`)
+const evalArg = process.argv.indexOf('--eval')
+if (evalArg > 0) report.eval = await evaluate(process.argv[evalArg + 1])
 report.overview = await evaluate('JSON.stringify({ stats: __world.stats(), passes: __world.passes() })')
-await sleep(300)
+await sleep(3000) // closing the card refits the overview: a 0.9 s glide, which a heavy scene in headless Chrome can take much longer to play
 const shotTo = async (file) => {
   const r = await send('Page.captureScreenshot', { format: 'png' })
   writeFileSync(file, Buffer.from(r.result.data, 'base64'))
