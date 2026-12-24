@@ -33,7 +33,29 @@ const FACES = [
   { n: [0, -1, 0], r: [1, 0, 0], u: [0, 0, 1], label: 'Bottom', shade: 0.8 },
 ]
 
+// at night the paper goes dark and the ink goes light: black and white swap ends,
+// the accent's hover tint stays the lighter one
+const NIGHT_PAPER = 0x243044
+const NIGHT_INK = 0xe4eaf2
+
 export function createViewCube() {
+  const uNight = { value: 0 }
+  const flip = (m) => {
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uNight = uNight
+      sh.uniforms.uPaper = { value: new Color(NIGHT_PAPER) }
+      sh.uniforms.uInk = { value: new Color(NIGHT_INK) }
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uNight;\nuniform vec3 uPaper;\nuniform vec3 uInk;')
+        .replace('#include <opaque_fragment>', `
+          float lum = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
+          vec3 tint = vec3(0.10, 0.16, 0.42) * smoothstep(0.1, 0.5, outgoingLight.b - outgoingLight.r);
+          outgoingLight = mix(outgoingLight, mix(uInk, uPaper * (0.55 + 0.5 * lum), smoothstep(0.02, 0.45, lum)) + tint, uNight);
+          #include <opaque_fragment>`)
+    }
+    m.customProgramCacheKey = () => 'cube-night'
+    return m
+  }
   const T = 128
   const tex = textTexture(T * 3, T * 2, (ctx) => {
     ctx.fillStyle = '#ffffff'
@@ -109,12 +131,12 @@ export function createViewCube() {
   }
   let hovered = null
   paint()
-  const cube = new Mesh(geo, new MeshBasicMaterial({ map: tex, vertexColors: true }))
+  const cube = new Mesh(geo, flip(new MeshBasicMaterial({ map: tex, vertexColors: true })))
   const lgeo = new BufferGeometry()
   lgeo.setAttribute('position', new BufferAttribute(new Float32Array(lines), 3))
   lgeo.setAttribute('color', new BufferAttribute(new Float32Array(lineCol), 3))
   // drawn a hair outside the faces so they never z-fight
-  const edges = new LineSegments(lgeo, new LineBasicMaterial({ vertexColors: true }))
+  const edges = new LineSegments(lgeo, flip(new LineBasicMaterial({ vertexColors: true })))
   edges.scale.setScalar(1.003)
   const scene = new Scene()
   scene.add(cube, edges)
@@ -126,6 +148,7 @@ export function createViewCube() {
   return {
     scene,
     camera,
+    night: (k) => (uNight.value = k),
     // follow the main camera's orientation, looking at the cube's centre
     sync(quaternion) {
       camera.quaternion.copy(quaternion)

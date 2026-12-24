@@ -6,11 +6,17 @@
 // Ids match `items` in src/content.js.
 import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, RingGeometry, TubeGeometry, Vector3 } from 'three'
 import { BAY, KIT, L, LAUNCH_EVERY, bench, comms, launchPose, mq28, radar, setGear, smallRack } from './airfield.js'
-import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
+import { ACCENT, CSS, FONT, LAMP as LIT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { SHAPES, createPrint, flies, printedDrone, printedFlight, printedGeometry, T_SPIN } from './printshapes.js'
 
 const screenMat = (tex) => paint(0xffffff, { map: tex })
+// a screen that is lit from behind: night.js keeps it at full strength in the dark
+const litScreen = (tex) => {
+  const m = screenMat(tex)
+  m.userData.screen = true
+  return m
+}
 
 // Machines answer their deliveries: `ld` is { since, n } from factory.loads, the
 // seconds since the latest part went in and how many have. cue() is a slow
@@ -150,14 +156,16 @@ function henry() {
   g.add(box(0.03, 0.05, 0.03, dark, { pos: [mx, DH + 0.03, bz + 0.09] }))
   g.add(box(0.1, 0.008, 0.06, dark, { pos: [mx, DH + 0.011, bz + 0.09] }))
   g.add(box(0.28, 0.17, 0.014, dark, { pos: [mx, DH + 0.14, bz + 0.09] }))
-  g.add(mesh(new PlaneGeometry(0.262, 0.152), screenMat(codeScreen()), { pos: [mx, DH + 0.14, bz + 0.098], shadow: false }))
+  g.add(mesh(new PlaneGeometry(0.262, 0.152), litScreen(codeScreen()), { pos: [mx, DH + 0.14, bz + 0.098], shadow: false }))
   g.add(box(0.16, 0.008, 0.05, clay(0x50565e), { pos: [mx, DH + 0.011, bz + 0.23] }))
   g.add(box(0.03, 0.008, 0.04, clay(0x50565e), { pos: [mx + 0.13, DH + 0.011, bz + 0.23] }))
   g.add(box(0.08, 0.03, 0.06, dark, { pos: [mx + 0.34, DH + 0.02, bz + 0.12], rot: [0, -0.3, 0] }))
   g.add(cyl(0.018, 0.016, 0.04, clay(0xf2f4f7), { pos: [mx + 0.24, DH + 0.027, bz + 0.22] }, 14))
   g.add(cyl(0.025, 0.03, 0.01, dark, { pos: [mx - 0.3, DH + 0.012, bz + 0.07] }, 12))
   g.add(box(0.008, 0.11, 0.008, dark, { pos: [mx - 0.3, DH + 0.065, bz + 0.07], rot: [0, 0, 0.2] }))
-  g.add(cyl(0.012, 0.035, 0.04, paint(0xf2f4f7), { pos: [mx - 0.28, DH + 0.13, bz + 0.09], rot: [0.5, 0, -0.6] }, 14))
+  const shade = cyl(0.012, 0.035, 0.04, paint(LIT), { pos: [mx - 0.28, DH + 0.13, bz + 0.09], rot: [0.5, 0, -0.6] }, 14) // lit at night (night.js)
+  shade.userData.noEdges = true
+  g.add(shade)
   // binders along the return, spines out
   const spine = [clay(0x3a4048), clay(0x6b7a99), clay(0x3a4048), clay(0x9aa4b0), clay(0x3a4048), clay(0x6b7a99)]
   spine.forEach((m, i) => g.add(box(0.11, 0.11, 0.022, m, { pos: [lx + 0.08, DH + 0.062, bz + 0.38 + i * 0.026] })))
@@ -434,7 +442,7 @@ function fortus() {
   const Hp = 2.05
   const shell = clay(0x30353c)
   g.add(rbox(W, Hp, 0.14, 0.12, shell, { pos: [0, Hp / 2 + 0.06, 0] }))
-  g.add(mesh(new PlaneGeometry(W - 0.1, Hp - 0.16), screenMat(appScreen()), { pos: [0, Hp / 2 + 0.06, 0.072], shadow: false }))
+  g.add(mesh(new PlaneGeometry(W - 0.1, Hp - 0.16), litScreen(appScreen()), { pos: [0, Hp / 2 + 0.06, 0.072], shadow: false }))
   // stand
   g.add(box(0.7, 0.06, 0.5, clay(0x8c949e), { pos: [0, 0.03, 0.05] }))
   // scissor lift beside the phone

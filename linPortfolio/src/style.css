@@ -13,6 +13,8 @@
   --grid: rgba(22, 32, 43, 0.045);
   --accent: #1f4fd1; /* 6.0:1 on --bg, white on it 6.8:1 */
   --accent-soft: rgba(31, 79, 209, 0.1);
+  --accent-line: rgba(31, 79, 209, 0.35);
+  --on-accent: #fff;
   --radius: 2px;
   --sans: 'IBM Plex Sans Variable', system-ui, sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, Consolas, monospace;
@@ -35,6 +37,23 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* night (the HUD's moon button, main.js): the same page with the lights off. The
+   world does its own (src/world/night.js); --bg matches its sky. */
+:root[data-theme='night'] {
+  color-scheme: dark;
+  --bg: #141c28;
+  --surface: #1b2534;
+  --ink: #e4eaf2; /* 12.8:1 on --surface */
+  --ink-2: #c3cddb;
+  --muted: #9aa9bc; /* 6.4:1 on --surface */
+  --line: rgba(228, 234, 242, 0.16);
+  --line-strong: rgba(228, 234, 242, 0.45);
+  --grid: rgba(228, 234, 242, 0.05);
+  --accent: #8fb0ff; /* 7.2:1 on --surface */
+  --accent-soft: rgba(143, 176, 255, 0.16);
+  --accent-line: rgba(143, 176, 255, 0.45);
+  --on-accent: #101722;
+}
 
 * {
   box-sizing: border-box;
@@ -49,7 +68,7 @@ a {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
-  text-decoration-color: rgba(31, 79, 209, 0.35);
+  text-decoration-color: var(--accent-line);
   transition: text-decoration-color var(--fast) var(--ease);
 }
 a:hover {
@@ -179,6 +198,26 @@ button {
 #labels-toggle {
   gap: 0.45rem;
 }
+/* the night switch: a moon by day, a sun by night (what a click brings) */
+#theme-toggle {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+#theme-toggle svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#theme-toggle .sun,
+[data-theme='night'] #theme-toggle .moon {
+  display: none;
+}
+[data-theme='night'] #theme-toggle .sun {
+  display: inline;
+}
 #labels-toggle::before {
   content: '';
   width: 8px;
@@ -236,6 +275,35 @@ button {
     white-space: nowrap;
   }
 }
+/* at night a lamp's pool can lie behind the loose text: a dark edge, and full ink */
+[data-theme='night'][data-theme] body:not([data-mode='list']) :is(.hud-name, .hint) {
+  color: var(--ink);
+  text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg), 0 0 10px var(--bg);
+}
+[data-theme='night'] body:not([data-mode='list']) .hud-role {
+  color: var(--ink-2);
+}
+/* the smallest phones: four buttons and the name on one line */
+@media (max-width: 400px) {
+  .hud {
+    gap: 0.5rem;
+  }
+  .hud-actions {
+    gap: 0.2rem;
+  }
+  .hud-name {
+    gap: 0.4rem;
+    white-space: nowrap;
+  }
+  .hud-actions .hud-btn:not(#labels-toggle, #theme-toggle) {
+    padding: 0 0.45rem;
+  }
+}
+@media (max-width: 345px) {
+  .hud-name {
+    white-space: normal;
+  }
+}
 .hud-btn:active {
   transform: scale(0.97);
 }
@@ -282,6 +350,57 @@ button {
   font-size: 0.82rem;
   color: var(--muted);
 }
+#index-find {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem; /* 16 px or more, or iOS zooms the page */
+  outline: none; /* the box's own edge shows focus */
+}
+#index-find:focus-visible {
+  border-bottom-color: var(--accent);
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+#index-find::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.index-none {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.index-menu .index-actions {
+  border-top: 1px solid var(--line);
+}
+.index-actions button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 0;
+  background: none;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.index-menu li[hidden],
+.index-actions[hidden] {
+  display: none;
+}
+.index-actions button:hover,
+.index-actions button:focus-visible,
 .index-menu a:hover,
 .index-menu a:focus-visible {
   background: var(--accent-soft);
@@ -722,7 +841,7 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
 .tag:focus-visible .tag-text {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .tag.hover .tag-line,
 .tag.hover .tag-line::after {
