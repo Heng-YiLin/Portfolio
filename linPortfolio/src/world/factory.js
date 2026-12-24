@@ -43,10 +43,12 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ACCENT, GLASS, LAMP, LAMP_SIZE, TAIL, box, clay, cyl, mesh, paint, rbox, textTexture, textured } from './kit.js'
+import { flies, printedFlight } from './printshapes.js'
 import { DRONE, approach, droneModel, flyBy, flySlot, hash } from './drones.js'
 import { createTraffic, overlap } from './traffic.js'
 import { createArrivals } from './arrivals.js'
 import { layout } from './items.js'
+import { LAUNCH_EVERY } from './airfield.js'
 import { SIZE, createWorker, prop } from './workers.js'
 
 export const BELT = { w: 0.36, h: 0.24 } // tread width; tread top height
@@ -400,11 +402,16 @@ function batch(geo, mat, n, ink) {
       used.fill(0)
     },
     end() {
+      let top = 0 // draw no further than the last slot in use: a spare one still costs its triangles
       for (let i = 0; i < n; i++) {
-        if (used[i]) continue
+        if (used[i]) {
+          top = i + 1
+          continue
+        }
         im.setMatrixAt(i, zero)
         buf.fill(0, i * tpl.length, (i + 1) * tpl.length)
       }
+      im.count = top
       im.instanceMatrix.needsUpdate = true
       lg.attributes.position.needsUpdate = true
     },
@@ -1325,7 +1332,7 @@ export function createFactory({ ink }) {
   const opened = batch(openBoxGeo(), vcMat, N, ink) // one box being unpacked per station
   const wheels = batch(wheelGeo(), vcMat, AXLES.length * 2 * 2, ink)
   wheels.im.castShadow = false // under the truck's own shadow
-  wheels.group.userData.introWith = T.group // appears with the truck in the intro
+  wheels.group.userData.noIntro = true // each wheel takes its truck's own scale in the intro (live)
   const truckM = new Matrix4()
   const wheelM = new Matrix4()
   const flats = batch(flatGeo, clay(0xb9a48a), N * 5, ink)
@@ -1764,6 +1771,21 @@ export function createFactory({ ink }) {
   // the fly-by, less any pass that would come within 1.2 of the courier
   // (memoised by slot, so seek works)
   const flyOk = new Map()
+  // the printed drone's body at factory time T (printshapes.js), once it is up and
+  // away from the printer, or null: every fifth delivery there prints one
+  const loadAt = (id) => {
+    const st = stations.find((x) => x.id === id)
+    return T_OPEN + st.k * GAP + WALK + st.route / SPEED + LOAD_AT // in its cycle's time, may run past CYCLE
+  }
+  const pLoad = loadAt('printer')
+  const pf = {}
+  function printedAt(T) {
+    const n = Math.floor((T - pLoad) / CYCLE)
+    if (n < 0 || !flies(n)) return null
+    if (!printedFlight(T - pLoad - n * CYCLE, pf).on || pf.y < 1.8) return null
+    const [x, z] = layout.printer
+    return { x: x + pf.x, y: PLINTH_TOP + 0.36 + pf.y, z: z + pf.z }
+  }
   function flyAt(T, out) {
     const i = flySlot(T)
     if (!flyOk.has(i)) {
@@ -1771,8 +1793,7 @@ export function createFactory({ ink }) {
       const f = {}
       for (let u = i * 30; u < (i + 1) * 30 + 30 && ok; u += 0.1) {
         if (flySlot(u) !== i || !flyBy(u, f).on) continue
-        const c = courierAt(u)
-        if (c && Math.hypot(f.x - c.x, f.y - c.y, f.z - c.z) < 1.2) ok = false
+        for (const c of [courierAt(u), printedAt(u)]) if (c && Math.hypot(f.x - c.x, f.y - c.y, f.z - c.z) < 1.2) ok = false
       }
       flyOk.set(i, ok)
     }
@@ -1807,7 +1828,7 @@ export function createFactory({ ink }) {
       tk.group.visible = true
       // its wheels: all roll by the distance driven (backwards in reverse); the
       // front pair also steer
-      truckM.compose(P.set(p.x, 0, p.z), Q.setFromEuler(E.set(0, tk.group.rotation.y, 0)), S.set(1, 1, 1))
+      truckM.compose(P.set(p.x, 0, p.z), Q.setFromEuler(E.set(0, tk.group.rotation.y, 0)), S.copy(tk.group.scale))
       const roll = -p.odo / WHEEL_R
       for (const ax of AXLES)
         for (const sd of [-1, 1]) {
@@ -2168,9 +2189,20 @@ export function createFactory({ ink }) {
           const p = courierPose(lc, pd)
           out.push([p.x, p.y - DRONE.hook - p.line - BOX.h, p.y + 0.08, p.z])
         }
+      // the printed drone, once it leaves the air over its printer
+      for (let T = 0; T < CYCLE * 6; T += 0.05) {
+        const p = printedAt(T)
+        if (p && pf.away) out.push([p.x, p.y, p.y + 0.17, p.z])
+      }
       return out
     },
     courierAt, // dev
+    // dev: seconds since the Boeing bay's launch delivery at factory time T, or -1
+    launchSince(T) {
+      const n = Math.floor((T - loadAt('boeing')) / CYCLE)
+      return n < 0 || n % LAUNCH_EVERY ? -1 : T - loadAt('boeing') - n * CYCLE
+    },
+    printedAt, // dev: the drone the 3D printer made, in flight
     flyAt, // the fly-by as drawn
     // for the fire drill: factory time from world time, when a station's part goes
     // into its machine within a cycle, and the station's worker
@@ -2207,8 +2239,7 @@ export function createFactory({ ink }) {
       },
     },
     loadPhase(id) {
-      const st = stations.find((x) => x.id === id)
-      return mod(T_OPEN + st.k * GAP + WALK + st.route / SPEED + LOAD_AT, CYCLE)
+      return mod(loadAt(id), CYCLE)
     },
     stationWorker: (id) => stations.find((x) => x.id === id).wk,
     decks: [[DOCK.x - 0.27, DOCK.z, 0.5, 1.3, 0.05]], // raised floors people step onto: the dock plate
