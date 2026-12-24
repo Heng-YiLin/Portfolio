@@ -663,6 +663,22 @@ button {
 .tag.tag-off:not(:focus-visible) > * {
   opacity: 0;
 }
+/* a bug turret's tally (main.js placeTally): up while the pointer is on it */
+.tally {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+}
+.tally.show {
+  opacity: 1;
+}
+.labels-off .tally {
+  opacity: 0;
+}
 /* idle: nobody has touched anything for a few seconds (main.js sets
    .labels-idle on body), so the call-outs fade out, slowly, and come back fast
    on any input. The open item's label, a hovered one (.show) and one with
@@ -1218,13 +1234,15 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
 
 /* label hierarchy: projects are full chips, interests are smaller and quieter
    until hovered or focused, and on phones they wait until you zoom in */
-.tag-minor {
+.tag-minor,
+.tally {
   --lift: 16px;
 }
 .tag-minor .tag-text::before {
   inset: -9px -4px; /* 26 + 18: a 44 px touch target */
 }
-.tag-minor .tag-text {
+.tag-minor .tag-text,
+.tally .tag-text {
   min-height: 26px;
   padding: 0 0.55rem;
   font-size: 0.78rem;
@@ -1233,7 +1251,9 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
   color: var(--ink);
 }
 .tag-minor .tag-line,
-.tag-minor .tag-line::after {
+.tag-minor .tag-line::after,
+.tally .tag-line,
+.tally .tag-line::after {
   background: var(--line-strong);
 }
 .tag.hover,

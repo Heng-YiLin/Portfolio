@@ -396,8 +396,34 @@ function viewArea(kind) {
   return { x: 0, y: HUD, w: W - panel, h: H - HUD }
 }
 
+// a bug turret's tally, up while the pointer is on it (world.js, labels.tally): a
+// call-out like the others, but only text. It isn't in the accessibility tree: it
+// is a flourish, and nothing there can be opened.
+const tally = document.createElement('div')
+tally.className = 'tally'
+tally.setAttribute('aria-hidden', 'true')
+tally.innerHTML = '<span class="tag-line"></span><span class="tag-text"></span>'
+tagsEl.append(tally)
+let tallied = -1
+function placeTally(l) {
+  if (tally._on !== !!l) tally.classList.toggle('show', (tally._on = !!l))
+  if (!l) return
+  if (l.n !== tallied) {
+    tallied = l.n
+    tally.lastChild.textContent = `${l.n} bug${l.n === 1 ? '' : 's'} fixed`
+    sizes.delete(tally)
+  }
+  tally.style.transform = `translate3d(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px, 0)`
+  // inside the screen (8 px in) and below the HUD, as the other chips
+  const c = chipSize(tally)
+  const half = c.w / 2
+  const shift = Math.max(8 - (l.x - half), Math.min(0, innerWidth - 8 - (l.x + half)))
+  set(tally, shift, Math.min(c.lift, Math.max(0, hudBottom() + 8 - (l.y - c.lift - c.h))), 0)
+}
+
 let zoomed = null
 function placeTags(labels) {
+  placeTally(labels.tally)
   // zoomed in past the overview: the quieter labels come back on phones
   const z = labels.zoom > 1.4
   if (z !== zoomed) {

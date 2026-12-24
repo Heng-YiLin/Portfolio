@@ -930,12 +930,12 @@ const STATIONS = [
   // the hangar's part is carried in: the unpacker walks it to the hatch by the nose
   // (carry: where they stand to put it in), then walks back
   { id: 'boeing', branch: [2.6, 0.75], end: [1.25, 0.75], worker: [1.5, 0.05], drop: [1.62, 0.42], load: [0.6, 0.44, 0.16], carry: [0.86, 0.25], part: 'avionics', cage: [1.9, 1.75] },
-  // the garden's spur runs in off the left run to the plinth's west edge, north of
-  // the floor inspector's spot (commons.js) so its pusher is clear of them. Its
+  // the garden's spur runs in off the left run to the plinth's west edge, its pusher
+  // between the second drone pad and Fit-Quest's spur across the line. Its
   // unpacker is the gardener: sets the box down on the gravel (dropY, the plinth's
   // top), carries the seedling to the raised bed and plants it, cages the box on the
   // floor by the belt (turned to fit between), then tends the trees (GARDEN_TEND)
-  { id: 'garden', branch: [-1.41, -0.2], end: [-0.92, -0.2], worker: [-0.56, -0.06], drop: [-0.42, 0.22], dropY: PLINTH_TOP, load: [-0.2, 0.17, -0.29], carry: [-0.22, -0.06], part: 'pot', cage: [-0.965, 0.33], cageYaw: Math.PI / 2, garden: true },
+  { id: 'garden', branch: [-1.39, 0.4], end: [-0.99, 0.4], worker: [-0.6, 0.18], drop: [-0.42, 0.43], dropY: PLINTH_TOP, load: [-0.2, 0.17, -0.45], carry: [-0.22, -0.22], part: 'pot', cage: [-0.975, -0.1], cageYaw: Math.PI / 2, garden: true },
 ]
 
 // The gardener's round between boxes, in seconds after their box reached the
@@ -943,18 +943,18 @@ const STATIONS = [
 // garden as the stations' are: walk to the lemon tree, kneel for the can, water
 // the tree, put the can down, walk to the bonsai and prune it, walk to the bed and
 // work it on one knee, and walk back to meet the next box
-const GARDEN_CAN = [0.2, -0.12] // where it waters the lemon tree from, the can at its feet
+const GARDEN_CAN = [0.12, -0.16] // where it waters the lemon tree from, the can at its feet
 const GARDEN_TEND = [
   { to: 6.6, at: 'wp' },
   { to: 9.8, walk: ['wp', GARDEN_CAN] },
-  { to: 11.0, at: GARDEN_CAN, face: [0.42, -0.24], pose: 'pick', take: 10.4 },
-  { to: 15.0, at: GARDEN_CAN, face: [0.42, -0.24], pose: 'water' },
-  { to: 16.2, at: GARDEN_CAN, face: [0.42, -0.24], pose: 'pick', put: 15.6 },
-  { to: 17.8, walk: [GARDEN_CAN, [0.08, 0.26]] },
-  { to: 22.8, at: [0.08, 0.26], face: [0.33, 0.25], pose: 'prune' },
-  { to: 24.5, walk: [[0.08, 0.26], [-0.22, -0.06]] },
-  { to: 29.0, at: [-0.22, -0.06], face: [-0.2, -0.29], pose: 'pat' },
-  { to: 30.5, walk: [[-0.22, -0.06], 'wp'] },
+  { to: 11.0, at: GARDEN_CAN, face: [0.45, -0.3], pose: 'pick', take: 10.4 },
+  { to: 15.0, at: GARDEN_CAN, face: [0.45, -0.3], pose: 'water' },
+  { to: 16.2, at: GARDEN_CAN, face: [0.45, -0.3], pose: 'pick', put: 15.6 },
+  { to: 17.8, walk: [GARDEN_CAN, [0.12, 0.37]] },
+  { to: 22.8, at: [0.12, 0.37], face: [0.42, 0.36], pose: 'prune' },
+  { to: 24.5, walk: [[0.12, 0.37], [-0.22, -0.22]] },
+  { to: 29.0, at: [-0.22, -0.22], face: [-0.2, -0.45], pose: 'pat' },
+  { to: 30.5, walk: [[-0.22, -0.22], 'wp'] },
   { to: CYCLE, at: 'wp' },
 ]
 
