@@ -17,7 +17,7 @@
 // Everything else here (the runway, where things stand, the launch) is layout
 // and motion, all on the factory's clock: any t is drawable.
 import { BufferGeometry, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, Mesh, ShaderMaterial, Shape, Vector2 } from 'three'
-import { ACCENT, box, clay, cyl, mesh, paint, rbox } from './kit.js'
+import { ACCENT, box, clay, cyl, mesh, paint } from './kit.js'
 
 /* ------------------------------------------------------------ model seams */
 
@@ -240,7 +240,7 @@ export function setGear(plane, k) {
 export function radar() {
   const S = 1.4 // its scale: big enough to read beside the aircraft at overview zoom
   const g = new Group()
-  g.add(rbox(0.26 * S, 0.12 * S, 0.26 * S, 0.02 * S, clay(0xb3bac2), { pos: [0, 0.06 * S, 0] }))
+  g.add(box(0.26 * S, 0.12 * S, 0.26 * S, clay(0xb3bac2), { pos: [0, 0.06 * S, 0] }))
   g.add(cyl(0.035 * S, 0.045 * S, 0.5 * S, steel, { pos: [0, 0.37 * S, 0] }, 12))
   const spin = new Group()
   spin.userData.live = true
@@ -253,7 +253,7 @@ export function radar() {
   const A = 0.62
   arc.absarc(0, 0, R, -A, A, false)
   arc.absarc(0, 0, R - 0.03 * S, A, -A, true)
-  const reflector = new ExtrudeGeometry(arc, { depth: 0.13 * S, bevelEnabled: false, curveSegments: 10 })
+  const reflector = new ExtrudeGeometry(arc, { depth: 0.13 * S, bevelEnabled: false, curveSegments: 6 })
     .rotateX(-Math.PI / 2) // the ring in plan, its band 0.13 high
     .translate(-R + 0.06 * S, -0.065 * S, 0)
   const head = new Group()
@@ -388,7 +388,7 @@ export function smallRack() {
   const D = 0.16
   const H = 0.28
   g.add(box(W + 0.02, 0.03, D + 0.02, dark, { pos: [0, 0.015, 0] }))
-  g.add(rbox(W, H, D, 0.012, clay(0xb3bac2), { pos: [0, 0.03 + H / 2, 0] }))
+  g.add(box(W, H, D, clay(0xb3bac2), { pos: [0, 0.03 + H / 2, 0] }))
   g.add(box(W + 0.03, 0.015, D + 0.04, clay(0x8c949e), { pos: [0, 0.03 + H + 0.008, 0.01] })) // the hood
   // the door on the +z face: a panel, a vent and a handle
   g.add(box(W - 0.04, H - 0.04, 0.008, clay(0xc9ced4), { pos: [0, 0.03 + H / 2, D / 2 + 0.002] }))
@@ -413,7 +413,7 @@ export function bench() {
   g.add(box(0.02, 0.05, 0.05, dark, { pos: [L / 2 - 0.06, Y + 0.025, D / 2 + 0.0] }))
   g.add(cyl(0.006, 0.006, 0.08, steel, { pos: [L / 2 - 0.06, Y + 0.02, D / 2 + 0.03], rot: [0, 0, Math.PI / 2] }, 6))
   // the toolbox: a box with a handle on its lid
-  g.add(rbox(0.14, 0.06, 0.08, 0.008, dark, { pos: [-L / 2 + 0.11, Y + 0.03, -0.02] }))
+  g.add(box(0.14, 0.06, 0.08, dark, { pos: [-L / 2 + 0.11, Y + 0.03, -0.02] }))
   g.add(box(0.08, 0.012, 0.012, steel, { pos: [-L / 2 + 0.11, Y + 0.07, -0.02] }))
   return { group: g }
 }

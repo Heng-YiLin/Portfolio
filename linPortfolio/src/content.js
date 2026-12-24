@@ -16,7 +16,7 @@ export const profile = {
 }
 
 // kind: 'about' (the desk and the noticeboard), 'project' or 'hobby'.
-// Optional: stack (list of tools), list (rows of { brand, name }), links ({ label, href }).
+// Optional: points (a bullet list), stack (list of tools), list (rows of { brand, name }), links ({ label, href }).
 export const items = [
   {
     id: 'henry',
@@ -64,6 +64,13 @@ export const items = [
       'Diversity Prize, UQ Innovation Showcase 2024.',
       'A hybrid system designed to alleviate loneliness experienced by immigrant parents by facilitating community engagement through both mobile and physical interactions. The system combines a mobile application with physical screens placed in schools to support meaningful connections and interactions between parents.',
     ],
+    points: [
+      'A team project: I was on the coding and implementation side.',
+      'We built the prototype for phones and the physical screens in React Native and Expo.',
+      'The working backend runs a forum, user profiles, friends, events and a word cloud on PostgreSQL.',
+      'The team took it from research through rounds of user evaluation.',
+    ],
+    stack: ['React Native', 'Expo', 'JavaScript', 'PostgreSQL'],
     links: [{ label: 'Showcase article', href: 'https://eecs.uq.edu.au/article/2024/11/celebrating-power-bright-ideas-innovation-showcase' }],
   },
   {
@@ -72,7 +79,11 @@ export const items = [
     title: 'Fit-Quest',
     tag: 'Jun 2024 to Dec 2024',
     body: ['High distinction, Web/Mobile Programming.', 'Developed a gym tracking app and website with location, QR code and backend features.'],
-    stack: ['React.js', 'React Native'],
+    points: [
+      'Tracks workouts and exercises, with saved routines and a stats page.',
+      'Hosted the PostgreSQL backend on AWS EC2, so several users and devices share the same data.',
+    ],
+    stack: ['React.js', 'React Native', 'PostgreSQL', 'AWS'],
   },
   {
     id: 'boeing',
@@ -91,6 +102,7 @@ export const items = [
     body: [
       'Machine learning models that flag illicit Bitcoin transactions in the Elliptic dataset, tuned for high recall. Compares logistic regression, random forest and XGBoost.',
     ],
+    points: ['Trained on the Elliptic dataset from Kaggle, with 200k+ nodes and edges.', 'Reached a top accuracy of about 92%.'],
     stack: ['Python', 'scikit-learn', 'XGBoost', 'pandas', 'Jupyter'],
   },
   {
@@ -154,9 +166,10 @@ export const items = [
 export const education = [
   {
     title: 'Bachelor of Engineering (Software) (Hons), University of Queensland',
-    dates: '2018 to 2025',
+    dates: 'Feb 2018 to Dec 2025',
     points: [
       'Thesis: Interactive Causal Loop Diagram GUI using the QSEM framework (High Distinction)',
+      'VoteSwiper, an Advanced HCI project on social organisation and democracy (2024, High Distinction): led it from research to an interactive Figma prototype and user testing',
     ],
   },
 ]
@@ -173,8 +186,9 @@ export const awards = [
 ]
 
 export const skills = [
-  { label: 'Languages', text: 'TypeScript, JavaScript, Python' },
-  { label: 'Frameworks and tools', text: 'React, React Native, Expo, React Flow, Firebase, Postgres, Git' },
+  { label: 'Languages', text: 'TypeScript, JavaScript, Python, SQL, Java, C, PHP, HTML and CSS' },
+  { label: 'Frameworks and tools', text: 'React, React Native, Expo, React Flow, Tailwind, Firebase, PostgreSQL, PostgREST, AWS, Git' },
+  { label: 'Data and machine learning', text: 'scikit-learn, XGBoost, pandas, NumPy' },
   { label: 'Focus areas', text: 'Interactive UIs, system modelling tools, mobile UX, data visualisation' },
 ]
 

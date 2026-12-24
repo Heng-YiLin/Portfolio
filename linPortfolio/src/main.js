@@ -31,6 +31,7 @@ function jobHTML(e) {
 
 function extras(item) {
   let html = ''
+  if (item.points) html += `<ul class="job-points">${item.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
   if (item.stack) html += `<p class="stack"><span class="label">Built with</span> ${item.stack.map(esc).join(', ')}</p>`
   if (item.list) {
     html += `<ul class="rows">${item.list.map((r) => `<li><span>${esc(r.brand)}</span><strong>${esc(r.name)}</strong></li>`).join('')}</ul>`
@@ -92,7 +93,7 @@ for (const item of items) {
 
 /* ---- index menu and call-out labels ---- */
 
-indexMenu.querySelector('ul').innerHTML = items
+indexMenu.querySelector('.index-items').innerHTML = items
   .map((i) => `<li><a href="#/${i.id}" data-id="${i.id}"><strong>${esc(i.title)}</strong><span>${esc(i.tag)}</span></a></li>`)
   .join('')
 
@@ -113,11 +114,103 @@ const tagById = Object.fromEntries(tags.map((t) => [t.dataset.id, t]))
 function setIndex(open) {
   indexMenu.hidden = !open
   indexBtn.setAttribute('aria-expanded', String(open))
-  if (open) indexMenu.querySelector('a')?.focus()
+  if (!open) return
+  findEl.value = ''
+  find()
+  // no keyboard popping up over the list on a touch screen: tap the box for that
+  if (matchMedia('(pointer: coarse)').matches) indexMenu.querySelector('a')?.focus()
+  else findEl.focus()
 }
 indexBtn.addEventListener('click', () => setIndex(indexMenu.hidden))
 indexMenu.addEventListener('click', (e) => {
   if (e.target.closest('a')) setIndex(false)
+})
+
+// The Index is also a search (Ctrl/Cmd K): it filters the items by title, copy and
+// what they were built with, and offers the site's few settings. Every word typed
+// must start a word in the item. A match on a tool says so under the title.
+const findEl = document.getElementById('index-find')
+const noneEl = indexMenu.querySelector('.index-none')
+const plain = (s) => ` ${s.toLowerCase().replace(/[^a-z0-9+#]+/g, ' ')} `
+const indexRows = [...indexMenu.querySelectorAll('.index-items li')].map((li, k) => {
+  const i = items[k]
+  const jobs = i.id === 'work' ? [...experience, ...education, ...awards] : experience.filter((e) => e.id === i.experienceId)
+  const tools = [...(i.stack ?? []), ...(i.id === 'work' ? skills.flatMap((s) => s.text.split(', ')) : [])]
+  const more = [
+    ...jobs.flatMap((e) => [e.role, e.org, e.title, e.issuer, ...(e.points ?? [])]),
+    ...(i.list ?? []).flatMap((r) => [r.brand, r.name]),
+    ...(i.id === 'henry' ? ['contact email linkedin github books', ...books.flatMap((b) => [b.title, b.author])] : []),
+  ]
+  return { li, sub: li.querySelector('span'), tag: i.tag, tools, title: plain(i.title), text: plain([i.title, i.tag, ...i.body, ...(i.points ?? []), ...tools, ...more].filter(Boolean).join(' ')) }
+})
+const ACTIONS = [
+  { label: () => (isNight() ? 'Switch to day' : 'Switch to night'), words: 'dark mode light theme day night lights', run: () => themeBtn.click() },
+  { label: () => (labelsOff() ? 'Show labels' : 'Hide labels'), words: 'labels names show hide', run: () => labelsBtn.click() },
+  { label: () => 'Home view', words: 'home view reset camera overview', run: () => (go(null), world?.view('home')) },
+  { label: () => 'Read it as a page', words: 'list page text plain read accessible', run: () => (location.href = '?list') },
+]
+const actionsEl = indexMenu.querySelector('.index-actions')
+actionsEl.innerHTML = ACTIONS.map(() => '<li><button type="button"></button></li>').join('')
+const actionRows = [...actionsEl.children].map((li, k) => ({ li, a: ACTIONS[k], btn: li.firstElementChild }))
+actionRows.forEach(({ a, btn }) =>
+  btn.addEventListener('click', () => {
+    setIndex(false)
+    indexBtn.focus()
+    a.run()
+  }),
+)
+function find() {
+  const words = plain(findEl.value).trim().split(' ').filter(Boolean)
+  const has = (text) => words.every((w) => text.includes(` ${w}`))
+  let n = 0
+  for (const r of indexRows) {
+    const hit = has(r.text)
+    r.li.hidden = !hit
+    if (hit) n++
+    // the tools that match every word, or failing that any of them
+    const by = (how) => r.tools.filter((t) => words[how]((w) => plain(t).includes(` ${w}`)))
+    const tools = !words.length || has(r.title) ? [] : by('every').length ? by('every') : by('some')
+    r.sub.textContent = tools.length ? `Uses ${tools.join(', ')}` : r.tag
+  }
+  // title matches first
+  const list = indexRows[0].li.parentElement
+  for (const r of words.length ? [...indexRows].sort((a, b) => has(b.title) - has(a.title)) : indexRows) list.append(r.li)
+  let m = 0
+  for (const { li, a, btn } of actionRows) {
+    btn.textContent = a.label()
+    li.hidden = !has(plain(`${a.label()} ${a.words}`))
+    if (!li.hidden) m++
+  }
+  noneEl.hidden = n + m > 0
+  actionsEl.hidden = !m
+  return n + m
+}
+findEl.addEventListener('input', () => {
+  const n = find()
+  announce(`${n} result${n === 1 ? '' : 's'}`)
+})
+const indexStops = () => [...indexMenu.querySelectorAll('li:not([hidden]) > a, li:not([hidden]) > button')]
+indexMenu.addEventListener('keydown', (e) => {
+  const stops = indexStops()
+  const at = stops.indexOf(document.activeElement)
+  if (e.key === 'Enter' && e.target === findEl) {
+    e.preventDefault()
+    if (findEl.value.trim() && !e.isComposing) stops[0]?.click()
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    const to = at + (e.key === 'ArrowDown' ? 1 : -1)
+    if (to < 0) findEl.focus()
+    else stops[Math.min(to, stops.length - 1)]?.focus()
+  }
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || body.dataset.mode === 'list') return
+  e.preventDefault()
+  setIndex(indexMenu.hidden)
+  if (indexMenu.hidden) indexBtn.focus()
+})
+document.addEventListener('pointerdown', (e) => {
+  if (!indexMenu.hidden && !e.target.closest('#index-menu, #index-toggle')) setIndex(false)
 })
 
 /* ---- view angles: the home button and the views menu (the cube is the world's) ---- */
@@ -309,6 +402,30 @@ labelsBtn.addEventListener('click', () => {
     else localStorage.removeItem('labels')
   } catch {}
   announce(off ? 'Labels hidden' : 'Labels shown')
+})
+
+// the night switch in the HUD: data-theme="night" on <html> swaps the colour
+// tokens (style.css) and the world fades to night with its lamps on (night.js).
+// The inline script in index.html applies a saved 'night' before the first paint.
+const themeBtn = document.getElementById('theme-toggle')
+const isNight = () => document.documentElement.dataset.theme === 'night'
+const syncThemeBtn = () => {
+  themeBtn.setAttribute('aria-pressed', String(isNight()))
+  themeBtn.title = isNight() ? 'Switch to day' : 'Switch to night'
+  document.querySelector('meta[name="theme-color"]').content = isNight() ? '#141c28' : '#eef1f4'
+}
+syncThemeBtn()
+themeBtn.addEventListener('click', () => {
+  const on = !isNight()
+  if (on) document.documentElement.dataset.theme = 'night'
+  else delete document.documentElement.dataset.theme
+  syncThemeBtn()
+  world?.setNight(on)
+  try {
+    if (on) localStorage.setItem('theme', 'night')
+    else localStorage.removeItem('theme')
+  } catch {}
+  announce(on ? 'Night' : 'Day')
 })
 
 tagsEl.addEventListener('click', (e) => {
@@ -559,6 +676,7 @@ async function start() {
   world = createWorld(canvas, {
     items,
     viewArea,
+    night: isNight(),
     cubeEl: document.getElementById('view-cube'),
     // a tap that only woke the faded labels opens nothing
     onSelect: (id) => !takeSwallowed() && go(id),
@@ -572,6 +690,7 @@ async function start() {
     },
   })
   body.dataset.mode = 'world'
+  world.setNight(isNight()) // in case it was switched while loading
   // the intro card closing frees up the left of the screen: reframe the overview
   new MutationObserver(() => world?.refit()).observe(body, { attributes: true, attributeFilter: ['data-intro'] })
   if (import.meta.env.DEV) window.__world = world // for screenshots and checks in dev

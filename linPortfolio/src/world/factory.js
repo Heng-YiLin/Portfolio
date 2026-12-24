@@ -541,6 +541,7 @@ function truck() {
   const g = new Group() // built along +x with the cab at +x and the rear door at -x
   g.userData.live = true
   const { len, w, bed } = TRUCK
+  g.userData.beam = { front: len / 2, width: w } // its headlamps at night (night.js)
   const shell = clay(0xc2c8cf)
   const rear = -len / 2
   g.add(box(len - 0.1, 0.08, w - 0.16, darkMat, { pos: [0, 0.2, 0] }))

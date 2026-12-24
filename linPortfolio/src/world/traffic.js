@@ -45,6 +45,9 @@ const prism = (pts, width, mat, opts) => {
   return mesh(g, mat, opts)
 }
 
+// headlamps at night (night.js): where the beam starts and how wide it is
+const beam = (g, { len, w }) => ((g.userData.beam = { front: len / 2, width: w * 1.3 }), g)
+
 function car(body) {
   const g = new Group()
   const { len, w } = KINDS.car
@@ -104,11 +107,15 @@ function bus(body) {
   for (const x of [-0.33, 0.37]) for (const s of [-1, 1]) wheel(g, 0.075, x, s * (w / 2 - 0.03))
   return g
 }
-const BUILD = { car, van, lorry }
+const BUILD = {
+  car: (body) => beam(car(body), KINDS.car),
+  van: (body) => beam(van(body), KINDS.van),
+  lorry: (body) => beam(lorry(body), KINDS.lorry),
+}
 // the visitors' car (wheels at x -0.24 and 0.24) and the shuttle bus, in the
 // traffic's style, for arrivals.js
-export const visitorCar = (body) => car(body)
-export const visitorBus = (body) => bus(body)
+export const visitorCar = (body) => BUILD.car(body)
+export const visitorBus = (body) => beam(bus(body), BUS)
 export const CLAY_GREYS = GREYS
 
 // a stable pseudo-random number in [0, 1) from two numbers

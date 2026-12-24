@@ -29,6 +29,8 @@ import { KIT_BOXES, L, LAUNCH_EVERY, launchPose, runwayPieces } from './airfield
 import { COMMONS_FLOOR, COMMONS_PEOPLE, commonsPieces } from './commons.js'
 import { createFire } from './fire.js'
 import { TURRETS, createTurrets } from './turrets.js'
+import { LAMPS, LAMP_HEAD, lampParts } from './lamps.js'
+import { NIGHT_S, createNight } from './night.js'
 import { createInk } from './ink.js'
 import { HIDDEN, createBatches } from './batch.js'
 import { createWorker, workerMeshes } from './workers.js'
@@ -85,6 +87,23 @@ const TRAFFIC = [
   { role: 'fix', pos: [1.2, 0, 3.27], rot: Math.PI, hat: true, phase: 3 },
 ]
 
+// the lamps' light at night (night.js): each kind's pool on the floor (how far in
+// front of its post, radius, strength) and its halo's size
+const POOLS = {
+  street: { ahead: 0.55, r: 3.4, power: 1.0, halo: 1.0 },
+  work: { ahead: 0.5, r: 3.1, power: 0.95, halo: 0.85 },
+}
+// light with no lamp of its own to stand on the floor: Henry's desk lamp, a wash
+// down the thesis board, the spill of the Fortus phone's screen, and the runway's edge lights (small dots)
+const SPOTS = [
+  { x: 0, z: -0.45, r: 2.3, power: 1.0 },
+  { x: layout.thesis[0], z: layout.thesis[1] + 0.6, r: 1.9, power: 1.1 }, // the whiteboard, lit to be read
+  { x: layout.fortus[0], z: layout.fortus[1] + 0.75, r: 1.3, power: 0.35, cool: true },
+  ...[-9.32, -8.08].flatMap((x) =>
+    [-1.5, -2.9, -4.3, -5.7, -7.1, -8.4].filter((z) => x < -9 || z < -3.7).map((z) => ({ x, z, r: 0.6, power: 0.35, blue: true, dot: [x, 0.04, z] })),
+  ),
+]
+
 function floorTexture() {
   // one tile of the build plate: 0.5-unit squares with a heavier line every 2 units
   const tex = textTexture(256, 256, (ctx, w, h) => {
@@ -101,7 +120,7 @@ function floorTexture() {
   return tex
 }
 
-export function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, onReady, viewArea, cubeEl, onView }) {
+export function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, onReady, viewArea, cubeEl, onView, night: startNight = false }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
@@ -109,7 +128,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
 
   const scene = new Scene()
   scene.background = new Color(PAPER)
-  scene.add(new HemisphereLight(0xffffff, 0xa9b3be, 2.2))
+  const hemi = new HemisphereLight(0xffffff, 0xa9b3be, 2.2)
+  scene.add(hemi)
   const sun = new DirectionalLight(0xffffff, 1.15)
   sun.position.set(-6, 12, 7)
   sun.castShadow = true
@@ -130,6 +150,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     shadow: false,
   })
   floor.userData.noEdges = true
+  floor.material.userData.night = true // unlit, but it still goes dark (night.js)
   scene.add(floor)
   // the grid is unlit, so shadows land on a shadow-only layer just above it
   const catcher = mesh(new PlaneGeometry(FLOOR, FLOOR), new ShadowMaterial({ opacity: 0.16, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }), {
@@ -271,6 +292,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   })
   scene.add(fire.mesh)
   const turrets = createTurrets() // a bug turret at each corner (turrets.js)
+  const lamps = lampParts() // street lamps and work lights (lamps.js)
   // static parts are merged in rings out from the middle, so the intro can still
   // grow them ring by ring at a handful of draw calls a ring
   const rings = new Map()
@@ -279,9 +301,9 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   // the Boeing airfield's runway, behind its bay (noFrame: not in the overview's fit)
   const runway = runwayPieces(...layout.boeing)
   // the commons: a meeting table, a hot desk and a coffee counter (commons.js)
-  for (const part of [...factory.parts, ...fire.parts, ...turrets.parts, runway, commonsPieces()]) {
+  for (const part of [...factory.parts, ...fire.parts, ...turrets.parts, ...lamps, runway, commonsPieces()]) {
     if (!part.userData.noFrame) framed.union(new Box3().setFromObject(part))
-    if (import.meta.env.DEV && !part.userData.live && !part.userData.noFrame && !part.userData.dock) {
+    if (import.meta.env.DEV && !part.userData.live && (!part.userData.noFrame || part.userData.lamp) && !part.userData.dock) {
       const b = new Box3().setFromObject(part)
       if (b.max.y > 0.06) obstacles.push(b)
     }
@@ -314,6 +336,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   floors.push(...factory.decks)
   floors.push(COMMONS_FLOOR) // the commons' plinth
   const grounded = workers.filter((wk) => wk.grounded)
+  const lampHits = new Map() // dev, [lamps]: a figure at a lamp's foot
   // dev: every grounded figure's feet (or knees) on the floor under it, sampled
   // across a cycle: logs [feet] clear or the offenders
   if (import.meta.env.DEV) {
@@ -337,6 +360,20 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       fire.post(tt, false)
       for (const wk of grounded) standOn(wk)
       scene.updateMatrixWorld()
+      // no figure walks into a lamp's foot (the heads are over their heads)
+      for (const wk of grounded) {
+        if (wk.group.scale.x < 1e-3) continue
+        const p = wk.group.getWorldPosition(new Vector3())
+        for (const l of LAMPS) {
+          const h = (l.kind === 'street' ? 0.06 : 0.1) + 0.08
+          const dx = p.x - l.x
+          const dz = p.z - l.z
+          const u = dx * Math.cos(l.yaw) - dz * Math.sin(l.yaw)
+          const v = dx * Math.sin(l.yaw) + dz * Math.cos(l.yaw)
+          const key = `${wk.role} ${l.kind} ${l.x},${l.z}`
+          if (Math.abs(u) < h && Math.abs(v) < h && !lampHits.has(key)) lampHits.set(key, `${wk.role} at the ${l.kind} lamp ${l.x},${l.z} (${p.x.toFixed(2)},${p.z.toFixed(2)} t ${tt.toFixed(1)})`)
+        }
+      }
       // the Boeing launch: no figure, kit or drone in the aircraft's way
       const ld = factory.loads('boeing')
       if (((ld.n % LAUNCH_EVERY) + LAUNCH_EVERY) % LAUNCH_EVERY === 0 && ld.since > L.back && ld.since < L.gone) {
@@ -490,6 +527,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     .then((c) => {
       cat = c
       cat.object.visible = false
+      night.adopt(cat.object)
       scene.add(cat.object)
       dirty = true
     })
@@ -498,6 +536,24 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const ink = createInk(scene)
   // and the merged clay of every object, ring and moving part in a few (batch.js)
   const clayBatch = createBatches(scene)
+  // the dark theme's night (night.js): the lamps' pools, halos and headlamps
+  const beamed = []
+  scene.traverse((o) => o.userData.beam && beamed.push(o))
+  const night = createNight({
+    scene,
+    hemi,
+    sun,
+    catcher,
+    vehicles: beamed,
+    spots: SPOTS,
+    lamps: LAMPS.map(({ kind, x, z, yaw }) => {
+      const { ahead, r, power, halo } = POOLS[kind]
+      const head = LAMP_HEAD[kind]
+      const cx = Math.cos(yaw)
+      const cz = -Math.sin(yaw)
+      return { x: x + cx * ahead, z: z + cz * ahead, r, power, halo, head: [x + cx * head.x, head.y, z + cz * head.x] }
+    }),
+  })
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
   // dev: sweep the truck's footprint along its whole route against every object,
   // belt and plinth, and the barrier posts (separating axes, in plan)
@@ -601,6 +657,82 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     if (!bugN) near.set('bugs', 'no bugs seen at all')
     if (close) near.set('fly', `the fly-by ${close.d.toFixed(2)} from the courier at T ${close.T.toFixed(1)}`)
     console.info(near.size ? `[drone sweep] ${near.size} contacts:\n${[...near.values()].slice(0, 12).join('\n')}` : '[drone sweep] clear (both pads, and the fly-by, the printed drone and the bugs kept 1.0 from every flier)')
+    // [lamps]: every lamp clear of the figures (above), the objects, belts and
+    // plinths, the roads and kerbs (so of every vehicle), the fliers and the launch,
+    // and each work light's lit face turned to the house view
+    {
+      const hits = [...lampHits.values()]
+      const lampBoxes = lamps.map((g) => new Box3().setFromObject(g))
+      const others = solids.filter((b) => !lampBoxes.some((lb) => lb.equals(b)))
+      const name = (l) => `the ${l.kind} lamp at ${l.x},${l.z}`
+      const home = new Vector3(Math.cos(PITCH) * Math.sin(YAW), Math.sin(PITCH), Math.cos(PITCH) * Math.cos(YAW))
+      LAMPS.forEach((l, i) => {
+        const b = lampBoxes[i]
+        // objects, belts, plinths (plan, 0.03 apart)
+        others.forEach((o, j) => {
+          if (b.min.x < o.max.x + 0.03 && b.max.x > o.min.x - 0.03 && b.min.z < o.max.z + 0.03 && b.max.z > o.min.z - 0.03 && b.min.y < o.max.y && b.max.y > o.min.y)
+            hits.push(`${name(l)} against box ${j} (${o.min.x.toFixed(2)}..${o.max.x.toFixed(2)}, ${o.min.z.toFixed(2)}..${o.max.z.toFixed(2)})`)
+        })
+        // on the bare floor, off every plinth and its lip
+        const f = l.kind === 'street' ? 0.06 : 0.1
+        for (const [cx, cz] of [[-f, -f], [f, -f], [-f, f], [f, f], [0, 0]]) {
+          const x = l.x + cx
+          const z = l.z + cz
+          if (groundAt(x, z) > 0.001 || onEdge(x, z)) hits.push(`${name(l)} on a plinth or its lip at ${x.toFixed(2)},${z.toFixed(2)}`)
+        }
+        // off the roads and their kerbs: the vehicles keep to them
+        const overMain = b.max.z > 7.7 - 1.0 - 0.02 && b.min.z < 7.7 + 1.0 + 0.02 // factory.js: MAIN_Z, MAIN_W
+        const overLab = b.max.x > 9.9 - 1.2 - 0.02 && b.min.x < 9.9 + 1.2 + 0.02 && b.max.z > -7 // and ROAD_X, ROAD_W
+        if (overMain || overLab) hits.push(`${name(l)} over the ${overMain ? 'main' : 'lab'} road (${b.min.x.toFixed(2)}..${b.max.x.toFixed(2)}, ${b.min.z.toFixed(2)}..${b.max.z.toFixed(2)})`)
+        for (const [px, pz] of factory.kerbPoints) if (px > b.min.x - 0.03 && px < b.max.x + 0.03 && pz > b.min.z - 0.03 && pz < b.max.z + 0.03) {
+          hits.push(`${name(l)} on the kerb at ${px.toFixed(2)},${pz.toFixed(2)}`)
+          break
+        }
+        // the lit face toward the house view
+        if (l.kind === 'work') {
+          const n = new Vector3(Math.cos(l.yaw), 0, -Math.sin(l.yaw)).multiplyScalar(Math.cos(0.35)).setY(-Math.sin(0.35))
+          if (n.dot(home) < 0.1) hits.push(`${name(l)}: its lit face is turned away from the house view (${n.dot(home).toFixed(2)})`)
+        }
+      })
+      // the fliers: the courier, the printed drone and the bugs (0.25 clear of a
+      // lamp, four hours), and the fly-by (the drone sweep has it against the boxes)
+      const grow = lampBoxes.map((b) => b.clone().expandByScalar(0.25))
+      const inLamp = (o, who, T) => {
+        const i = grow.findIndex((b) => b.containsPoint(new Vector3(o.x, o.y, o.z)))
+        if (i >= 0 && !hits.some((h) => h.startsWith(who))) hits.push(`${who} at ${name(LAMPS[i])}, T ${T.toFixed(1)}`)
+      }
+      for (let T = 0; T < 14400; T += 0.1) {
+        const c = factory.courierAt(T)
+        if (c) inLamp(c, 'the courier', T)
+        const pd = factory.printedAt(T)
+        if (pd) inLamp(pd, 'the printed drone', T)
+        for (const bug of turrets.bugsAt(T)) inLamp(bug, 'a bug', T)
+        const f = factory.flyAt(T, {})
+        if (f.on) inLamp(f, 'the fly-by', T)
+      }
+      // the aircraft's roll and climb: its plan cross, 0.15 clear, while under a lamp's top
+      const [ox, oz] = layout.boeing
+      for (let s = L.back; s < L.gone; s += 0.02) {
+        const a = launchPose(s, {})
+        if (a.y > 1.5) continue
+        const hx = Math.cos(a.yaw)
+        const hz = -Math.sin(a.yaw)
+        LAMPS.forEach((l, i) => {
+          const b = lampBoxes[i]
+          for (const [x, z] of [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.min.x, b.max.z], [b.max.x, b.max.z], [l.x, l.z]]) {
+            const dx = x - (ox + a.x)
+            const dz = z - (oz + a.z)
+            const u = dx * hx + dz * hz
+            const v = -dx * hz + dz * hx
+            if ([[-0.03, 1.9, 0.32], [-0.12, 0.46, 1.22], [-0.72, 0.4, 0.62]].some(([cc, ll, ww]) => Math.abs(u - cc) < ll / 2 + 0.15 && Math.abs(v) < ww / 2 + 0.15)) {
+              if (!hits.some((h) => h.startsWith('the aircraft'))) hits.push(`the aircraft over ${name(l)} at ${s.toFixed(2)} s`)
+              return
+            }
+          }
+        })
+      }
+      console.info(hits.length ? `[lamps] ${hits.length} offenders:\n${hits.slice(0, 16).join('\n')}` : `[lamps] clear (${LAMPS.length} lamps: figures, objects, belts, plinths, roads, fliers, the launch; lit faces to the house view)`)
+    }
   }
   // the overview fits the content (objects, belts, the truck at the dock), not the
   // whole floor
@@ -1050,7 +1182,18 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   /* ---- frame loop ---- */
   const timer = new Timer()
   const inkColor = new Color(INK)
+  const DAY_ACCENT = new Color(ACCENT)
+  const NIGHT_ACCENT = new Color(0x8fb0ff) // hovered edges, light enough for the dark
   const accentColor = new Color(ACCENT)
+  let nightK = startNight ? 1 : 0 // 0 day, 1 night
+  let nightTo = nightK
+  function applyNight() {
+    night.set(nightK)
+    cube?.night(nightK)
+    accentColor.lerpColors(DAY_ACCENT, NIGHT_ACCENT, nightK)
+    dirty = true
+  }
+  applyNight()
   const proj = new Vector3()
   let t = 0
   const labels = entries.map((e) => ({ id: e.id, x: 0, y: 0 }))
@@ -1077,6 +1220,11 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
         tween = null
       }
       apply()
+    }
+    if (nightK !== nightTo) {
+      const step = still ? 1 : dt / NIGHT_S
+      nightK = nightTo > nightK ? Math.min(nightTo, nightK + step) : Math.max(nightTo, nightK - step)
+      applyNight()
     }
     stepIntro(dt)
     if (builds.done && visitorCount !== undefined && !factory.arrivals.started()) {
@@ -1121,6 +1269,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     fire.draw(t, still)
     ink.sync()
     clayBatch.sync()
+    night.sync()
     labels.forEach((l, i) => {
       proj.copy(entries[i].anchor).project(camera)
       l.x = (proj.x * 0.5 + 0.5) * size.w
@@ -1180,6 +1329,11 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       goTo(overview, 1.2, easeInOutQuint)
     },
     setHovered,
+    // the dark theme: fade to night, or back to day (at once with reduced motion)
+    setNight(on) {
+      nightTo = on ? 1 : 0
+      dirty = true
+    },
     // the free screen area changed (the intro card went away): reframe the
     // overview, and glide to it if nobody has moved the camera yet
     refit() {
