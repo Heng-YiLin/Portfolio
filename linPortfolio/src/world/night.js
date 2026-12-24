@@ -194,7 +194,7 @@ if (uNight > 0.0) {
     float faces = max(dot(nw.xz, texture2D(uLightFrom, lampUv(beside)).xz * 2.0 - 1.0), 0.0);
     outgoingLight += diffuseColor.rgb * lampAt(beside) * mix(0.22 + 1.1 * faces, 0.95, max(nw.y, 0.0)) * low * uLamps;
     #ifdef NIGHT_SCREEN
-      outgoingLight = mix(outgoingLight, diffuseColor.rgb * 0.95, uNight);
+      outgoingLight = mix(outgoingLight, diffuseColor.rgb * 0.95, uLamps);
     #else
       ${GLOWS.map(([from, to, k]) => `if (distance(diffuseColor.rgb, ${col(new Color(from))}) < 0.004) outgoingLight = mix(outgoingLight, ${col(new Color(to))}, uLamps * ${k.toFixed(2)});`).join('\n      ')}
     #endif
@@ -346,8 +346,8 @@ export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles,
   }
 
   const DAY = new Color(CSS.paper)
-  // k: 0 day, 1 night
-  function set(k) {
+  // k: 0 day, 1 night; lit: 0 while the intro has yet to grow the lamps, 1 once they're on
+  function set(k, lit) {
     if (k > 0 && !uniforms.uLightMap.value) {
       const maps = lightMaps(sources, heights.tall)
       uniforms.uLightMap.value = maps[0]
@@ -355,7 +355,7 @@ export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles,
     }
     uniforms.uNight.value = k
     const l = Math.min(1, Math.max(0, (k - 0.4) / 0.5))
-    uniforms.uLamps.value = l * l * (3 - 2 * l)
+    uniforms.uLamps.value = l * l * (3 - 2 * l) * lit * lit * (3 - 2 * lit)
     hemi.color.lerpColors(HEMI[0], HEMI[1], k)
     hemi.groundColor.lerpColors(HEMI[2], HEMI[3], k)
     hemi.intensity = 2.2 + (0.72 - 2.2) * k
