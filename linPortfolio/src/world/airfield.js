@@ -5,18 +5,21 @@
 //
 // MODEL SEAMS: mq28(), radar(), comms(), smallRack() and bench() are the models.
 // Keep their signatures and returns:
-//   mq28()      -> { group, hatch, rudder, rudders }  nose at +x, wheels on y = 0,
-//                  about 1.95 long and 1.2 across; hatch: a live group (the nose
-//                  payload bay's door, hinged at local (0.55, 0.44, 0.055)); rudders:
-//                  the two canted tails' control surfaces, each a live group that
-//                  live() turns about its own y (rudder is the near one)
+//   mq28()      -> { group, hatch, rudder, rudders, lights, beam }  nose at +x, wheels
+//                  on y = 0, about 1.95 long and 1.2 across; hatch: a live group (the
+//                  nose payload bay's door, hinged at local (0.55, 0.44, 0.055));
+//                  rudders: the two canted tails' control surfaces, each a live group
+//                  that live() turns about its own y (rudder is the near one);
+//                  lights: its lamps, one unlit mesh; beam: where the landing lights'
+//                  beam starts (setLights)
 //   radar()     -> { group, spin }  spin: a live group turned about y
 //   comms()     -> { group, waves(t, still, boost) }: signal rings off the whip's tip
 //   smallRack() -> { group }
 //   bench()     -> { group }  a workbench along x, top at about 0.24
 // Everything else here (the runway, where things stand, the launch) is layout
 // and motion, all on the factory's clock: any t is drawable.
-import { BufferGeometry, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, Mesh, ShaderMaterial, Shape, Vector2 } from 'three'
+import { BufferGeometry, CapsuleGeometry, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, Mesh, MeshBasicMaterial, Object3D, ShaderMaterial, Shape, SphereGeometry, Vector2 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ACCENT, box, clay, cyl, mesh, paint } from './kit.js'
 
 /* ------------------------------------------------------------ model seams */
@@ -227,8 +230,80 @@ export function mq28() {
   panel.add(box(0.18, 0.08, 0.01, skin, { pos: [0, -0.04, 0.005] }))
   hatch.add(panel)
   g.add(hatch)
-  return { group: g, hatch, rudder: rudders[0], rudders, legs }
+  const lights = jetLights()
+  g.add(lights.mesh)
+  // where the landing lights' beam starts: night.js lays it on the floor ahead of
+  // anything with userData.beam that is shown and moving (setLights shows it)
+  const beam = new Object3D()
+  beam.position.set(0.19, 0, 0)
+  beam.userData.beam = { front: 0.05, width: 0.3 }
+  beam.visible = false
+  g.add(beam)
+  return { group: g, hatch, rudder: rudders[0], rudders, legs, lights, beam }
 }
+
+// The jet's lights, by the usual convention: a red lens on the port (left, -z)
+// wingtip and a green one on starboard (+z), each a nub on the tip's leading
+// corner that faces forward and outboard; a white one on each tip's trailing
+// corner, facing aft; a strobe dome on each tip's top; and a warm-white landing
+// light in each wing root's leading edge. All of them one unlit mesh (one draw
+// call, no shading, no ink, no shadow), so they read as lights in the sun and
+// keep their colour at night. Its colours are per vertex: setLights blinks the
+// strobes by rewriting theirs.
+const NAV = { port: 0xd2463c, starboard: 0x2f9e63, aft: 0xffffff, landing: 0xffe2b0, strobe: 0xffffff, off: 0xa8b0ba }
+const TIP = { z: 0.6, y: 0.356, front: -0.09, back: -0.25 } // the square tip, x -0.07..-0.27, the wing 0.022 thick
+function jetLights() {
+  const parts = []
+  const add = (geo, hex) => {
+    const c = new Color(hex)
+    const n = geo.attributes.position.count
+    geo.setAttribute('color', new Float32BufferAttribute(new Float32Array(n * 3).map((_, i) => [c.r, c.g, c.b][i % 3]), 3))
+    parts.push(geo)
+    return n
+  }
+  // a nub along the tip's edge, half in the wing: its cap is the lens
+  const nub = (x, z) => new CapsuleGeometry(0.017, 0.04, 2, 6).rotateZ(Math.PI / 2).translate(x, TIP.y, z)
+  for (const [s, hex] of [[-1, NAV.port], [1, NAV.starboard]]) {
+    add(nub(TIP.front, s * TIP.z), hex)
+    add(nub(TIP.back, s * TIP.z), NAV.aft)
+    // the landing light, a bead set in the root's leading edge, which runs from
+    // (0.22, 0.2) out to (-0.07, 0.6)
+    add(new SphereGeometry(0.014, 6, 3).translate(0.185, TIP.y, s * 0.248), NAV.landing)
+  }
+  // the strobes last, so their colours are one run at the end
+  let strobe = 0
+  for (const s of [-1, 1]) strobe += add(new SphereGeometry(0.011, 6, 2, 0, Math.PI * 2, 0, Math.PI / 2).translate(-0.17, TIP.y + 0.009, s * (TIP.z - 0.012)), NAV.off)
+  for (const p of parts) {
+    p.deleteAttribute('normal')
+    p.deleteAttribute('uv')
+  }
+  const geo = mergeGeometries(parts)
+  const mesh = new Mesh(geo, new MeshBasicMaterial({ vertexColors: true }))
+  mesh.castShadow = false
+  mesh.receiveShadow = false
+  mesh.userData.noEdges = true
+  mesh.userData.keep = true // not into mergeStatic: it keeps no colours, and setLights rewrites them
+  mesh.userData.strobe = { from: geo.attributes.position.count - strobe, on: null }
+  return { mesh }
+}
+
+// The lights' state: `strobe` flashes the strobes (held off or on as given), and
+// `beam` lays the landing lights' beam ahead (night only: night.js)
+const STROBE = [new Color(NAV.off), new Color(NAV.strobe)]
+export function setLights(plane, { strobe = false, beam = false, on = true } = {}) {
+  const m = plane.lights.mesh
+  m.visible = on
+  plane.beam.visible = on && beam
+  const st = m.userData.strobe
+  if (st.on === strobe) return
+  st.on = strobe
+  const col = m.geometry.attributes.color
+  const c = STROBE[strobe ? 1 : 0]
+  for (let i = st.from; i < col.count; i++) col.setXYZ(i, c.r, c.g, c.b)
+  col.needsUpdate = true
+}
+// a short flash every 1.5 s on the clock
+export const strobeAt = (t) => ((t % 1.5) + 1.5) % 1.5 < 0.09
 
 // the gear's fold, 0 (down) to 1 (stowed in the body)
 export function setGear(plane, k) {
