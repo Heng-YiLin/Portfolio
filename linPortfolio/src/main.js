@@ -664,12 +664,25 @@ function listMode(err) {
   route()
 }
 
+// the loader's steps (index.html): 1 the type, 2 the workshop's code, 3 building it
+function loadStep(n, what) {
+  const el = document.querySelector('.loader')
+  if (!el) return
+  el.dataset.step = String(n)
+  el.querySelector('.loader-n').textContent = `0${n}/03`
+  el.querySelector('.loader-what').textContent = what
+}
+const painted = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
+
 async function start() {
   await Promise.all([
     document.fonts.load('600 26px "IBM Plex Sans Variable"'),
     document.fonts.load('500 34px "JetBrains Mono Variable"'),
   ]).catch(() => {})
+  loadStep(2, 'Fetching the workshop')
   const { createWorld } = await import('./world/world.js')
+  loadStep(3, 'Building the workshop')
+  await painted() // let the step show before the build holds the main thread
   tagsEl.dataset.pending = ''
   const canvas = document.getElementById('world')
   if (!canvas) return
