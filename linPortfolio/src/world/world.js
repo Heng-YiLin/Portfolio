@@ -28,6 +28,7 @@ import { CYCLE, EDGE, createFactory } from './factory.js'
 import { KIT_BOXES, L, LAUNCH_EVERY, launchPose, runwayPieces } from './airfield.js'
 import { COMMONS_FLOOR, COMMONS_PEOPLE, commonsPieces } from './commons.js'
 import { createFire } from './fire.js'
+import { createTurrets } from './turrets.js'
 import { createInk } from './ink.js'
 import { HIDDEN, createBatches } from './batch.js'
 import { createWorker, workerMeshes } from './workers.js'
@@ -269,6 +270,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     ink: decorInk,
   })
   scene.add(fire.mesh)
+  const turrets = createTurrets() // a bug turret at each corner (turrets.js)
   // static parts are merged in rings out from the middle, so the intro can still
   // grow them ring by ring at a handful of draw calls a ring
   const rings = new Map()
@@ -277,7 +279,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   // the Boeing airfield's runway, behind its bay (noFrame: not in the overview's fit)
   const runway = runwayPieces(...layout.boeing)
   // the commons: a meeting table, a hot desk and a coffee counter (commons.js)
-  for (const part of [...factory.parts, ...fire.parts, runway, commonsPieces()]) {
+  for (const part of [...factory.parts, ...fire.parts, ...turrets.parts, runway, commonsPieces()]) {
     if (!part.userData.noFrame) framed.union(new Box3().setFromObject(part))
     if (import.meta.env.DEV && !part.userData.live && !part.userData.noFrame && !part.userData.dock) {
       const b = new Box3().setFromObject(part)
@@ -289,9 +291,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       // the batches (boxes, parts, flaps) live at the origin: they rise out of the
       // floor in place with the belts' ring, not scale in from the middle
       const batch = part.position.lengthSq() < 0.01
-      const w = part.userData.introWith?.position
-      const at = w ? Math.hypot(w.x, w.z) + 0.3 / 0.14 + 0.15 : 4 // the wheels: just as their truck pops in
-      floorParts.push(batch ? { o: part, pop: false, at } : { o: part, pop: true })
+      if (!part.userData.noIntro) floorParts.push(batch ? { o: part, pop: false, at: 4 } : { o: part, pop: true })
       continue
     }
     const band = part.userData.band ?? Math.min(6, Math.floor(Math.hypot(part.position.x, part.position.z) / 1.6))
@@ -310,7 +310,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       floorParts.push({ o: wk.group, pop: true })
     }
   }
-  lives.push(factory.live)
+  lives.push(factory.live, (t, still) => turrets.live(factory.clock(t), still))
   floors.push(...factory.decks)
   floors.push(COMMONS_FLOOR) // the commons' plinth
   const grounded = workers.filter((wk) => wk.grounded)
@@ -575,8 +575,32 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       const d = f.on ? Math.hypot(f.x - c.x, f.y - c.y, f.z - c.z) : Infinity
       if (d < 1.0 && (!close || d < close.d)) close = { d, T }
     }
+    // the printed drone and the bugs: 1.0 from every other flier, and the bugs
+    // from the aircraft climbing out (4 hours of visits)
+    const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+    let bugN = 0
+    for (let T = 0; T < 14400; T += 0.1) {
+      const printed = factory.printedAt(T)
+      const bugs = turrets.bugsAt(T)
+      if (!printed && !bugs.length) continue
+      const f = factory.flyAt(T, {})
+      const others = { courier: factory.courierAt(T), 'fly-by': f.on ? f : null }
+      const ls = factory.launchSince(T)
+      if (ls > L.roll && ls < L.gone) {
+        const a = launchPose(ls, {})
+        others.aircraft = { x: layout.boeing[0] + a.x, y: a.y, z: layout.boeing[1] + a.z }
+      }
+      bugN += bugs.length
+      for (const [who, o] of Object.entries(others)) {
+        if (!o) continue
+        if (printed && gap(printed, o) < 1) near.set(`printed ${who}`, `the printed drone ${gap(printed, o).toFixed(2)} from the ${who} at T ${T.toFixed(1)}`)
+        for (const b of bugs) if (gap(b, o) < 1) near.set(`bug ${who}`, `a bug ${gap(b, o).toFixed(2)} from the ${who} at T ${T.toFixed(1)}`)
+      }
+      if (printed) for (const b of bugs) if (gap(b, printed) < 1) near.set('bug printed', `a bug ${gap(b, printed).toFixed(2)} from the printed drone at T ${T.toFixed(1)}`)
+    }
+    if (!bugN) near.set('bugs', 'no bugs seen at all')
     if (close) near.set('fly', `the fly-by ${close.d.toFixed(2)} from the courier at T ${close.T.toFixed(1)}`)
-    console.info(near.size ? `[drone sweep] ${near.size} contacts:\n${[...near.values()].slice(0, 12).join('\n')}` : '[drone sweep] clear (both pads, and the fly-by kept 1.0 from the courier)')
+    console.info(near.size ? `[drone sweep] ${near.size} contacts:\n${[...near.values()].slice(0, 12).join('\n')}` : '[drone sweep] clear (both pads, and the fly-by, the printed drone and the bugs kept 1.0 from every flier)')
   }
   // the overview fits the content (objects, belts, the truck at the dock), not the
   // whole floor
@@ -1131,6 +1155,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     // dev: jump the clock, e.g. to look at a moment of the truck's cycle
     seek: (to) => void (t = to),
     arrivals: () => ({ offset: factory.clock(0), ...factory.arrivals.timetable() }), // dev: the visitors' timetable, in factory time (world time + offset)
+    bugs: (from = 0) => turrets.visits(factory.clock(from)).map((v) => ({ ...v, t: v.t - factory.clock(0), hit: v.hit - factory.clock(0) })), // dev: the bug turrets' visits, in world time
     drills: (from = 0) => fire.schedule(from), // dev: when each fire drill next starts
     // dev: the world time of an item's next delivery after t (its part goes in)
     nextLoad(id, from = 0) {

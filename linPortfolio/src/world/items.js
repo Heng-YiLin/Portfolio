@@ -8,7 +8,7 @@ import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, C
 import { BAY, KIT, L, LAUNCH_EVERY, bench, comms, launchPose, mq28, radar, setGear, smallRack } from './airfield.js'
 import { ACCENT, CSS, FONT, MONO, box, clay, cyl, mesh, paint, rbox, sphere, textTexture } from './kit.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { SHAPES, createPrint, printedGeometry } from './printshapes.js'
+import { SHAPES, createPrint, flies, printedDrone, printedFlight, printedGeometry, T_SPIN } from './printshapes.js'
 
 const screenMat = (tex) => paint(0xffffff, { map: tex })
 
@@ -1114,8 +1114,8 @@ function printer() {
   const HEAD_TOP = 0.115
   yCar.add(head)
 
-  // the print: each delivery prints the next of a cone, a sphere, a lamp and a
-  // box (printshapes.js), layer by layer; grey: the accent stays on the filament
+  // the print: each delivery prints the next of a cone, a sphere, a lamp, a box
+  // and a drone (printshapes.js), layer by layer; grey: the accent stays on the filament
   const print = new Group()
   print.userData.live = true
   const job = createPrint(clay(0xc2c8cf))
@@ -1147,7 +1147,8 @@ function printer() {
   // static plain clay, so they batch and cost no calls
   const shelved = new Group()
   shelved.userData.live = true
-  const copies = SHAPES.map((_, i) => {
+  const copies = SHAPES.map((sh, i) => {
+    if (sh.flies) return null // the drone never gets as far as the shelf
     const c = mesh(printedGeometry(i), clay(0xc2c8cf))
     c.userData.keep = true
     c.visible = false
@@ -1157,6 +1158,14 @@ function printer() {
   g.add(shelved)
   const N = SHAPES.length
   const wrap = (i) => ((i % N) + N) % N
+  // the last print to go on the shelf before delivery n's: a drone flew instead
+  const before = (n) => (flies(n - 1) ? n - 2 : n - 1)
+  // the drone print once it is finished: the same shape in parts that turn
+  const flyer = printedDrone(clay(0xc2c8cf))
+  g.add(flyer.group)
+  const fly = {}
+  const PARK_X = 0.5 // the head and its bar, out of the way of a takeoff
+  const PARK_Z = -(PZ - 0.1)
   // the spool, turning on its axle as it feeds; wound with the same filament
   const spool = new Group()
   spool.userData.live = true
@@ -1208,6 +1217,12 @@ function printer() {
       // the printer's tech, at the base's side panel between prints
       { role: 'tinker', pos: [0.86, 0, 0.12], rot: -Math.PI / 2, hat: true, watch: true },
     ],
+    // the tech has nothing to push off after a drone, and watches one leave
+    before(t, still, workers) {
+      const S = workers[2].state
+      S.nothing = !!S.ld && flies(S.ld.n - 1)
+      S.leaving = !!S.ld && flies(S.ld.n)
+    },
     live(t, still, ld) {
       if (!inked) {
         // the print's ink follows the printer's own (hover turns it blue)
@@ -1221,8 +1236,21 @@ function printer() {
       const shape = wrap(ld.n)
       const last = wrap(ld.n - 1)
       const s = ld.since
-      const moving = !still && s < 1.6
-      for (const c of copies) c.visible = false
+      const flew = !still && flies(ld.n - 1) // the bed is already empty
+      const moving = !still && s < 1.6 && !flew
+      // a finished drone: the gantry clears the bed and it takes off
+      const drone = !still && flies(ld.n) && s < 1e6
+      const off = drone && s >= T_SPIN
+      const clear = drone ? smooth(7.25, T_SPIN, s) : flew ? 1 - smooth(1.6, 2.2, s) : 0
+      print.visible = !off && !(flew && s < 2.2)
+      flyer.group.visible = false
+      if (off && printedFlight(s, fly).on) {
+        flyer.group.visible = true
+        flyer.group.position.set(fly.x, BED + fly.y, fly.z)
+        flyer.group.rotation.set(0, fly.yaw, fly.pitch, 'YXZ')
+        flyer.spin(fly.spin)
+      }
+      for (const c of copies) if (c) c.visible = false
       const sit = (i, x, y) => {
         copies[i].visible = true
         copies[i].position.set(x, y, LANE_Z)
@@ -1240,13 +1268,14 @@ function printer() {
         const sink = smooth(1.3, 1.45, s)
         const y2 = SHELF_Y - (SHELF_Y - BIN_TOP) * smooth(1.71, BIN_X, x2) - 0.6 * sink
         if (s < 1.45) {
-          sit(wrap(ld.n - 2), x2, y2)
-          copies[wrap(ld.n - 2)].scale.setScalar(1 - 0.45 * sink) // narrowing through the mouth
+          const old = wrap(before(ld.n - 1))
+          sit(old, x2, y2)
+          copies[old].scale.setScalar(1 - 0.45 * sink) // narrowing through the mouth
         }
       } else {
         print.position.set(0, BED, 0)
-        for (const c of copies) c.scale.setScalar(1)
-        sit(last, SHELF_X, SHELF_Y) // reduced motion too: the last print on show
+        for (const c of copies) c?.scale.setScalar(1)
+        sit(wrap(before(ld.n)), SHELF_X, SHELF_Y) // reduced motion too: the last print on show
       }
       const k = still ? 1 : cue(ld, 2.2, 5)
       const run = k > 0 && k < 1 ? 1 : 0
@@ -1262,8 +1291,8 @@ function printer() {
       const w = still ? 0 : smoothRun(ld, 2.2, 5)
       const a = t * 2.3
       const r = job.wallAt(shape, h, a) * w
-      head.position.x = moving ? 0 : Math.sin(a) * r
-      yCar.position.z = moving ? 0 : Math.cos(a) * r
+      head.position.x = moving ? 0 : Math.sin(a) * r + PARK_X * clear
+      yCar.position.z = moving ? 0 : Math.cos(a) * r + PARK_Z * clear
       spool.rotation.x = -t * 1.4 * run
       feed(head.position.x, zStage.position.y + HEAD_TOP, yCar.position.z)
     },
@@ -1665,9 +1694,21 @@ function garden() {
   // the lemon tree, back right: a terracotta pot, a round crown and seven lemons
   const [lx, lz] = GARDEN.lemon
   g.add(cyl(0.085, 0.065, 0.12, paint(0xb38a74), { pos: [lx, 0.06, lz] }, 12))
-  g.add(limb([lx, 0.11, lz], [lx, 0.2, lz], 0.014, 0.011, bark))
+  // it grows from the pot's soil: a sapling, then the crown fills, then the fruit
+  const joint = (parent, [x, y, z], [px, py, pz] = [0, 0, 0]) => {
+    const j = new Group()
+    j.userData.live = true
+    j.userData.cast = true
+    j.position.set(x - px, y - py, z - pz)
+    parent.add(j)
+    return j
+  }
+  const L0 = [lx, 0.115, lz]
+  const lemon = joint(g, L0)
+  lemon.add(limb([0, -0.005, 0], [0, 0.085, 0], 0.014, 0.011, bark))
   const R = 0.115, cy = 0.29
-  g.add(leaf(R, leafy, [lx, cy, lz], 0.95))
+  const crown = joint(lemon, [lx, cy - 0.09, lz], L0) // swells up from its foot
+  crown.add(leaf(R, leafy, [0, 0.09, 0], 0.95))
   const lemons = []
   for (let i = 0; i < 7; i++) {
     const a = i * 2.4 + 0.5 // a golden-angle walk round the crown
@@ -1675,12 +1716,13 @@ function garden() {
     const rr = Math.sqrt(Math.max(0, 1 - ((y - cy) / (R * 0.95)) ** 2)) * R * 1.06 // proud of the leaves
     const geo = new IcosahedronGeometry(0.021, 0)
     geo.scale(1, 1.2, 1)
-    geo.translate(lx + Math.cos(a) * rr, y, lz + Math.sin(a) * rr)
+    geo.translate(Math.cos(a) * rr, y - cy, Math.sin(a) * rr)
     lemons.push(geo)
   }
   const fruit = mesh(mergeGeometries(lemons), paint(0xcdb862), { shadow: false })
   fruit.userData.noEdges = true // twenty facets each would ink as a cage
-  g.add(fruit)
+  const ripe = joint(crown, [0, 0.09, 0]) // out through the leaves from the crown's middle
+  ripe.add(fruit)
 
   // the bonsai, front right: a glazed tray on a low slab, a twisted trunk and
   // three flat cloud pads of a dark pine green
@@ -1688,14 +1730,57 @@ function garden() {
   g.add(box(0.3, 0.025, 0.18, clay(0x8f98a2), { pos: [bx, 0.0125, bz] }))
   g.add(box(0.23, 0.04, 0.13, paint(0x55657a), { pos: [bx, 0.045, bz] }))
   const t0 = [bx - 0.03, 0.065, bz], t1 = [bx + 0.03, 0.12, bz + 0.01], t2 = [bx - 0.035, 0.175, bz - 0.01], t3 = [bx + 0.005, 0.22, bz]
-  g.add(limb(t0, t1, 0.022, 0.017, bark), limb(t1, t2, 0.017, 0.013, bark), limb(t2, t3, 0.013, 0.01, bark))
-  g.add(limb(t1, [bx + 0.09, 0.15, bz + 0.02], 0.01, 0.007, bark))
+  // each length of trunk is hinged on the one below, so the tree grows from the
+  // tray up: a bend, the next bend, and the pads opening at their ends
   const pine = paint(0x4f6651)
-  g.add(leaf(0.065, pine, [bx + 0.1, 0.16, bz + 0.02], 0.38, 1.25))
-  g.add(leaf(0.07, pine, [bx - 0.055, 0.19, bz - 0.01], 0.36, 1.25))
-  g.add(leaf(0.06, pine, [bx + 0.005, 0.245, bz], 0.42, 1.15))
+  const less = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+  const O = [0, 0, 0]
+  const b1 = joint(g, t0)
+  b1.add(limb(O, less(t1, t0), 0.022, 0.017, bark))
+  const side = [bx + 0.09, 0.15, bz + 0.02]
+  const b2 = joint(b1, t1, t0) // the side branch and its pad
+  b2.add(limb(O, less(side, t1), 0.01, 0.007, bark), leaf(0.065, pine, less([bx + 0.1, 0.16, bz + 0.02], t1), 0.38, 1.25))
+  const b3 = joint(b1, t1, t0)
+  b3.add(limb(O, less(t2, t1), 0.017, 0.013, bark))
+  const p3 = joint(b3, t2, t1)
+  p3.add(leaf(0.07, pine, less([bx - 0.055, 0.19, bz - 0.01], t2), 0.36, 1.25))
+  const b4 = joint(b3, t2, t1)
+  b4.add(limb(O, less(t3, t2), 0.013, 0.01, bark))
+  const p4 = joint(b4, t3, t2)
+  p4.add(leaf(0.06, pine, less([bx + 0.005, 0.245, bz], t3), 0.42, 1.15))
 
-  return { group: g, size: GARDEN.size, label: [0.1, 0.0, 0.0] }
+  const size = (o, k) => {
+    o.visible = k > 0.01
+    o.scale.setScalar(Math.max(0.001, k))
+  }
+  return {
+    group: g,
+    size: GARDEN.size,
+    label: [0.1, 0.0, 0.0],
+    // Both trees grow up once a delivery, on the gardener's round (GARDEN_TEND in
+    // factory.js; ld.since runs 3.3 s behind its times). The lemon tree dies back
+    // to a sapling as they walk over, and grows and fruits once it is watered. The
+    // bonsai is cut back, top first, while they prune it, then grows from the tray
+    // up. Reduced motion, and before the first delivery: both full grown.
+    live(t, still, ld) {
+      const s = still ? Infinity : ld.since
+      const grown = s === Infinity
+      const w = grown ? 1 : 1 - smooth(3.9, 5.4, s) + smooth(8.2, 13.5, s)
+      const c = grown ? 1 : 1 - smooth(3.7, 5.1, s) + smooth(9.4, 16, s)
+      const f = grown ? 1 : 1 - smooth(3.5, 4.2, s) + smooth(15.5, 18.5, s)
+      size(lemon, 0.45 + 0.55 * w)
+      size(crown, 0.35 + 0.65 * c)
+      size(ripe, f < 0.01 ? 0 : 0.6 + 0.4 * f)
+      // cut(a): gone by a; grow(a, b): back between a and b
+      const g2 = (cut, a, b) => (grown ? 1 : 1 - smooth(cut, cut + 0.5, s) + smooth(a, b, s))
+      size(p4, g2(15.2, 28.5, 31.5))
+      size(b4, g2(16.0, 26.5, 29.5))
+      size(p3, g2(16.8, 25.5, 28.5))
+      size(b3, g2(17.6, 23.5, 27))
+      size(b2, 0.6 + 0.4 * g2(18.4, 21.5, 25))
+      size(b1, 0.8 + 0.2 * g2(18.8, 20, 24))
+    },
+  }
 }
 
 export const builders = {

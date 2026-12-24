@@ -604,8 +604,9 @@ export function createWorker({ role = 'idle', pos = [0, 0, 0], rot = 0, path, cl
         // (items.js, 0-1.6 s), stands back to watch the next one print, and between
         // prints steps in to work a screwdriver into the base's side panel
         const ld = state.ld
-        const reach = state.still ? 0 : cue(ld, 0, 0.5) * (1 - cue(ld, 1.4, 0.5))
-        const watch = cue(ld, 1.8, 0.8) * (1 - cue(ld, 7.6, 1.2)) * (1 - reach)
+        // (state.nothing: the last print flew off; state.leaving: this one will)
+        const reach = state.still || state.nothing ? 0 : cue(ld, 0, 0.5) * (1 - cue(ld, 1.4, 0.5))
+        const watch = cue(ld, 1.8, 0.8) * (1 - cue(ld, state.leaving ? 13.5 : 7.6, 1.2)) * (1 - reach)
         const s = (1 - watch) * (1 - reach)
         g.position.set(base.x + watch * 0.12 * Math.sin(rot + Math.PI), base.y, base.z + watch * 0.12 * Math.cos(rot + Math.PI))
         legs(0, 0)
