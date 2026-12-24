@@ -28,7 +28,7 @@ import { CYCLE, EDGE, createFactory } from './factory.js'
 import { KIT_BOXES, L, LAUNCH_EVERY, launchPose, runwayPieces } from './airfield.js'
 import { COMMONS_FLOOR, COMMONS_PEOPLE, commonsPieces } from './commons.js'
 import { createFire } from './fire.js'
-import { createTurrets } from './turrets.js'
+import { TURRETS, createTurrets } from './turrets.js'
 import { createInk } from './ink.js'
 import { HIDDEN, createBatches } from './batch.js'
 import { createWorker, workerMeshes } from './workers.js'
@@ -76,8 +76,8 @@ const TRAFFIC = [
   // clipboard, stopping to look at the console, lifting and the homelab
   {
     role: 'patrol',
-    path: [[3.3, 2.2], [0.4, 2.2], [-3.2, 2.2], [-3.2, 0.9]],
-    stops: [[0, -0.15], [1, 0], [3, -Math.PI / 2]],
+    path: [[3.3, 2.2], [0.4, 2.2], [-3.2, 2.2]],
+    stops: [[0, -0.15], [1, 0], [2, -Math.PI / 2]],
     hat: true,
     phase: 30,
   },
@@ -825,7 +825,11 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   canvas.addEventListener('pointermove', (e) => {
     const p = local(e)
     if (!pointers.has(e.pointerId)) {
-      if (e.pointerType === 'mouse') setHovered(pick(p))
+      if (e.pointerType === 'mouse') {
+        const id = pick(p)
+        setHovered(id)
+        setTurret(id ? null : turretAt(p))
+      }
       return
     }
     pointers.set(e.pointerId, p)
@@ -869,6 +873,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     canvas.style.cursor = hovered ? 'pointer' : ''
     if (wasDrag || e.type === 'pointercancel') return
     const hit = pick(local(e))
+    // no hover on a touch screen: a tap puts a turret's tally up for a moment
+    if (e.pointerType !== 'mouse') setTurret(hit ? null : turretAt(local(e)), 3000)
     if (hit) onSelect?.(hit)
     else onBackground?.()
   }
@@ -900,13 +906,40 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     const hit = raycaster.intersectObjects(roots, true)[0]
     return hit?.object.userData.itemId ?? null
   }
+  // a bug turret near the pointer: a small target, so near counts, in screen space
+  const turretAt = ([x, y]) => {
+    const r = Math.max(18, (0.45 * size.h) / (2 * view.half))
+    let best = null
+    TURRETS.forEach((T, k) => {
+      const [px, py] = onScreen(T.x, 0.36, T.z)
+      const d = Math.hypot(px - x, py - y)
+      if (d < r && (best === null || d < best.d)) best = { k, d }
+    })
+    return best ? best.k : null
+  }
+  const onScreen = (x, y, z) => {
+    proj.set(x, y, z).project(camera)
+    return [(proj.x * 0.5 + 0.5) * size.w, (-proj.y * 0.5 + 0.5) * size.h]
+  }
+  let turret = null // the one whose tally is up
+  let turretTimer = 0
+  function setTurret(k, ms = 0) {
+    clearTimeout(turretTimer)
+    if (ms) turretTimer = setTimeout(() => setTurret(null), ms)
+    if (turret === k) return
+    turret = k
+    dirty = true
+  }
   function setHovered(id) {
     if (hovered === id) return
     hovered = id
     canvas.style.cursor = id ? 'pointer' : ''
     onHover?.(id)
   }
-  canvas.addEventListener('pointerleave', () => setHovered(null))
+  canvas.addEventListener('pointerleave', (e) => {
+    setHovered(null)
+    if (e.pointerType === 'mouse') setTurret(null)
+  })
 
   /* ---- size ---- */
   function resize() {
@@ -1094,6 +1127,11 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       l.y = (-proj.y * 0.5 + 0.5) * size.h
     })
     labels.zoom = overview.half / view.half // 1 at the overview
+    if (turret === null) labels.tally = null
+    else {
+      const [x, y] = onScreen(TURRETS[turret].x, 0.72, TURRETS[turret].z)
+      labels.tally = { x, y, n: turrets.fixed(turret, factory.clock(still ? 0 : t)) }
+    }
     onFrame?.(labels)
     renderer.info.reset() // the main pass and the cube's, counted together
     renderer.render(scene, camera)

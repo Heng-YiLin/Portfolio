@@ -1655,10 +1655,11 @@ const leaf = (r, mat, pos, sy = 1, sx = 1) => mesh(new IcosahedronGeometry(r, 1)
 // (the spur's unpacker, factory.js) plants one in the bed, then waters the lemon,
 // prunes the bonsai and works the bed. The watering can is the gardener's (workers.js).
 export const GARDEN = {
-  size: [1.4, 1.0],
-  lemon: [0.42, -0.24],
-  bonsai: [0.33, 0.25],
-  bed: [-0.2, -0.29], // the raised bed's centre; its soil top at BED_Y
+  size: [1.54, 1.34],
+  lemon: [0.45, -0.3],
+  bonsai: [0.42, 0.36],
+  tree: 1.25, // both trees' scale
+  bed: [-0.2, -0.45], // the raised bed's centre; its soil top at BED_Y
   bedY: 0.075,
 }
 function garden() {
@@ -1669,18 +1670,18 @@ function garden() {
   // a bed of pale gravel, and two stepping stones past the box drop to the bonsai
   g.add(box(W - 0.1, 0.012, D - 0.1, clay(0xd3d8de), { pos: [0, 0.006, 0], shadow: false }))
   const stone = clay(0xb7bec6)
-  for (const [x, z, r] of [[-0.12, 0.36, 0.058], [0.02, 0.32, 0.054]]) {
+  for (const [x, z, r] of [[-0.1, 0.24, 0.062], [0.04, 0.15, 0.058]]) {
     g.add(cyl(r, r, 0.016, stone, { pos: [x, 0.02, z], shadow: false }, 6))
   }
 
-  // the raised bed: a timber box of dark soil, three seedlings come up in it
+  // the raised bed: a timber box of dark soil, four seedlings come up in it
   const [ex, ez] = GARDEN.bed
-  g.add(box(0.42, 0.07, 0.2, paint(0x8a7766), { pos: [ex, 0.035, ez] }))
-  const soil = box(0.37, 0.006, 0.15, paint(0x5e5550), { pos: [ex, 0.07, ez], shadow: false })
+  g.add(box(0.54, 0.07, 0.22, paint(0x8a7766), { pos: [ex, 0.035, ez] }))
+  const soil = box(0.49, 0.006, 0.17, paint(0x5e5550), { pos: [ex, 0.07, ez], shadow: false })
   soil.userData.noEdges = true
   g.add(soil)
   const sprouts = []
-  for (const [x, s] of [[-0.12, 1], [0.0, 0.8], [0.12, 1.1]]) {
+  for (const [x, s] of [[-0.18, 1], [-0.06, 0.8], [0.06, 1.1], [0.18, 0.9]]) {
     const geo = new IcosahedronGeometry(0.028 * s, 0)
     geo.scale(1.2, 0.7, 1.2)
     geo.translate(ex + x, GARDEN.bedY + 0.022 * s, ez)
@@ -1692,8 +1693,17 @@ function garden() {
   g.add(sp)
 
   // the lemon tree, back right: a terracotta pot, a round crown and seven lemons
-  const [lx, lz] = GARDEN.lemon
-  g.add(cyl(0.085, 0.065, 0.12, paint(0xb38a74), { pos: [lx, 0.06, lz] }, 12))
+  // (each tree is built at its own spot's origin, then set down and scaled)
+  const plot = ([x, z]) => {
+    const o = new Group()
+    o.position.set(x, 0, z)
+    o.scale.setScalar(GARDEN.tree)
+    g.add(o)
+    return o
+  }
+  const lt = plot(GARDEN.lemon)
+  const lx = 0, lz = 0
+  lt.add(cyl(0.085, 0.065, 0.12, paint(0xb38a74), { pos: [lx, 0.06, lz] }, 12))
   // it grows from the pot's soil: a sapling, then the crown fills, then the fruit
   const joint = (parent, [x, y, z], [px, py, pz] = [0, 0, 0]) => {
     const j = new Group()
@@ -1704,7 +1714,7 @@ function garden() {
     return j
   }
   const L0 = [lx, 0.115, lz]
-  const lemon = joint(g, L0)
+  const lemon = joint(lt, L0)
   lemon.add(limb([0, -0.005, 0], [0, 0.085, 0], 0.014, 0.011, bark))
   const R = 0.115, cy = 0.29
   const crown = joint(lemon, [lx, cy - 0.09, lz], L0) // swells up from its foot
@@ -1726,16 +1736,17 @@ function garden() {
 
   // the bonsai, front right: a glazed tray on a low slab, a twisted trunk and
   // three flat cloud pads of a dark pine green
-  const [bx, bz] = GARDEN.bonsai
-  g.add(box(0.3, 0.025, 0.18, clay(0x8f98a2), { pos: [bx, 0.0125, bz] }))
-  g.add(box(0.23, 0.04, 0.13, paint(0x55657a), { pos: [bx, 0.045, bz] }))
+  const bt = plot(GARDEN.bonsai)
+  const bx = 0, bz = 0
+  bt.add(box(0.3, 0.025, 0.18, clay(0x8f98a2), { pos: [bx, 0.0125, bz] }))
+  bt.add(box(0.23, 0.04, 0.13, paint(0x55657a), { pos: [bx, 0.045, bz] }))
   const t0 = [bx - 0.03, 0.065, bz], t1 = [bx + 0.03, 0.12, bz + 0.01], t2 = [bx - 0.035, 0.175, bz - 0.01], t3 = [bx + 0.005, 0.22, bz]
   // each length of trunk is hinged on the one below, so the tree grows from the
   // tray up: a bend, the next bend, and the pads opening at their ends
   const pine = paint(0x4f6651)
   const less = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
   const O = [0, 0, 0]
-  const b1 = joint(g, t0)
+  const b1 = joint(bt, t0)
   b1.add(limb(O, less(t1, t0), 0.022, 0.017, bark))
   const side = [bx + 0.09, 0.15, bz + 0.02]
   const b2 = joint(b1, t1, t0) // the side branch and its pad
@@ -1819,6 +1830,6 @@ export const layout = {
   console: [2.6, 4.9], // west a little, to make room for Buddy's spur
   buddy: [5.55, 4.0], // the front-right corner, its spur round the loop's corner to the kiosk
   fitquest: [-5.72, 4.45], // the front-left corner, south of the commons, its spur round to the squat rack
-  garden: [-2.49, 0.05], // inside the loop, left of the office: clear of the patrol (x -3.2, z 0.9 on), the pads and the office
+  garden: [-2.51, 1.26], // inside the loop, south-west of the office: far enough south that its left partition hides none of it from the home view
   boeing: [-6.5, -2.9], // the hangar: 2.4 x 1.8, open toward the line (+x) and the camera (+z)
 }

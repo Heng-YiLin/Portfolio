@@ -224,6 +224,15 @@ export function createTurrets() {
   return {
     parts: [...turrets.map((m) => m.group), ...flying],
     live,
+    // how many bugs turret k has shot by factory time T
+    fixed(k, T) {
+      let n = 0
+      for (let i = 0; i * SLOT <= T; i++) {
+        const v = visit(i)
+        if (v.k === k) for (let b = 0; b < v.n; b++) if (v.t + FLY + b * EACH <= T) n++
+      }
+      return n
+    },
     // dev: every bug in the air at T, for the clearance sweeps
     bugsAt(T) {
       const i = Math.floor(T / SLOT)
