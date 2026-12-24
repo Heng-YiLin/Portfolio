@@ -143,6 +143,7 @@ const smoothstep = (x) => {
 // horizontal tail. Nose at +x, inside x -1.05..0.95 and |z| < 0.62.
 export function mq28() {
   const g = new Group()
+  g.userData.noShade = true // it flies off, so it's left out of the lamps' shadows (night.js)
   const skin = clay(0xb8bec6)
   // the dorsal intake: a low hump blended into the spine behind the nose, its
   // face rising steeply at x 0.43..0.3 and easing back down to the spine by

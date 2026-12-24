@@ -1225,6 +1225,7 @@ export function createFactory({ ink }) {
   arm.userData.live = true
   arm.position.set(0, 0.36, -GP)
   for (let i = 0; i < Math.round((2 * GP - 0.16) / 0.24); i++) arm.add(box(0.04, 0.04, 0.24, i % 2 ? trim : clay(0xf2f4f7), { pos: [0, 0, 0.14 + i * 0.24] })) // across both lanes
+  arm.userData.noShade = true // it lifts, so it's left out of the lamps' shadows (night.js)
   gate.add(arm)
   gate.rotation.y = Math.PI / 2 // across the road, the arm along x
   gate.userData.noFrame = true

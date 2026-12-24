@@ -1,28 +1,29 @@
 // Night: the dark theme's lighting. No real lights are added, as each would cost
-// every fragment: the lamps' pools are drawn once into a small top-down light map
-// (one texel per 1/12 unit), and every lit material looks its own light up in it by
-// world position. A face looks a little way out along its normal, so the side of a
-// thing that faces a lamp is the brighter one. By day the shaders skip all of it.
+// every fragment: the lamps' light is worked out once, the first time it's needed,
+// into a small top-down light map (one texel per 1/12 unit), shadows included, and
+// every lit material looks its own light up in it by world position. A second map
+// says which way the light comes from, so the side of a thing that faces a lamp is
+// the brighter one. By day the shaders skip all of it.
 //  - uNight fades the sun to a moon; uLamps comes on a moment later, as street
 //    lamps do.
 //  - A few colours (GLOWS) are lamps, screens and lit windows: at night they are
 //    drawn at full strength, whatever they are merged into.
-//  - `glow` is one additive instanced mesh (night only): a soft halo round each
+//  - `glow` is one additive instanced mesh (night only): a faint glare on each
 //    lamp head, and a beam on the floor in front of every vehicle.
-import { AdditiveBlending, Color, DataTexture, DataUtils, DoubleSide, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, PlaneGeometry, RGBAFormat, ShaderMaterial } from 'three'
+import { AdditiveBlending, Color, DataTexture, DataUtils, DoubleSide, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, PlaneGeometry, RGBAFormat, ShaderMaterial, UnsignedByteType, Vector3 } from 'three'
 import { ACCENT, CSS, LAMP, TAIL } from './kit.js'
 
 export const NIGHT_S = 1.4 // seconds from day to night
 const SKY = new Color(0x141c28)
 const HEMI = [new Color(0xffffff), new Color(0x8fa9d6), new Color(0xa9b3be), new Color(0x2c3a52)] // sky by day, by night; ground by day, by night
 const SUN = [new Color(0xffffff), new Color(0xa9c0ec)]
-const WARM = new Color(0xffd08a)
+const WARM = new Color(0xffd6a0)
 const COOL = new Color(0xdfe8ff)
 const BLUE = new Color(0x7f9fff)
 
 // [the paint's colour, what it shines at night, how strongly]
 const GLOWS = [
-  [LAMP, 0xffe6b0, 1.0],
+  [LAMP, 0xfff0d0, 1.0],
   [TAIL, 0xff5a48, 0.9],
   [ACCENT, 0x5f8bff, 0.4],
   [0x9fb6ef, 0x9fb6ef, 1.0], // the printer's display
@@ -35,38 +36,128 @@ const X1 = 30
 const Z0 = -12
 const Z1 = 14
 const PER = 12 // texels a unit
-function lightMap(pools) {
-  const w = (X1 - X0) * PER
-  const h = (Z1 - Z0) * PER
-  const sum = new Float32Array(w * h * 3)
-  for (const { x, z, r, color, power } of pools) {
-    const i0 = Math.max(1, Math.floor((x - r - X0) * PER))
-    const i1 = Math.min(w - 2, Math.ceil((x + r - X0) * PER))
-    const j0 = Math.max(1, Math.floor((z - r - Z0) * PER))
-    const j1 = Math.min(h - 2, Math.ceil((z + r - Z0) * PER))
-    for (let j = j0; j <= j1; j++)
-      for (let i = i0; i <= i1; i++) {
-        const d = Math.hypot((i + 0.5) / PER + X0 - x, (j + 0.5) / PER + Z0 - z) / r
-        if (d >= 1) continue
-        // a bright middle and a long soft edge that reaches 0 at r
-        const f = (power * (1 - d * d) ** 2) / (1 + 2.5 * d * d)
-        const k = (j * w + i) * 3
-        sum[k] += color.r * f
-        sum[k + 1] += color.g * f
-        sum[k + 2] += color.b * f
+const W = (X1 - X0) * PER
+const H = (Z1 - Z0) * PER
+
+// The world from above, as heights: what stands in a lamp's light. `add(root)`
+// draws a part's triangles into it, keeping the highest at each texel, but for
+// anything marked userData.noShade.
+export function createHeights() {
+  const tall = new Float32Array(W * H)
+  const v = [new Vector3(), new Vector3(), new Vector3()]
+  function add(root) {
+    root.updateWorldMatrix(true, true)
+    const visit = (o) => {
+      if (o.userData.noShade) return
+      o.children.forEach(visit)
+      if (!o.isMesh || o.isInstancedMesh || o.isBatchedMesh) return
+      const pos = o.geometry.attributes.position
+      const idx = o.geometry.index
+      const n = idx ? idx.count : pos.count
+      for (let i = 0; i < n; i += 3) {
+        v.forEach((p, k) => {
+          p.fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(o.matrixWorld)
+          p.x = (p.x - X0) * PER - 0.5
+          p.z = (p.z - Z0) * PER - 0.5
+        })
+        const [a, b, c] = v
+        const det = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z)
+        if (Math.abs(det) < 1e-6) continue // on edge: its box's top draws it
+        const x0 = Math.max(0, Math.ceil(Math.min(a.x, b.x, c.x)))
+        const x1 = Math.min(W - 1, Math.floor(Math.max(a.x, b.x, c.x)))
+        const z0 = Math.max(0, Math.ceil(Math.min(a.z, b.z, c.z)))
+        const z1 = Math.min(H - 1, Math.floor(Math.max(a.z, b.z, c.z)))
+        for (let z = z0; z <= z1; z++)
+          for (let x = x0; x <= x1; x++) {
+            const p = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / det
+            const q = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / det
+            if (p < -1e-4 || q < -1e-4 || p + q > 1.0001) continue
+            const y = p * a.y + q * b.y + (1 - p - q) * c.y
+            if (y > tall[z * W + x]) tall[z * W + x] = y
+          }
+      }
+    }
+    visit(root)
+  }
+  return { add, tall }
+}
+
+const ramp = (a, b, x) => {
+  const k = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return k * k * (3 - 2 * k)
+}
+
+// Each lamp's light on what lies below it: it falls off with distance and slant as
+// a real one's does, leans the way the lamp faces, and stops at whatever stands in
+// it, with an edge that softens away from the thing casting it. Two maps: the
+// light's colour, and the way it mostly comes from (for the sides of things).
+function lightMaps(sources, tall) {
+  const sum = new Float32Array(W * H * 3)
+  const from = new Float32Array(W * H * 4)
+  for (const { x, y, z, r, color, power, aim, open } of sources) {
+    const lx = (x - X0) * PER - 0.5
+    const lz = (z - Z0) * PER - 0.5
+    const R = r * PER
+    for (let j = Math.max(1, Math.ceil(lz - R)); j <= Math.min(H - 2, lz + R); j++)
+      for (let i = Math.max(1, Math.ceil(lx - R)); i <= Math.min(W - 2, lx + R); i++) {
+        const dx = (lx - i) / PER
+        const dz = (lz - j) / PER
+        const flat = Math.sqrt(dx * dx + dz * dz)
+        if (flat >= r) continue
+        const k = j * W + i
+        const own = tall[k]
+        const y0 = Math.min(own, y * 0.6) // a thing taller than the lamp is lit on its side
+        const up = y - y0
+        const d = Math.sqrt(flat * flat + up * up)
+        let f = power * (y / Math.sqrt(flat * flat + y * y)) ** 3 * (1 - (flat / r) ** 2) ** 2
+        if (aim) f *= 0.06 + 0.94 * ramp(-0.1, 0.95, (-dx * aim[0] - up * aim[1] - dz * aim[2]) / d)
+        if (!open && f > 0.006) {
+          const steps = Math.ceil((flat * PER) / 1.5)
+          let clear = 1
+          let off = false // past its own top yet?
+          for (let n = 1; n < steps && clear > 0; n++) {
+            const t = n / steps
+            const h = tall[((j + 0.5 + (lz - j) * t) | 0) * W + ((i + 0.5 + (lx - i) * t) | 0)]
+            if (!off && h > own - 0.04 && own > 0.03) continue
+            off = true
+            if (h < 0.05) continue
+            const soft = 0.03 + 0.22 * t
+            const gap = y0 + up * t - h
+            if (gap < soft) clear = Math.min(clear, ramp(-soft, soft, gap))
+          }
+          f *= 0.07 + 0.93 * clear // a little finds its way round
+        }
+        sum[k * 3] += color.r * f
+        sum[k * 3 + 1] += color.g * f
+        sum[k * 3 + 2] += color.b * f
+        from[k * 4] += (dx / d) * f
+        from[k * 4 + 1] += (up / d) * f
+        from[k * 4 + 2] += (dz / d) * f
+        from[k * 4 + 3] += f
       }
   }
-  const data = new Uint16Array(w * h * 4)
-  const one = DataUtils.toHalfFloat(1)
-  for (let i = 0; i < w * h; i++) {
-    // overlapping pools level off instead of burning out
-    for (let c = 0; c < 3; c++) data[i * 4 + c] = DataUtils.toHalfFloat(1.15 * (1 - Math.exp(-sum[i * 3 + c])))
-    data[i * 4 + 3] = one
+  const light = new Uint16Array(W * H * 4)
+  const way = new Uint8Array(W * H * 4).fill(128)
+  const ONE = DataUtils.toHalfFloat(1)
+  for (let k = 0; k < W * H; k++) {
+    light[k * 4 + 3] = ONE
+    const f = from[k * 4 + 3]
+    if (f < 1e-4 || k < W || k >= W * (H - 1)) continue
+    for (let c = 0; c < 3; c++) {
+      way[k * 4 + c] = 128 + (127 * from[k * 4 + c]) / f
+      // softened by a texel each way, so a shadow's edge has no steps
+      const q = k * 3 + c
+      const w = W * 3
+      const v = (4 * sum[q] + 2 * (sum[q - 3] + sum[q + 3] + sum[q - w] + sum[q + w]) + sum[q - w - 3] + sum[q - w + 3] + sum[q + w - 3] + sum[q + w + 3]) / 16
+      light[k * 4 + c] = DataUtils.toHalfFloat(1.1 * (1 - Math.exp(-v))) // overlapping lamps level off instead of burning out
+    }
   }
-  const tex = new DataTexture(data, w, h, RGBAFormat, HalfFloatType)
-  tex.minFilter = tex.magFilter = LinearFilter
-  tex.needsUpdate = true
-  return tex
+  return [[light, HalfFloatType], [way, UnsignedByteType]].map(([data, type]) => {
+    const tex = new DataTexture(data, W, H, RGBAFormat, type)
+    tex.minFilter = tex.magFilter = LinearFilter
+    tex.needsUpdate = true
+    return tex
+  })
 }
 
 const col = (c) => `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`
@@ -90,14 +181,18 @@ varying vec3 vNightPos;
 uniform float uNight;
 uniform float uLamps;
 uniform sampler2D uLightMap;
-vec3 lampAt(vec2 p) { return texture2D(uLightMap, (p - vec2(${X0}.0, ${Z0}.0)) / vec2(${X1 - X0}.0, ${Z1 - Z0}.0)).rgb; }`
+uniform sampler2D uLightFrom;
+vec2 lampUv(vec2 p) { return (p - vec2(${X0}.0, ${Z0}.0)) / vec2(${X1 - X0}.0, ${Z1 - Z0}.0); }
+vec3 lampAt(vec2 p) { return texture2D(uLightMap, lampUv(p)).rgb; }`
 const FRAG = /* glsl */ `
 if (uNight > 0.0) {
   #ifdef LAMBERT
     vec3 nw = inverseTransformDirection(normal, viewMatrix);
     // tall things run up out of the lamps' light
-    float low = 1.0 - 0.55 * smoothstep(0.9, 2.6, vNightPos.y);
-    outgoingLight += diffuseColor.rgb * lampAt(vNightPos.xz + nw.xz * 0.45) * mix(0.62, 0.95, max(nw.y, 0.0)) * low * uLamps;
+    float low = 1.0 - 0.7 * smoothstep(0.8, 2.6, vNightPos.y);
+    vec2 beside = vNightPos.xz + nw.xz * 0.2;
+    float faces = max(dot(nw.xz, texture2D(uLightFrom, lampUv(beside)).xz * 2.0 - 1.0), 0.0);
+    outgoingLight += diffuseColor.rgb * lampAt(beside) * mix(0.22 + 1.1 * faces, 0.95, max(nw.y, 0.0)) * low * uLamps;
     #ifdef NIGHT_SCREEN
       outgoingLight = mix(outgoingLight, diffuseColor.rgb * 0.95, uNight);
     #else
@@ -112,16 +207,14 @@ if (uNight > 0.0) {
 /* ---- halos and beams ---- */
 const BEAM = 2.1 // how far a vehicle's headlamps reach
 
-export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles }) {
-  const pools = [
-    ...lamps.map((l) => ({ x: l.x, z: l.z, r: l.r, color: l.cool ? COOL : WARM, power: l.power })),
-    ...spots.map((s) => ({ x: s.x, z: s.z, r: s.r, color: s.blue ? BLUE : s.cool ? COOL : WARM, power: s.power })),
-  ]
+export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles, heights }) {
+  const sources = [...lamps, ...spots].map((l) => ({ ...l, color: l.blue ? BLUE : l.cool ? COOL : WARM }))
   const uniforms = {
     uNight: { value: 0 },
     uLamps: { value: 0 },
-    uLightMap: { value: lightMap(pools) },
-    uFloor: { value: new Color(0x3d4c68) }, // the bare floor by moonlight
+    uLightMap: { value: null },
+    uLightFrom: { value: null },
+    uFloor: { value: new Color(0x2c3850) }, // the bare floor by moonlight
   }
   const night = (sh) => {
     Object.assign(sh.uniforms, uniforms)
@@ -155,8 +248,8 @@ export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles 
   const geo = new InstancedBufferGeometry()
   geo.index = plane.index
   geo.setAttribute('position', plane.attributes.position)
-  const halos = lamps.filter((l) => l.head).map((l) => ({ at: l.head, size: l.halo, color: l.cool ? COOL : WARM, k: 0.55 }))
-  for (const d of spots.filter((s) => s.dot)) halos.push({ at: d.dot, size: d.size ?? 0.34, color: d.blue ? BLUE : d.cool ? COOL : WARM, k: 0.9 })
+  const halos = lamps.filter((l) => l.head).map((l) => ({ at: l.head, size: l.halo, color: WARM, k: 0.4 }))
+  for (const d of spots.filter((s) => s.dot)) halos.push({ at: d.dot, size: d.size ?? 0.16, color: d.blue ? BLUE : d.cool ? COOL : WARM, k: 0.9 })
   const n = halos.length + vehicles.length
   const at = new InstancedBufferAttribute(new Float32Array(n * 4), 4) // place, and size (a halo) or minus the width (a beam)
   const way = new InstancedBufferAttribute(new Float32Array(n * 4), 4) // a halo's colour, or a beam's heading; strength
@@ -204,11 +297,11 @@ export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles 
           if (vBeam > 0.5) {
             float half_ = mix(0.35, 1.0, vUv.x);
             float s = clamp(1.0 - abs(vUv.y) / half_, 0.0, 1.0);
-            a = s * s * (3.0 - 2.0 * s) * smoothstep(0.0, 0.08, vUv.x) * (1.0 - vUv.x) * (1.0 - vUv.x);
+            a = s * s * (3.0 - 2.0 * s) * smoothstep(0.0, 0.08, vUv.x) * pow(1.0 - vUv.x, 3.0);
             c = ${col(new Color(0xffeec8))};
           } else {
             float d = clamp(1.0 - length(vUv), 0.0, 1.0);
-            a = d * d * d;
+            a = d * d * d * d;
           }
           gl_FragColor = vec4(c * a * vWay.w * uLamps, 1.0);
           #include <colorspace_fragment>
@@ -247,7 +340,7 @@ export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles 
       was.k = Math.min(1, Math.max(0, was.k + (moved ? 0.1 : -0.02)))
       const { front, width } = o.userData.beam
       at.setXYZW(k, e[12] + e[0] * front, 0.02, e[14] + e[2] * front, -width)
-      way.setXYZW(k, on ? e[0] / s : 1, 0, on ? e[2] / s : 0, on ? 0.62 * was.k : 0)
+      way.setXYZW(k, on ? e[0] / s : 1, 0, on ? e[2] / s : 0, on ? 0.5 * was.k : 0)
     })
     at.needsUpdate = way.needsUpdate = true
   }
@@ -255,6 +348,11 @@ export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles 
   const DAY = new Color(CSS.paper)
   // k: 0 day, 1 night
   function set(k) {
+    if (k > 0 && !uniforms.uLightMap.value) {
+      const maps = lightMaps(sources, heights.tall)
+      uniforms.uLightMap.value = maps[0]
+      uniforms.uLightFrom.value = maps[1]
+    }
     uniforms.uNight.value = k
     const l = Math.min(1, Math.max(0, (k - 0.4) / 0.5))
     uniforms.uLamps.value = l * l * (3 - 2 * l)

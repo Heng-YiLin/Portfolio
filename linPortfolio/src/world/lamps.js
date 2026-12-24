@@ -18,24 +18,18 @@ const LAB_ROAD = Math.PI // the lab road's, from its east side (-x)
 
 export const LAMPS = [
   // the main road's lab side, on the kerb (z 6.7) beside the visitors' path, leaving the junction clear
-  ...[-17, -13, -9, -5, -1, 3, 6, 14].map((x) => ({ kind: 'street', x, z: 6.42, yaw: ROAD })),
+  ...[-13, -5, 3].map((x) => ({ kind: 'street', x, z: 6.42, yaw: ROAD })),
   // up the lab road's east side, past the kerb (x 11.1)
-  ...[3.8, -0.8, -4.6].map((z) => ({ kind: 'street', x: 11.45, z, yaw: LAB_ROAD })),
-  // the floor: every station, the commons, the garden, the office, the bay and the
-  // dock. The house view looks from +x +z, so each stands up and to the left of
-  // what it lights and aims down and right, its lit face toward the camera
-  work(-2.1, -1.7, -1.0, -0.4), // the office, from its back-left corner
-  work(-3.2, -0.2, -2.4, 1.0), // the garden
+  { kind: 'street', x: 11.45, z: -0.8, yaw: LAB_ROAD },
+  // the floor: a few, spread out, with dark between them. The house view looks from
+  // +x +z, so each stands up and to the left of what it lights and aims down and
+  // right, its lit face toward the camera
   work(-1.85, -4.6, -0.6, -3.2), // the thesis and Fortus, between them
   work(2.45, -3.05, 3.6, -3.05), // the homelab and the coin, between them
-  work(6.4, -3.6, 7.5, -2.3), // the dock
   work(4.35, -0.1, 5.6, 1.4), // the work station and the printer
   work(-2.3, 3.7, -1.4, 4.5), // digicam and the lifting rig
-  work(1.2, 3.6, 2.4, 4.4), // the console
   work(4.2, 3.4, 5.2, 4.3), // Buddy
-  work(-7.6, -1.4, -6.2, 0.3), // the commons
-  work(-5.5, -1.5, -4.6, -0.6), // the Boeing bay's mouth
-  work(-7.75, 2.7, -6.3, 4.0), // Fit-Quest
+  work(-5.5, -1.5, -4.6, -0.6), // the commons and the Boeing bay's mouth
 ]
 
 const POST_H = 1.32 // the street lamp's arm, under the drones' heights
