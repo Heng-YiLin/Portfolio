@@ -30,7 +30,7 @@ import { COMMONS_FLOOR, COMMONS_PEOPLE, commonsPieces } from './commons.js'
 import { createFire } from './fire.js'
 import { TURRETS, createTurrets } from './turrets.js'
 import { LAMPS, LAMP_HEAD, lampParts } from './lamps.js'
-import { NIGHT_S, createNight } from './night.js'
+import { NIGHT_S, createHeights, createNight } from './night.js'
 import { createInk } from './ink.js'
 import { HIDDEN, createBatches } from './batch.js'
 import { createWorker, workerMeshes } from './workers.js'
@@ -87,20 +87,21 @@ const TRAFFIC = [
   { role: 'fix', pos: [1.2, 0, 3.27], rot: Math.PI, hat: true, phase: 3 },
 ]
 
-// the lamps' light at night (night.js): each kind's pool on the floor (how far in
-// front of its post, radius, strength) and its halo's size
+// the lamps' light at night (night.js): each kind's strength, how far it reaches,
+// how far below level it points, and the size of the glare on its head
 const POOLS = {
-  street: { ahead: 0.55, r: 3.4, power: 1.0, halo: 1.0 },
-  work: { ahead: 0.5, r: 3.1, power: 0.95, halo: 0.85 },
+  street: { power: 2.2, r: 7.5, tip: 0.8, halo: 0.42 },
+  work: { power: 2.1, r: 7, tip: 0.7, halo: 0.42 },
 }
 // light with no lamp of its own to stand on the floor: Henry's desk lamp, a wash
-// down the thesis board, the spill of the Fortus phone's screen, and the runway's edge lights (small dots)
+// down the thesis board, the spill of the Fortus phone's screen, and the runway's
+// edge lights (small dots). `open`: nothing shades it
 const SPOTS = [
-  { x: 0, z: -0.45, r: 2.3, power: 1.0 },
-  { x: layout.thesis[0], z: layout.thesis[1] + 0.6, r: 1.9, power: 1.1 }, // the whiteboard, lit to be read
-  { x: layout.fortus[0], z: layout.fortus[1] + 0.75, r: 1.3, power: 0.35, cool: true },
+  { x: 0, y: 1.1, z: -0.45, r: 3.5, power: 1.1 },
+  { x: layout.thesis[0], y: 1.2, z: layout.thesis[1] + 0.7, r: 2.6, power: 0.8, open: true }, // the whiteboard, lit to be read
+  { x: layout.fortus[0], y: 0.8, z: layout.fortus[1] + 0.6, r: 2, power: 0.3, cool: true, open: true },
   ...[-9.32, -8.08].flatMap((x) =>
-    [-1.5, -2.9, -4.3, -5.7, -7.1, -8.4].filter((z) => x < -9 || z < -3.7).map((z) => ({ x, z, r: 0.6, power: 0.35, blue: true, dot: [x, 0.04, z] })),
+    [-2.9, -5.7, -8.4].filter((z) => x < -9 || z < -3.7).map((z) => ({ x, y: 0.15, z, r: 0.7, power: 0.5, blue: true, open: true, dot: [x, 0.04, z] })),
   ),
 ]
 
@@ -292,6 +293,8 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   })
   scene.add(fire.mesh)
   const turrets = createTurrets() // a bug turret at each corner (turrets.js)
+  const heights = createHeights() // what stands in the lamps' light at night (night.js)
+  for (const e of entries) heights.add(e.root)
   const lamps = lampParts() // street lamps and work lights (lamps.js)
   // static parts are merged in rings out from the middle, so the intro can still
   // grow them ring by ring at a handful of draw calls a ring
@@ -307,6 +310,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
       const b = new Box3().setFromObject(part)
       if (b.max.y > 0.06) obstacles.push(b)
     }
+    if (!part.userData.live && !part.userData.lamp) heights.add(part)
     if (part.userData.live) {
       mergeStatic(part, decorInk) // the truck, gate and turntables move whole: merge inside them
       scene.add(part)
@@ -546,12 +550,14 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     catcher,
     vehicles: beamed,
     spots: SPOTS,
+    heights,
     lamps: LAMPS.map(({ kind, x, z, yaw }) => {
-      const { ahead, r, power, halo } = POOLS[kind]
-      const head = LAMP_HEAD[kind]
+      const { tip, halo, ...light } = POOLS[kind]
+      const { x: out, y } = LAMP_HEAD[kind]
       const cx = Math.cos(yaw)
       const cz = -Math.sin(yaw)
-      return { x: x + cx * ahead, z: z + cz * ahead, r, power, halo, head: [x + cx * head.x, head.y, z + cz * head.x] }
+      const head = [x + cx * out, y, z + cz * out]
+      return { ...light, x: head[0], y, z: head[2], aim: [cx * Math.cos(tip), -Math.sin(tip), cz * Math.cos(tip)], halo, head }
     }),
   })
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
