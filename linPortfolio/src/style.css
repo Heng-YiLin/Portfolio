@@ -583,9 +583,6 @@ button {
   stroke-width: 3.2;
   stroke-linecap: butt;
 }
-.b2 .bx-tape {
-  stroke: var(--pop); /* one parcel in three has bright tape */
-}
 /* each box rides the belt's length (iso x: 120 units = 103.9, 60 on screen) */
 .loader-box {
   animation: box-ride 3.6s linear infinite;
