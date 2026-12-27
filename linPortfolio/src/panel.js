@@ -1,8 +1,10 @@
 // Panel extras that sit on top of main.js without touching it:
 // - the first-visit intro card (the page's h1), shown over the overview
-// - previous / next links at the foot of every entry
+// - previous / next links at the foot of every entry, and the projects by name on the
+//   entries with little to say
 // It reads state only from the DOM (body[data-mode], body[data-open]) and the hash.
 import { items } from './content.js'
+import { projectsHTML } from './entries.js'
 
 const body = document.body
 const STORE = 'intro-hidden'
@@ -59,19 +61,32 @@ for (const art of document.querySelectorAll('#entries .entry')) {
   if (i < 0) continue
   const prev = order[(i - 1 + order.length) % order.length]
   const next = order[(i + 1) % order.length]
+  const foot = document.createElement('div')
+  foot.className = 'entry-foot'
+  // an interest (and Boeing, title and dates only) is a line or two: its foot leads on to
+  // the projects, in the same list as the intro card's
+  const item = items[i]
+  if (item.kind === 'hobby' || item.id === 'boeing') {
+    const more = document.createElement('nav')
+    more.className = 'more'
+    more.setAttribute('aria-label', 'Projects')
+    more.innerHTML = `<p class="label">More to look at</p><ul class="intro-work">${projectsHTML()}</ul>`
+    foot.append(more)
+  }
   const nav = document.createElement('nav')
   nav.className = 'pager'
   nav.setAttribute('aria-label', 'More from the workshop')
   nav.innerHTML = `
     <a class="pager-link" href="#/${prev}" data-step><span class="pager-dir">Previous</span><span class="pager-title">${titles[prev]}</span></a>
     <a class="pager-link pager-next" href="#/${next}" data-step><span class="pager-dir">Next</span><span class="pager-title">${titles[next]}</span></a>`
-  art.append(nav)
+  foot.append(nav)
+  art.append(foot)
 }
 
 // Stepping between entries replaces the hash instead of pushing, so "Back to the
 // workshop" (which undoes one history entry) still lands on the overview.
 document.addEventListener('click', (e) => {
-  const a = e.target.closest('a[data-step]')
+  const a = e.target.closest('a[data-step], .more a')
   if (!a || body.dataset.mode !== 'world' || e.metaKey || e.ctrlKey || e.shiftKey) return
   e.preventDefault()
   location.replace(a.getAttribute('href'))
