@@ -605,8 +605,8 @@ export function launchPose(s, out = {}) {
 // the overview frames the workshop, not the airfield's run-out.
 export function runwayPieces(ox, oz) {
   const g = new Group()
-  const surface = paint(0xd7dce2)
-  const line = paint(0xf4f6f8)
+  const surface = paint(0xd8d2c2)
+  const line = paint(0xf8f5ec)
   const [zs, ze] = RUNWAY_Z
   const len = zs - ze
   g.add(box(RUNWAY_W, 0.012, len, surface, { pos: [RUNWAY_X, 0.006, (zs + ze) / 2], shadow: false }))

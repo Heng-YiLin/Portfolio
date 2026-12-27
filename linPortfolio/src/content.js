@@ -57,7 +57,11 @@ export const items = [
       'Runs in the browser, saves as you work, and exports to JSON, Excel and PNG.',
     ],
     stack: ['JavaScript', 'React', 'React Flow', 'AG Grid', 'Recharts'],
-    links: [{ label: 'Code on GitHub', href: 'https://github.com/Heng-YiLin/CausalGUI' }],
+    links: [
+      // built by design-studio/tools/causal-demo.mjs into public/demo/causal-gui
+      { label: 'Try it in your browser (best on a computer)', href: './demo/causal-gui/index.html' },
+      { label: 'Code on GitHub', href: 'https://github.com/Heng-YiLin/CausalGUI' },
+    ],
   },
   {
     id: 'fortus',
@@ -76,6 +80,11 @@ export const items = [
     body: [
       'Diversity Prize, UQ Innovation Showcase 2024.',
       'A hybrid system designed to alleviate loneliness experienced by immigrant parents by facilitating community engagement through both mobile and physical interactions. The system combines a mobile application with physical screens placed in schools to support meaningful connections and interactions between parents.',
+    ],
+    // DRAFT captions. The team's own apps, run in Dec 2026 on made-up data (the old server is out of it)
+    shots: [
+      { src: 'buddy-phone.webp', w: 1600, h: 1127, alt: 'Three screens of the Buddy phone app: a home page with upcoming events, a page of suggested buddies, and a forum.', caption: 'The phone app: events, buddy suggestions and the forum, with sample data.' },
+      { src: 'buddy-screen.webp', w: 900, h: 840, alt: 'The Buddy school screen showing a word cloud of forum topics, with arrows to its other pages.', caption: 'The screen for schools: a word cloud of what parents are talking about, with sample data.' },
     ],
     points: [
       'A team project: I was on the coding and implementation side.',

@@ -7,7 +7,7 @@
 // objects in each figure's hierarchy, so 50 workers cost a handful of draw calls.
 import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, InstancedMesh, MeshBasicMaterial, Object3D, SphereGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { INK, clay, paint } from './kit.js'
+import { INK, POP, clay, paint } from './kit.js'
 
 const H = 1 // figure is built 1 unit tall, then scaled by SIZE
 export const SIZE = 0.36 // worker height in world units
@@ -81,7 +81,7 @@ const geo = {
 const ink = new MeshBasicMaterial({ color: INK })
 const mats = {
   crate: paint(0xc9b48f),
-  hat: clay(0xeef1f4), // around the paper tone, so it reads against the ink
+  hat: paint(POP), // tangerine, the world's one small pop of colour
   board: paint(0xe4e8ec),
   wrench: clay(0x8c949e),
   toolbox: clay(0x6d757e),

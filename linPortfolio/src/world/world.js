@@ -110,7 +110,7 @@ const LAMPS_ON_S = 0.9 // seconds the lamps take to come on after the intro
 function floorTexture() {
   // one tile of the build plate: 0.5-unit squares with a heavier line every 2 units
   const tex = textTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = CSS.surface
+    ctx.fillStyle = CSS.paper
     ctx.fillRect(0, 0, w, h)
     for (let i = 0; i <= 4; i++) {
       ctx.fillStyle = CSS.line + (i % 4 === 0 ? '0.16)' : '0.07)')
@@ -1191,7 +1191,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const timer = new Timer()
   const inkColor = new Color(INK)
   const DAY_ACCENT = new Color(ACCENT)
-  const NIGHT_ACCENT = new Color(0x8fb0ff) // hovered edges, light enough for the dark
+  const NIGHT_ACCENT = new Color(0x86c5f5) // hovered edges, light enough for the dark
   const accentColor = new Color(ACCENT)
   let nightK = startNight ? 1 : 0 // 0 day, 1 night
   let nightTo = nightK
