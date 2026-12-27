@@ -33,7 +33,7 @@ function jobHTML(e) {
   </article>`
 }
 
-// a screenshot, linked to its full size (the panel is narrow); loaded only once its entry shows
+// a screenshot, linked to its full size; loaded only once its entry shows
 function shotHTML(s, base) {
   const src = `${base}shots/${s.src}`
   return `<figure class="shot">

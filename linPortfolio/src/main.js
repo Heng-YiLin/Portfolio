@@ -442,7 +442,7 @@ function viewArea(kind) {
     return { x: 0, y: HUD + 46, w: W, h: Math.max(120, (card ? card.offsetTop : H) - HUD - 46) }
   }
   if (W < 760) {
-    const sheet = entriesEl.offsetHeight || H * 0.56
+    const sheet = entriesEl.offsetHeight || H * 0.72
     return { x: 0, y: HUD, w: W, h: Math.max(120, H - sheet - HUD) }
   }
   const panel = entriesEl.offsetWidth + 32

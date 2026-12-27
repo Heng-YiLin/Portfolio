@@ -1018,7 +1018,7 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
   top: 68px;
   right: clamp(0.75rem, 2vw, 1.25rem);
   bottom: clamp(0.75rem, 2vw, 1.25rem);
-  width: min(30rem, 42vw);
+  width: 60vw; /* at least half the screen, counting the strip above it (Henry, Dec 2026) */
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--surface);
@@ -1124,7 +1124,7 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
 }
 .job {
   display: grid;
-  /* the panel is narrow: dates sit over the role (the text page has the room for a column) */
+  /* dates sit over the role; where there is room they get a column (below) */
   grid-template-columns: minmax(0, 1fr);
   gap: 0.2rem 1rem;
   padding: 0.85rem 0;
@@ -1280,7 +1280,7 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
     right: 0;
     bottom: 0;
     width: auto;
-    height: 58svh;
+    height: 72svh;
     border-width: 1px 0 0;
     transform: translateY(16px);
   }
@@ -1442,6 +1442,49 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
   [data-mode='list'] .entries > .entry-hobby {
     grid-column: auto;
     padding-block: 1.8rem;
+  }
+}
+
+/* the panel in the world, from a tablet up: room for bigger type, a readable line
+   length, and the dates in their own column */
+@media (min-width: 760px) {
+  body:not([data-mode='list']) .panel-bar {
+    padding-inline: clamp(1.25rem, 3vw, 2.75rem);
+  }
+  body:not([data-mode='list']) .entry {
+    max-width: 62rem;
+    padding: 0.8rem clamp(1.25rem, 3vw, 2.75rem) 2.5rem;
+  }
+  body:not([data-mode='list']) .entry .h2 {
+    font-size: clamp(1.6rem, 2.6vw, 2.4rem);
+  }
+  body:not([data-mode='list']) .entry :is(.text, .job-points) {
+    max-width: 44rem;
+    font-size: 1.08rem;
+  }
+  body:not([data-mode='list']) .loop {
+    max-width: 40rem;
+  }
+}
+@media (min-width: 1000px) {
+  body:not([data-mode='list']) .job {
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+}
+/* a big monitor: the content grows with the panel */
+@media (min-width: 1900px) {
+  body:not([data-mode='list']) .entry {
+    max-width: 84rem;
+  }
+  body:not([data-mode='list']) .entry :is(.text, .job-points) {
+    max-width: 52rem;
+    font-size: 1.25rem;
+  }
+}
+/* a phone on its side is short, so the panel is wider to make up for it */
+@media (min-width: 760px) and (max-height: 500px) {
+  .entries {
+    width: 68vw;
   }
 }
 
