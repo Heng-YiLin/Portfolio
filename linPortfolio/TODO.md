@@ -6,7 +6,7 @@ Prune finished items; history lives in git. Items marked (Henry) need his input.
 - [ ] (Henry) Copy in `src/content.js` marked DRAFT: the 3D printer and console text. Check the rest is your voice, including the About text on the `henry` item and the Fortus stack (React Native, Expo, Victory Native, TypeScript: is that right?).
 - [ ] (Henry) Thesis and Buddy, marked DRAFT: check the points and captions are your voice. The road-congestion diagram in the screenshots is a made-up sample; swap in one of your own if you have a better one.
 - [ ] (Henry) Intro card copy in `index.html` (#intro, marked DRAFT): the h1 line reuses your About sentence; the line on Boeing and UQ is new (Dec 2026). Check it's your voice, and that you're happy naming Boeing there.
-- [ ] (Henry) Project details: screenshots, links (repos, demos), one outcome each, for Fortus, Buddy, Fit-Quest and Blockchain Buster. The thesis has screenshots, a live demo and a code link; Buddy has screenshots. Buddy's code link waits until the keys in that repo are dealt with.
+- [ ] (Henry) Project details: screenshots, links (repos, demos), one outcome each, for Fortus, Buddy, Fit-Quest and Blockchain Buster. The thesis has screenshots, a live demo and a code link; Buddy has screenshots.
 - [ ] (Henry) Boeing Australia shows title and dates only, by choice (defence work). Add points in `experience` in `src/content.js` only if there is something you can share publicly.
 - [ ] (Henry) Check the lines taken from your résumé (Dec 2026) in `src/content.js`: the Buddy, Fit-Quest and Blockchain Buster points, VoteSwiper under education, and the skills.
 - [ ] (Henry) Résumé PDF link and an "open to roles" line in the `henry` entry.
