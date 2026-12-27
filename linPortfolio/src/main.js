@@ -569,8 +569,10 @@ document.fonts?.ready.then(remeasure)
 
 function webgl() {
   try {
-    const c = document.createElement('canvas')
-    return !!(window.WebGL2RenderingContext && c.getContext('webgl2'))
+    // asked of the world's own canvas, with the settings three.js will ask for, so the
+    // context is made once and not thrown away (it is slow to make on a phone)
+    const c = document.getElementById('world')
+    return !!(window.WebGL2RenderingContext && c.getContext('webgl2', { alpha: true, depth: true, stencil: false, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'default', failIfMajorPerformanceCaveat: false }))
   } catch {
     return false
   }
@@ -609,7 +611,7 @@ async function start() {
   tagsEl.dataset.pending = ''
   const canvas = document.getElementById('world')
   if (!canvas) return
-  world = createWorld(canvas, {
+  world = await createWorld(canvas, {
     items,
     viewArea,
     night: isNight(),
@@ -635,7 +637,7 @@ async function start() {
   else route()
 }
 
-if (webgl() && !new URLSearchParams(location.search).has('list')) {
+if (!new URLSearchParams(location.search).has('list') && webgl()) {
   route() // a link to an entry shows its text at once; the world loads behind it
   start().catch(listMode)
 } else listMode()

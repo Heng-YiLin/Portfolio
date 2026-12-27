@@ -16,7 +16,7 @@ const LOOP = `<figure class="loop">
     <g class="loop-mark" aria-hidden="true"></g>
     <g class="nodes"></g>
   </svg>
-  <figcaption>Drag a variable to move it.</figcaption>
+  <figcaption>A small causal loop to play with: drag a variable to move it.</figcaption>
 </figure>`
 
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -44,14 +44,15 @@ function shotHTML(s, base) {
 
 function extras(item, base) {
   let html = ''
+  // what a visitor can open comes first, before the screenshots
+  if (item.links) {
+    html += `<p class="entry-links">${item.links.map((l, k) => `<a class="btn${k ? '' : ' btn-primary'}" href="${esc(l.href.startsWith('./') ? base + l.href.slice(2) : l.href)}" target="_blank" rel="noreferrer">${esc(l.label)}</a>`).join('')}</p>`
+  }
   if (item.shots) html += item.shots.map((s) => shotHTML(s, base)).join('')
   if (item.points) html += `<ul class="job-points">${item.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
   if (item.stack) html += `<p class="stack"><span class="label">Built with</span> ${item.stack.map(esc).join(', ')}</p>`
   if (item.list) {
     html += `<ul class="rows">${item.list.map((r) => `<li><span>${esc(r.brand)}</span><strong>${esc(r.name)}</strong></li>`).join('')}</ul>`
-  }
-  if (item.links) {
-    html += `<ul class="rows">${item.links.map((l) => `<li><a href="${esc(l.href.startsWith('./') ? base + l.href.slice(2) : l.href)}" target="_blank" rel="noreferrer">${esc(l.label)}</a></li>`).join('')}</ul>`
   }
   if (item.experienceId) {
     const job = experience.find((e) => e.id === item.experienceId)
@@ -63,10 +64,10 @@ function extras(item, base) {
       <ul class="rows">${profile.links
         .map((l) => `<li><span>${esc(l.label)}</span><a href="${esc(l.href)}" target="_blank" rel="noreferrer">${esc(l.text)}</a></li>`)
         .join('')}</ul>
-      <p class="note">${esc(privacyNote)}</p>
-      <p class="note">${esc(modelCredit)}</p>
       <h3 class="h3">Books I have read</h3>
-      <ul class="rows">${books.map((b) => `<li><strong>${esc(b.title)}</strong><span>${esc(b.author)}</span></li>`).join('')}</ul>`
+      <ul class="rows">${books.map((b) => `<li><strong>${esc(b.title)}</strong><span>${esc(b.author)}</span></li>`).join('')}</ul>
+      <p class="note">${esc(privacyNote)}</p>
+      <p class="note">${esc(modelCredit)}</p>`
   }
   if (item.id === 'work') {
     for (const group of experienceGroups) {
@@ -86,16 +87,31 @@ function extras(item, base) {
         )
         .join('')}
       <h3 class="h3">Skills</h3>
-      <ul class="rows">${skills.map((s) => `<li><span>${esc(s.label)}</span><strong>${esc(s.text)}</strong></li>`).join('')}</ul>`
+      ${skills.map((s) => `<article class="job"><p class="job-dates">${esc(s.label)}</p><p class="job-skills">${esc(s.text)}</p></article>`).join('')}`
   }
   return html
 }
 
 // base: the site's root ('/' in dev, '/Portfolio/' when deployed)
+// The contents show only on the text page (list mode, or no JavaScript): plain
+// links to each entry's id, so they work with or without the router.
+const GROUPS = [
+  ['About', 'about'],
+  ['Projects and work', 'project'],
+  ['Outside work', 'hobby'],
+]
+const contents = () => `<nav class="contents" aria-label="On this page">${GROUPS.map(
+  ([label, kind]) => `<div><p class="label">${label}</p><ul>${items
+    .filter((i) => i.kind === kind)
+    .map((i) => `<li><a href="#entry-${i.id}">${esc(i.title)}</a></li>`)
+    .join('')}</ul></div>`,
+).join('')}</nav>`
+
 export const entriesHTML = (base) =>
+  contents() +
   items
     .map(
-      (item) => `<article class="entry" id="entry-${item.id}" data-id="${item.id}" aria-labelledby="title-${item.id}">
+      (item) => `<article class="entry entry-${item.kind}" id="entry-${item.id}" data-id="${item.id}" aria-labelledby="title-${item.id}">
     <p class="entry-tag">${esc(item.tag)}</p>
     <h2 class="h2" id="title-${item.id}" tabindex="-1">${esc(item.title)}</h2>
     ${paras(item.body)}

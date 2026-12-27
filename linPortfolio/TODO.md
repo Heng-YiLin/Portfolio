@@ -10,6 +10,7 @@ Prune finished items; history lives in git. Items marked (Henry) need his input.
 - [ ] (Henry) Boeing Australia shows title and dates only, by choice (defence work). Add points in `experience` in `src/content.js` only if there is something you can share publicly.
 - [ ] (Henry) Check the lines taken from your résumé (Dec 2026) in `src/content.js`: the Buddy, Fit-Quest and Blockchain Buster points, VoteSwiper under education, and the skills.
 - [ ] (Henry) Résumé PDF link and an "open to roles" line in the `henry` entry.
+- [ ] (Henry) New wording, marked DRAFT: Buddy's description, and Blockchain Buster's result. It said "top accuracy of about 92%"; the notebook's 92% is recall (accuracy was 99%), so it now gives recall and precision. Check that, and your résumé.
 - [ ] (Henry) Books: add more, with a `note` each, or drop them from the desk panel.
 
 ## Phase 2: quality and performance

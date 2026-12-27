@@ -123,7 +123,19 @@ function floorTexture() {
   return tex
 }
 
-export function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, onReady, viewArea, cubeEl, onView, night: startNight = false }) {
+// Building the world is a second or more of work on a slow phone. These pauses hand
+// the main thread back every few frames' worth, so taps and scrolling still answer.
+let sliceStart = 0
+async function breathe() {
+  if (performance.now() - sliceStart < 24) return
+  if (globalThis.scheduler?.yield) await scheduler.yield()
+  else await new Promise((r) => setTimeout(r))
+  sliceStart = performance.now()
+}
+
+// Async only for those pauses: every one comes before any listener or the first frame,
+// so nothing can reach a half-built world.
+export async function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, onReady, viewArea, cubeEl, onView, night: startNight = false }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
@@ -206,6 +218,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   for (const item of items) {
     const build = builders[item.id]
     if (!build) continue
+    await breathe()
     const built = build()
     const root = new Group()
     const [x, z] = layout[item.id]
@@ -282,7 +295,9 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
 
   /* ---- the factory floor: the line, the stations' spurs, the dock ---- */
   const decorInk = inkFor(0.5)
+  await breathe()
   const factory = createFactory({ ink: decorInk })
+  await breathe()
   // the fire drill: one machine every third cycle (fire.js)
   const fire = createFire({
     items: Object.fromEntries(['printer', 'fortus', 'homelab'].map((id) => [id, { pos: layout[id], workers: itemWorkers[id] ?? [] }])),
@@ -307,6 +322,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
   const runway = runwayPieces(...layout.boeing)
   // the commons: a meeting table, a hot desk and a coffee counter (commons.js)
   for (const part of [...factory.parts, ...fire.parts, ...turrets.parts, ...lamps, runway, commonsPieces()]) {
+    await breathe()
     if (!part.userData.noFrame) framed.union(new Box3().setFromObject(part))
     if (import.meta.env.DEV && !part.userData.live && (!part.userData.noFrame || part.userData.lamp) && !part.userData.dock) {
       const b = new Box3().setFromObject(part)
@@ -327,6 +343,7 @@ export function createWorld(canvas, { items, onSelect, onHover, onBackground, on
     rings.get(band).add(part)
   }
   for (const [band, ring] of rings) {
+    await breathe()
     mergeStatic(ring, decorInk)
     scene.add(ring)
     floorParts.push({ o: ring, pop: false, at: band * 1.6 + 0.8 })
