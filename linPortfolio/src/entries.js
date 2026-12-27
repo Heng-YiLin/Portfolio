@@ -36,7 +36,8 @@ function jobHTML(e) {
 // a screenshot, linked to its full size; loaded only once its entry shows
 function shotHTML(s, base) {
   const src = `${base}shots/${s.src}`
-  return `<figure class="shot">
+  // a squarish one would fill a whole screen at full width
+  return `<figure class="shot${s.w < s.h * 1.2 ? ' shot-narrow' : ''}">
     <a href="${esc(src)}" target="_blank" rel="noreferrer"><img src="${esc(src)}" width="${s.w}" height="${s.h}" alt="${esc(s.alt)}" loading="lazy" decoding="async"></a>
     <figcaption>${esc(s.caption)}</figcaption>
   </figure>`
@@ -51,13 +52,13 @@ function extras(item, base) {
   if (item.links) html += linksHTML(item.links, base)
   if (item.shots) html += item.shots.map((s) => shotHTML(s, base)).join('')
   if (item.points) html += `<ul class="job-points">${item.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
-  if (item.stack) html += `<p class="stack"><span class="label">Built with</span> ${item.stack.map(esc).join(', ')}</p>`
-  if (item.list) {
-    html += `<ul class="rows">${item.list.map((r) => `<li><span>${esc(r.brand)}</span><strong>${esc(r.name)}</strong></li>`).join('')}</ul>`
-  }
   if (item.experienceId) {
     const job = experience.find((e) => e.id === item.experienceId)
     if (job?.points.length) html += `<ul class="job-points">${job.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
+  }
+  if (item.stack) html += `<p class="stack"><span class="label">Built with</span> ${item.stack.map(esc).join(', ')}</p>`
+  if (item.list) {
+    html += `<ul class="rows">${item.list.map((r) => `<li><span>${esc(r.brand)}</span><strong>${esc(r.name)}</strong></li>`).join('')}</ul>`
   }
   if (item.id === 'thesis') html += LOOP
   if (item.id === 'henry') {
@@ -89,17 +90,19 @@ function extras(item, base) {
   return html
 }
 
-// base: the site's root ('/' in dev, '/Portfolio/' when deployed)
+// The order on the text page (one entry shows at a time in the world, so it only
+// matters there): what I built, then jobs and study, then me, then interests.
+const PAGE = [...items.filter((i) => i.kind === 'project'), ...items.filter((i) => i.id === 'work'), ...items.filter((i) => i.id === 'henry'), ...items.filter((i) => i.kind === 'hobby')]
+
 // The contents show only on the text page (list mode, or no JavaScript): plain
 // links to each entry's id, so they work with or without the router.
 const GROUPS = [
-  ['About', 'about'],
   ['Projects and work', 'project'],
+  ['About', 'about'],
   ['Outside work', 'hobby'],
 ]
 const contents = () => `<nav class="contents" aria-label="On this page">${GROUPS.map(
-  ([label, kind]) => `<div><p class="label">${label}</p><ul>${items
-    .filter((i) => i.kind === kind)
+  ([label, kind]) => `<div><p class="label">${label}</p><ul>${PAGE.filter((i) => i.kind === kind)
     .map((i) => `<li><a href="#entry-${i.id}">${esc(i.title)}</a></li>`)
     .join('')}</ul></div>`,
 ).join('')}</nav>`
@@ -111,16 +114,15 @@ export const projectsHTML = () =>
     .map((i) => `<li><a href="#/${i.id}" data-id="${i.id}"><strong>${esc(i.title)}</strong> <span>${esc(i.short)}</span></a></li>`)
     .join('')
 
+// base: the site's root ('/' in dev, '/Portfolio/' when deployed)
 export const entriesHTML = (base) =>
   contents() +
-  items
-    .map(
-      (item) => `<article class="entry entry-${item.kind}" id="entry-${item.id}" data-id="${item.id}" aria-labelledby="title-${item.id}">
+  PAGE.map(
+    (item) => `<article class="entry entry-${item.kind}" id="entry-${item.id}" data-id="${item.id}" aria-labelledby="title-${item.id}">
     <p class="entry-tag">${esc(item.tag)}</p>
     <h2 class="h2" id="title-${item.id}" tabindex="-1">${esc(item.title)}</h2>
     ${item.id === 'henry' ? linksHTML(profile.links, base) : '' /* the Contact button lands here: the links come before the reading */}
     ${paras(item.body)}
     ${extras(item, base)}
   </article>`,
-    )
-    .join('\n')
+  ).join('\n')

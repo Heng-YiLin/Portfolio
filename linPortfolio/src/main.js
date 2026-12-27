@@ -24,10 +24,10 @@ const tags = items.map((item) => {
   const b = document.createElement('button')
   b.type = 'button'
   // projects (and Henry) are the primary call-outs; interests are quieter
-  const major = item.kind !== 'hobby' || item.id === 'printer'
+  const major = item.kind !== 'hobby'
   b.className = `tag tag-${item.kind} ${major ? 'tag-major' : 'tag-minor'}`
   b.dataset.id = item.id
-  b.innerHTML = `<span class="tag-text">${esc(item.kind === 'about' ? item.tag : item.title)}</span><span class="tag-line" aria-hidden="true"></span>`
+  b.innerHTML = `<span class="tag-text">${esc(item.label ?? item.title)}</span><span class="tag-line" aria-hidden="true"></span>`
   b.setAttribute('aria-label', `${item.title}: ${item.tag}`)
   tagsEl.append(b)
   return b
@@ -62,9 +62,13 @@ const indexRows = [...indexMenu.querySelectorAll('.index-items li')].map((li, k)
   const more = [
     ...jobs.flatMap((e) => [e.role, e.org, e.title, e.issuer, ...(e.points ?? [])]),
     ...(i.list ?? []).flatMap((r) => [r.brand, r.name]),
+    ...(i.id === 'work' ? ['volunteering'] : []),
     ...(i.id === 'henry' ? ['contact email linkedin github books', ...books.flatMap((b) => [b.title, b.author])] : []),
   ]
-  return { li, sub: li.querySelector('span'), tag: i.tag, tools, title: plain(i.title), text: plain([i.title, i.tag, ...i.body, ...(i.points ?? []), ...tools, ...more].filter(Boolean).join(' ')) }
+  // title matches come first, then the things themselves, then the pages about me:
+  // "python" should lead to the project, not to the list of skills
+  const rank = i.kind === 'about' ? 0 : 1
+  return { li, rank, sub: li.querySelector('span'), tag: i.tag, tools, title: plain(i.title), text: plain([i.title, i.tag, ...i.body, ...(i.points ?? []), ...tools, ...more].filter(Boolean).join(' ')) }
 })
 const ACTIONS = [
   { label: () => (isNight() ? 'Switch to day' : 'Switch to night'), words: 'dark mode light theme day night lights', run: () => themeBtn.click() },
@@ -95,9 +99,8 @@ function find() {
     const tools = !words.length || has(r.title) ? [] : by('every').length ? by('every') : by('some')
     r.sub.textContent = tools.length ? `Uses ${tools.join(', ')}` : r.tag
   }
-  // title matches first
   const list = indexRows[0].li.parentElement
-  for (const r of words.length ? [...indexRows].sort((a, b) => has(b.title) - has(a.title)) : indexRows) list.append(r.li)
+  for (const r of words.length ? [...indexRows].sort((a, b) => has(b.title) - has(a.title) || b.rank - a.rank) : indexRows) list.append(r.li)
   let m = 0
   for (const { li, a, btn } of actionRows) {
     btn.textContent = a.label()
@@ -355,6 +358,28 @@ tagsEl.addEventListener('click', (e) => {
   const t = e.target.closest('.tag')
   if (t) go(t.dataset.id)
 })
+// the labels cover a good part of a phone's screen, so a finger that lands on one can
+// still drag or pinch the world: past a tap's worth of movement the canvas takes the
+// pointer over, from where it went down
+const onTag = new Map()
+tagsEl.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' && e.target.closest('.tag')) onTag.set(e.pointerId, e)
+})
+tagsEl.addEventListener('pointermove', (e) => {
+  const from = onTag.get(e.pointerId)
+  if (!from || Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) <= 6) return
+  onTag.delete(e.pointerId)
+  const { pointerId, pointerType, isPrimary, clientX, clientY } = from
+  document.getElementById('world')?.dispatchEvent(new PointerEvent('pointerdown', { pointerId, pointerType, isPrimary, clientX, clientY, buttons: 1 }))
+})
+for (const type of ['pointerup', 'pointercancel']) tagsEl.addEventListener(type, (e) => onTag.delete(e.pointerId))
+// in the world the entries are hidden until one is open, so "skip to the projects"
+// opens the Index, which lists them all
+document.querySelector('.skip-link').addEventListener('click', (e) => {
+  if (body.dataset.mode === 'list' || current) return
+  e.preventDefault()
+  setIndex(true)
+})
 document.addEventListener('click', (e) => {
   const g = e.target.closest('[data-go="overview"]')
   if (!g) return
@@ -474,6 +499,7 @@ function placeTally(l) {
   set(tally, shift, Math.min(c.lift, Math.max(0, hudBottom() + 8 - (l.y - c.lift - c.h))), 0)
 }
 
+const RANK = { project: 0, about: 1, hobby: 2 }
 let zoomed = null
 function placeTags(labels) {
   placeTally(labels.tally)
@@ -523,18 +549,18 @@ function placeTags(labels) {
     const off = l.x < 0 || l.x > W || l.y < 0 || l.y > innerHeight || under
     const shown = !off && touch && (!t.classList.contains('tag-minor') || z || !quietMq.matches)
     if (shown) {
-      boxes.push({ t, y: l.y, shift, drop, raise: 0, x0, x1: x0 + c.w, y0: bottom - c.h, y1: bottom })
+      boxes.push({ t, rank: RANK[byId[l.id].kind], y: l.y, shift, drop, raise: 0, x0, x1: x0 + c.w, y0: bottom - c.h, y1: bottom })
     } else {
       setOff(t, off)
       set(t, shift, drop, 0)
     }
   }
-  // no chip covers another: nearest object first, each later one is lifted, leader
-  // and all, until it clears those already placed. One with no room left under the
-  // HUD waits for a zoom, as the interests do on phones. The
-  // order is by the objects' place on screen, which a pan doesn't change, so chips
-  // don't swap over while dragging
-  boxes.sort((a, b) => b.y - a.y)
+  // no chip covers another: projects first (the header and the Index reach the rest),
+  // then nearest object first; each later one is lifted, leader and all, until it
+  // clears those already placed. One with no room left under the HUD waits for a zoom,
+  // as the interests do on phones. The order is by kind and by the objects' place on
+  // screen, which a pan doesn't change, so chips don't swap over while dragging
+  boxes.sort((a, b) => a.rank - b.rank || b.y - a.y)
   for (let k = 1; k < boxes.length; k++) {
     const b = boxes[k]
     for (let pass = 0; pass < k; pass++) {

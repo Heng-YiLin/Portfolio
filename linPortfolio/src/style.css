@@ -302,6 +302,11 @@ button {
     padding: 0 0.45rem;
   }
 }
+@media (max-width: 374px) {
+  .hud-name img {
+    display: none; /* or Contact runs up to the screen's edge */
+  }
+}
 @media (max-width: 345px) {
   .hud-name {
     white-space: normal;
@@ -714,6 +719,7 @@ button {
   margin: 0 0 0.35rem;
   font-size: 0.95rem;
   line-height: 1.5;
+  text-wrap: pretty;
   color: var(--ink-2);
 }
 .intro-how {
@@ -882,6 +888,7 @@ body:not([data-mode='list'])[data-intro='off'] .intro {
   background: none;
   cursor: pointer;
   pointer-events: auto;
+  touch-action: none; /* a drag that starts on one pans the world (main.js) */
   will-change: transform;
 }
 .tag-line {
@@ -1220,6 +1227,41 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
   border: 1px solid var(--line-strong);
 }
 
+.shot-narrow {
+  max-width: 26rem;
+}
+
+/* the panel is at least half the screen whatever it says, so an entry fills it: the
+   words at the top, the way on at the bottom (panel.js). Sticky, not flex, so the
+   words keep their collapsing margins; with a long entry the foot just follows it. */
+body:not([data-mode='list'])[data-open] .entries {
+  display: flex;
+  flex-direction: column;
+}
+body:not([data-mode='list']) .entry.current {
+  flex: 1 0 auto;
+}
+.entry-foot {
+  position: sticky;
+  top: 100%;
+}
+.more {
+  margin-top: 2rem;
+}
+.more .label {
+  margin: 0 0 0.4rem;
+}
+.more .intro-work {
+  margin-bottom: 0;
+}
+.more + .pager {
+  margin-top: 1rem;
+  border-top: 0;
+  padding-top: 0;
+}
+[data-mode='list'] .more {
+  display: none;
+}
 /* previous / next at the foot of an entry */
 .pager {
   display: grid;

@@ -18,12 +18,14 @@ export const profile = {
 // kind: 'about' (the desk and the noticeboard), 'project' or 'hobby'.
 // Optional: points (a bullet list), stack (list of tools), list (rows of { brand, name }), links ({ label, href }),
 // shots (screenshots in public/shots: { src, w, h, alt, caption }), short (a few words; an
-// item with one is listed in the intro card, so what I built is named on the first screen).
+// item with one is listed in the intro card, so what I built is named on the first screen),
+// label (the call-out's words in the world, when they aren't the title).
 export const items = [
   {
     id: 'henry',
     kind: 'about',
     title: 'About me',
+    label: 'About and contact',
     tag: 'About and contact',
     body: [
       'I like building tools that make complicated things easier to see and use. For my honours thesis I built an interactive causal loop diagram editor on the QSEM framework, and at Fortus I worked on the charts, routines and reports in a fitness app used by 1000+ people.',
@@ -34,8 +36,9 @@ export const items = [
     id: 'work',
     kind: 'about',
     title: 'Experience and education',
-    tag: 'The noticeboard',
-    body: ['Where I have worked, studied and volunteered.'],
+    label: 'Experience',
+    tag: 'Jobs, study, awards and skills',
+    body: [],
   },
   {
     id: 'boeing',
