@@ -25,7 +25,7 @@ export const items = [
     title: 'Henry at his desk',
     tag: 'About and contact',
     body: [
-      'I like building tools that make complicated things easier to see and use. For my honours thesis I built an interactive causal loop diagram editor on the QSEM framework, and at Fortus I work on the charts, routines and reports in a fitness app used by 1000+ people.',
+      'I like building tools that make complicated things easier to see and use. For my honours thesis I built an interactive causal loop diagram editor on the QSEM framework, and at Fortus I worked on the charts, routines and reports in a fitness app used by 1000+ people.',
       'Before software I spent three years detailing cars and leading a small crew. I still work the same way: get the details right, and leave things easy for the next person to pick up.',
     ],
   },
@@ -67,8 +67,8 @@ export const items = [
     id: 'fortus',
     kind: 'project',
     title: 'Fortus fitness app',
-    tag: 'Full Stack React Developer, Oct 2024 to now',
-    body: ['A fitness app for Android and iOS used by 1000+ people. I work on the charts, routines and reports.'],
+    tag: 'Full Stack React Developer, Oct 2024 to Feb 2026',
+    body: ['A fitness app for Android and iOS used by 1000+ people. I worked on the charts, routines and reports.'],
     stack: ['React Native', 'Expo', 'Victory Native', 'TypeScript'],
     experienceId: 'fortus', // bullet points come from `experience` below
   },
@@ -236,7 +236,7 @@ export const experience = [
     kind: 'work',
     org: 'Fortus',
     role: 'Full Stack React Developer',
-    dates: 'Oct 2024 – Present',
+    dates: 'Oct 2024 – Feb 2026',
     place: 'Brisbane, QLD',
     points: [
       'Redesigned the weight insight page with Victory Native, visualising 3+ key user statistics.',
