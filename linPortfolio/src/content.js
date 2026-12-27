@@ -22,7 +22,7 @@ export const items = [
   {
     id: 'henry',
     kind: 'about',
-    title: 'Henry at his desk',
+    title: 'About me',
     tag: 'About and contact',
     body: [
       'I like building tools that make complicated things easier to see and use. For my honours thesis I built an interactive causal loop diagram editor on the QSEM framework, and at Fortus I worked on the charts, routines and reports in a fitness app used by 1000+ people.',
@@ -35,6 +35,15 @@ export const items = [
     title: 'Experience and education',
     tag: 'The noticeboard',
     body: ['Where I have worked, studied and volunteered.'],
+  },
+  {
+    id: 'boeing',
+    kind: 'project',
+    title: 'Boeing Australia',
+    tag: 'Graduate Software Engineer, Feb 2026 to now',
+    // title and dates only: the work itself is defence work (Henry's call)
+    body: ['Graduate Software Engineer at Boeing Australia in Brisbane, since February 2026.'],
+    experienceId: 'boeing', // its bullet list is empty, so nothing more shows
   },
   {
     id: 'thesis',
@@ -59,7 +68,7 @@ export const items = [
     stack: ['JavaScript', 'React', 'React Flow', 'AG Grid', 'Recharts'],
     links: [
       // built by design-studio/tools/causal-demo.mjs into public/demo/causal-gui
-      { label: 'Try it in your browser (best on a computer)', href: './demo/causal-gui/index.html' },
+      { label: 'Try the live demo', href: './demo/causal-gui/index.html' },
       { label: 'Code on GitHub', href: 'https://github.com/Heng-YiLin/CausalGUI' },
     ],
   },
@@ -76,10 +85,10 @@ export const items = [
     id: 'buddy',
     kind: 'project',
     title: 'Buddy',
-    tag: 'Jun 2024 to Nov 2024',
+    tag: 'Diversity Prize, UQ Innovation Showcase 2024',
     body: [
-      'Diversity Prize, UQ Innovation Showcase 2024.',
-      'A hybrid system designed to alleviate loneliness experienced by immigrant parents by facilitating community engagement through both mobile and physical interactions. The system combines a mobile application with physical screens placed in schools to support meaningful connections and interactions between parents.',
+      // DRAFT: plainer wording of Henry's résumé text
+      'Moving country with children can be lonely. Buddy helps immigrant parents meet each other, with a phone app for events, chats and finding a buddy, and a shared screen at their school.',
     ],
     // DRAFT captions. The team's own apps, run in Dec 2026 on made-up data (the old server is out of it)
     shots: [
@@ -99,8 +108,8 @@ export const items = [
     id: 'fitquest',
     kind: 'project',
     title: 'Fit-Quest',
-    tag: 'Jun 2024 to Dec 2024',
-    body: ['High distinction, Web/Mobile Programming.', 'Developed a gym tracking app and website with location, QR code and backend features.'],
+    tag: 'UQ course project, High Distinction, 2024',
+    body: ['A gym tracking app and website, with location and QR code features and its own backend.'],
     points: [
       'Tracks workouts and exercises, with saved routines and a stats page.',
       'Hosted the PostgreSQL backend on AWS EC2, so several users and devices share the same data.',
@@ -108,23 +117,19 @@ export const items = [
     stack: ['React.js', 'React Native', 'PostgreSQL', 'AWS'],
   },
   {
-    id: 'boeing',
-    kind: 'project',
-    title: 'Boeing Australia',
-    tag: 'Graduate Software Engineer, Feb 2026 to now',
-    // title and dates only: the work itself is defence work (Henry's call)
-    body: ['Graduate Software Engineer at Boeing Australia in Brisbane, since February 2026.'],
-    experienceId: 'boeing', // its bullet list is empty, so nothing more shows
-  },
-  {
     id: 'blockchain',
     kind: 'project',
     title: 'Blockchain Buster',
     tag: 'UQ course project (COMS4507), High Distinction',
     body: [
-      'Machine learning models that flag illicit Bitcoin transactions in the Elliptic dataset, tuned for high recall. Compares logistic regression, random forest and XGBoost.',
+      'Machine learning models that flag illicit Bitcoin transactions in the Elliptic dataset, tuned for high recall: missing a bad transaction costs more than checking a good one. Compares logistic regression, random forest and XGBoost.',
     ],
-    points: ['Trained on the Elliptic dataset from Kaggle, with 200k+ nodes and edges.', 'Reached a top accuracy of about 92%.'],
+    // DRAFT: the figures are XGBoost's on the held-out 20% (notebooks/xgboost_present.ipynb).
+    // Not accuracy: under one in ten labelled transactions is illicit, so that is high for any model
+    points: [
+      'The best model, XGBoost, caught 92% of the illicit transactions in the held-out test data, and 96% of the ones it flagged were illicit.',
+      'Trained on the Elliptic dataset from Kaggle, with 200k+ nodes and edges.',
+    ],
     stack: ['Python', 'scikit-learn', 'XGBoost', 'pandas', 'Jupyter'],
   },
   {
@@ -227,7 +232,7 @@ export const experience = [
     kind: 'work',
     org: 'Boeing Australia',
     role: 'Graduate Software Engineer',
-    dates: 'Feb 2026 – Present',
+    dates: 'Feb 2026 to Present',
     place: 'Brisbane, QLD',
     points: [],
   },
@@ -236,7 +241,7 @@ export const experience = [
     kind: 'work',
     org: 'Fortus',
     role: 'Full Stack React Developer',
-    dates: 'Oct 2024 – Feb 2026',
+    dates: 'Oct 2024 to Feb 2026',
     place: 'Brisbane, QLD',
     points: [
       'Redesigned the weight insight page with Victory Native, visualising 3+ key user statistics.',
@@ -250,7 +255,7 @@ export const experience = [
     kind: 'work',
     org: 'Just Keep It Fresh',
     role: 'Detailer / PPF Installer',
-    dates: 'Jan 2021 – Jan 2024',
+    dates: 'Jan 2021 to Jan 2024',
     place: 'Brisbane, QLD',
     points: [
       'Led a team of 2–4 on daily detailing and protection work, improving workflow efficiency by 25%.',
@@ -263,7 +268,7 @@ export const experience = [
     kind: 'volunteer',
     org: 'University of Queensland',
     role: 'Student Staff Partner',
-    dates: 'Mar 2020 – Jul 2020',
+    dates: 'Mar 2020 to Jul 2020',
     place: 'Brisbane, QLD',
     points: [
       'Worked with 2 academics and 6 students to redesign INFS1200 for 500+ students.',
@@ -276,7 +281,7 @@ export const experience = [
     kind: 'volunteer',
     org: 'UQ Brisbane Asian Association',
     role: 'Design Committee Member',
-    dates: 'Jan 2018 – Dec 2021',
+    dates: 'Jan 2018 to Dec 2021',
     place: 'Brisbane, QLD',
     points: [
       'Designed 10+ event banners, logos and merchandise in Photoshop, Illustrator and Canva.',

@@ -1082,7 +1082,8 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
 }
 .job {
   display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1fr);
+  /* the panel is narrow: dates sit over the role (the text page has the room for a column) */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.2rem 1rem;
   padding: 0.85rem 0;
   border-top: 1px solid var(--line);
@@ -1119,8 +1120,50 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
 .entry > .job-points {
   margin-bottom: 1rem;
 }
+.job-skills {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--ink-2);
+}
+.entry-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 1rem 0 1.2rem;
+}
 .loop {
   margin: 1.2rem 0 0;
+}
+/* the text page's contents, and the copy that only fits the world or the page */
+.contents,
+.for-list {
+  display: none;
+}
+[data-mode='list'] .for-world {
+  display: none;
+}
+[data-mode='list'] .for-list {
+  display: inline;
+}
+.contents {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1.2rem 1.5rem;
+  padding: 1.6rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+[data-mode='list'] .contents {
+  display: grid;
+}
+.contents ul {
+  list-style: none;
+  margin: 0.2rem 0 0;
+  padding: 0;
+}
+.contents a {
+  display: block;
+  padding: 0.35rem 0;
+  font-size: 0.95rem;
+  color: var(--accent);
 }
 .shot {
   margin: 1.2rem 0;
@@ -1285,6 +1328,50 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
   padding: 2.5rem 1.25rem;
   border-bottom: 1px solid var(--line);
   scroll-margin-top: 1rem;
+}
+
+@media (max-width: 599px) {
+  /* a phone: the contents wrap like a sentence, not one link a line */
+  .contents {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+  .contents ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 1.1rem;
+    margin: 0;
+  }
+  .contents a {
+    padding: 0.6rem 0;
+  }
+}
+@media (min-width: 600px) {
+  [data-mode='list'] .job {
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+  /* interests are short: two to a row */
+  [data-mode='list'] .entries {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  [data-mode='list'] .entries > * {
+    grid-column: 1 / -1;
+  }
+  [data-mode='list'] .entries > .entry-hobby {
+    grid-column: auto;
+    padding-block: 1.8rem;
+  }
+}
+
+/* zoomed in on an entry, objects pass behind the name: give it a plate */
+body:not([data-mode='list'])[data-open] .hud-name {
+  padding: 0 0.7rem;
+  margin-left: -0.7rem;
+  background: var(--surface);
+}
+body:not([data-mode='list'])[data-open] .hud-role {
+  display: none;
 }
 
 /* ---------- causal loop diagram (thesis panel) ---------- */
