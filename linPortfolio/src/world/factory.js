@@ -50,6 +50,8 @@ import { createArrivals } from './arrivals.js'
 import { layout } from './items.js'
 import { LAUNCH_EVERY } from './airfield.js'
 import { SIZE, createWorker, prop } from './workers.js'
+import { ZONE } from './lift.js'
+import { LINE_Z, RAMP, RIDE_LEN, rideAt } from './descent.js'
 
 export const BELT = { w: 0.36, h: 0.24 } // tread width; tread top height
 const SPEED = 0.6 // belt speed, world units a second
@@ -60,14 +62,21 @@ const R = 0.3 // corner radius on the main line
 export const CYCLE = 32
 // The truck drives in nose-first up the road at the right, braking to a stop past
 // the bay (T_DRIVE), waits a moment, then backs round into the bay (T_BACK).
-const T_DRIVE = 6
-const T_PAUSE = 0.5 // stopped, changing from forward to reverse
-const T_BACK = 3.8
+// The line's head is on the lab zone's edge (lift.js), 2.2 further out than the
+// timetable was worked out for, so the truck comes and goes earlier by that ride and
+// every box still reaches its station when it did.
+const EARLY = (ZONE.x1 - 5.3) / SPEED
+// Two more boxes a cycle go down the ramp to the room below (descent.js). They come
+// off the truck first, so it is here earlier again by their two turns.
+const DOWN = 2 // three, and it meets the last truck on its way out
+const GAP = 1.04 // between boxes put on the line: fourteen a cycle for the lab (thirteen stations and the mail) all off before the door shuts
+const T_DRIVE = 6.7 - EARLY - DOWN * GAP // in cycle time, as the rest
+const T_PAUSE = 0.3 // stopped, changing from forward to reverse
+const T_BACK = 3.3
 const T_IN = T_DRIVE + T_PAUSE + T_BACK
-const T_LEAVE = CYCLE - 6.4 // pulls out forward and drives off, by the main road
+const T_LEAVE = CYCLE - 6.7 - EARLY // pulls out forward and drives off, by the main road
 const T_DOOR = 0.8
-const T_OPEN = T_IN + T_DOOR // unloading starts
-const GAP = 1.04 // between boxes put on the line: fourteen a cycle (thirteen stations and the mail) all off before the door shuts
+const T_OPEN = T_IN + T_DOOR + DOWN * GAP // the lab's boxes start; the ones for below go before it
 const WALK = 1.0 // a carrier's trip from the truck to the line, each way: no longer than GAP, so each of the two is back for its next box
 const UNPACK = 5.6
 const HEAD = 0.1 // where on the line a box is set down
@@ -202,7 +211,7 @@ const bare = (m) => {
 // One straight belt along local +x, centred on the origin, standing on the floor.
 // `gaps` ({ side: -1 | 1, from, to } in local x) leave the rail and its trim open on
 // that side where a spur or a pad joins, so a pushed box crosses no wall.
-function belt(len, { endA = true, endB = true, gaps = [] } = {}) {
+export function belt(len, { endA = true, endB = true, gaps = [], legs = true } = {}) {
   const g = new Group()
   const { w, h } = BELT
   const pg = new PlaneGeometry(len, w)
@@ -222,6 +231,7 @@ function belt(len, { endA = true, endB = true, gaps = [] } = {}) {
   }
   if (endA) g.add(cyl(0.055, 0.055, w + 0.02, under, { pos: [-len / 2, h - 0.04, 0], rot: [Math.PI / 2, 0, 0] }, 14))
   if (endB) g.add(cyl(0.055, 0.055, w + 0.02, under, { pos: [len / 2, h - 0.04, 0], rot: [Math.PI / 2, 0, 0] }, 14))
+  if (!legs) return g
   const n = Math.max(2, Math.round(len / 0.8) + 1)
   for (let i = 0; i < n; i++) {
     const x = -len / 2 + 0.08 + ((len - 0.16) * i) / (n - 1)
@@ -681,13 +691,13 @@ const LAB_LANE = 0.6 // a lane's centre, off the centre line
 const SPUR_W = 2.0 // wide enough for the reverse in from the near lane
 const KERB_R = 0.5 // the corner returns
 const KERB_M = 1.1 // the returns where the lab road meets the main road
-export const MAIN_Z = 7.7 // the main road's centre line
+export const MAIN_Z = 8.5 // the main road's centre line
 export const MAIN_W = 2.0 // two lanes; traffic keeps left
 export const LANE = MAIN_W / 4 // a lane's centre, off the centre line
 const MAIN_END = 60 // the main road runs on past any view either way
 const KERB = { w: 0.06, h: 0.035 }
 // the car park's front (z), back (x), its corners' radii and the gap in its front kerb
-export const CAR_PARK = { zP: -0.3, x0: 6.88, rS: 0.15, rN: 0.12, gap: [7.1, 7.75] }
+export const CAR_PARK = { zP: -0.3, x0: 9.08, rS: 0.15, rN: 0.12, gap: [9.3, 9.95] }
 const GATE_POST = ROAD_W / 2 + 0.1 // the barrier posts, either side of the centre line
 const roadEdges = (z0) => {
   const xw = ROAD_X - ROAD_W / 2
@@ -806,16 +816,16 @@ const kerbPoints = (z0) => roadEdges(z0).kerbs.flatMap((k) => {
 // The main line's centre line, from the dock on the right edge, round the office,
 // to a stop at the back where the mail is collected.
 const MAIN = [
-  [5.3, -2.6],
+  [ZONE.x1, -2.6], // on the lab zone's edge
   [3.9, -2.6],
   [3.9, 2.9],
   [-3.9, 2.9],
   [-3.9, -2.6],
   [2.45, -2.6],
 ]
-const DOCK = { x: 6.1, z: -2.6 } // where the truck's rear edge stops; it parks along +x
+const DOCK = { x: ZONE.x1 + 0.8, z: -2.6 } // where the truck's rear edge stops; it parks along +x
 export const EDGE = 8 // the right edge of the framed content; the road and gate lie past it
-const ROAD_X = 9.9 // the road runs along z here, in from the front of the floor
+export const ROAD_X = DOCK.x + 3.8 // the road runs along z here, in from the front of the floor
 // Where vehicles come into and leave the main road: out of frame at every size and
 // zoom (the floor is endless).
 export const X_FAR = 34
@@ -1031,6 +1041,7 @@ export function createFactory({ ink }) {
       return { x: p.x, z: p.z, d: [dx / l, dz / l], half: BELT.w / 2 }
     }),
     ...PADS.map((pd) => ({ x: LINE_X, z: pd.z, d: [-pd.push[0], -pd.push[1]], half: 0.15 })),
+    { x: RAMP.x, z: LINE_Z, d: [0, 1], half: BELT.w / 2 }, // the belt down the ramp
   ]
   const gapsOn = (sg) => {
     const ux = (sg.b[0] - sg.a[0]) / sg.len
@@ -1058,6 +1069,8 @@ export function createFactory({ ink }) {
     const P = [sg.A[0] + (sg.B[0] - sg.C[0]), sg.A[1] + (sg.B[1] - sg.C[1])]
     add(bend(R, a0, a0 + turn, [P[0] - sg.C[0], P[1] - sg.C[1]]), sg.C[0], sg.C[1])
   })
+  const RAMP_HOUSING = LINE_Z - 0.34
+  add(along(pusherHousing(), RAMP.x, RAMP_HOUSING, 1, 0))
   const last = MAIN[MAIN.length - 1]
   add(along(bumper(), last[0] + 0.03, last[1], 1, 0))
 
@@ -1319,6 +1332,7 @@ export function createFactory({ ink }) {
     return { wk, oz }
   })
   const head = main.at(HEAD)
+  const RAMP_S = main.sAt(RAMP.x, LINE_Z) // where the ramp's belt leaves the line
   const xA = DOCK.x - 0.18 // a carrier at the truck
   const xB = head.x + 0.24 // a carrier at the line head
   const mailer = createWorker({ role: 'haul', pos: [MAIL_ROUTE[0][0], 0, MAIL_ROUTE[0][1]] })
@@ -1326,9 +1340,10 @@ export function createFactory({ ink }) {
   const mailPath = polyPath(MAIL_ROUTE, 0)
   // the mail is the last thing off the truck and rides to the end of the line
   const mail = { k: STATIONS.length, route: main.total - HEAD - 0.12 }
+  const carried = [...Array.from({ length: DOWN }, (_, i) => ({ k: i - DOWN })), ...order, mail] // by the two hands at the truck
 
   /* what is drawn each frame */
-  const boxes = batch(parcelGeo(clay(0x6f6250)), vcMat, N * 3 + 2, ink) // and two for the drone's
+  const boxes = batch(parcelGeo(clay(0x6f6250)), vcMat, N * 3 + 2 + DOWN * 2, ink) // and two for the drone's, and the ones for below
   const hot = batch(parcelGeo(paint(ACCENT)), vcMat, N * 3 + 2, ink) // bound for the open panel's item
   const flaps = batch(flapGeo, parcelMat, N * 2, ink)
   const opened = batch(openBoxGeo(), vcMat, N, ink) // one box being unpacked per station
@@ -1339,8 +1354,8 @@ export function createFactory({ ink }) {
   const wheelM = new Matrix4()
   const flats = batch(flatGeo, clay(0xb9a48a), N * 5, ink)
   const blocks = batch(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), clay(0xe3e7ec), N + 1 + PADS.length, ink) // parts, the letter
-  const rounds = batch(new CylinderGeometry(1, 1, 1, 14).translate(0, 0.5, 0), clay(0x7f8a98), N + N + PADS.length, ink) // parts, the pushers' rods
-  const paddles = batch(paddleGeo, vcMat, N + PADS.length, ink) // and the pads'
+  const rounds = batch(new CylinderGeometry(1, 1, 1, 14).translate(0, 0.5, 0), clay(0x7f8a98), N + N + PADS.length + 1, ink) // parts, the pushers' rods
+  const paddles = batch(paddleGeo, vcMat, N + PADS.length + 1, ink) // and the pads', and the ramp's
   const batches = [boxes, hot, opened, flaps, flats, blocks, rounds, paddles, wheels]
   batches.forEach((b) => add(b.group))
 
@@ -1821,7 +1836,7 @@ export function createFactory({ ink }) {
     for (const dk of [-1, 0, 1]) {
       const k = cyc + dk
       if (k < 0 || (still && dk)) continue // the reduced-motion still: only the parked truck
-      const p = truckPose(c - dk * CYCLE, tposes[dk + 1])
+      const p = truckPose((still ? T_LEAVE - 1 : c) - dk * CYCLE, tposes[dk + 1]) // the still keeps it at the dock, its door open
       if (dk === 0) tp = p
       if (!p.on) continue
       const tk = trucks[k % 2]
@@ -1850,7 +1865,7 @@ export function createFactory({ ink }) {
         near.z = p.z
       }
       // the door rolls up into the roof: the top edge stays put, the panel shortens
-      const sy = Math.max(0.0001, 1 - doorOpen(c - dk * CYCLE) * 0.92)
+      const sy = Math.max(0.0001, 1 - doorOpen((still ? T_LEAVE - 1 : c) - dk * CYCLE) * 0.92)
       tk.door.scale.y = sy
       tk.door.position.y = tk.y0 + tk.H - 0.02 - (sy * (tk.H - 0.04)) / 2
     }
@@ -1924,6 +1939,36 @@ export function createFactory({ ink }) {
           unpack(st, t - arrive, slot, target, t)
         }
       }
+    }
+
+    /* the boxes for the room below: first off the truck, a short ride, then shoved onto
+       the belt down the ramp; gone from here once they're under the floor */
+    let shove = 0
+    for (let back = 1; back >= 0; back--) {
+      const cy = cyc - back
+      if (cy < 0) continue
+      for (let i = 0; i < DOWN; i++) {
+        const pick = cy * CYCLE + T_OPEN - (i + 1) * GAP
+        const slot = N * 3 + 2 + mod(cy, 2) * DOWN + i
+        if (t < pick) continue
+        if (t < pick + WALK) {
+          boxes.put(slot, place(lerp(xA, xB, ease((t - pick) / WALK)) - 0.12, 0.12, DOCK.z + carriers[mod(-1 - i, 2)].oz, Math.PI / 2))
+          continue
+        }
+        const d = HEAD + (t - pick - WALK) * SPEED - RAMP_S
+        if (d <= 0) boxes.put(slot, place(RAMP.x - d, BELT.h, LINE_Z, -Math.PI / 2))
+        else {
+          const p = rideAt(d)
+          if (d < 0.8) shove = d
+          if (p.y > -0.7) boxes.put(slot, place(RAMP.x, p.y, p.z, 0, 1, 1, 1, p.pitch))
+        }
+      }
+    }
+    {
+      const out = shove > 0 ? Math.min(1, shove / (BELT.w * 0.8)) * (1 - smooth(BELT.w * 1.1, BELT.w * 1.1 + 0.25, shove)) : 0
+      const reach = 0.02 + out * (BELT.w + 0.06)
+      paddles.put(N + PADS.length, place(RAMP.x, BELT.h + 0.08, RAMP_HOUSING + reach, 0))
+      rounds.put(N + N + PADS.length, rodTo(RAMP.x, RAMP_HOUSING, 0, 1, reach))
     }
 
     /* the drones: the courier's delivery (this cycle's, or the last one's box still
@@ -2052,8 +2097,8 @@ export function createFactory({ ink }) {
     carriers.forEach((cr, j) => {
       let u = -1
       let carrying = false
-      for (const st of [...order, mail]) {
-        if (st.k % 2 !== j) continue
+      for (const st of carried) {
+        if (mod(st.k, 2) !== j) continue
         const pick = T_OPEN + st.k * GAP
         if (c >= pick && c < pick + WALK) {
           u = ease((c - pick) / WALK)
@@ -2242,6 +2287,17 @@ export function createFactory({ ink }) {
     },
     loadPhase(id) {
       return mod(loadAt(id), CYCLE)
+    },
+    // how far along the belt down (descent.js) each box is at T, for the room below
+    downAt(T) {
+      const out = []
+      const cyc = Math.floor(T / CYCLE)
+      for (const cy of [cyc - 1, cyc])
+        for (let i = 0; i < DOWN; i++) {
+          const d = HEAD + (T - cy * CYCLE - T_OPEN + (i + 1) * GAP - WALK) * SPEED - RAMP_S
+          if (d > 0 && d < RIDE_LEN) out.push(d)
+        }
+      return out
     },
     stationWorker: (id) => stations.find((x) => x.id === id).wk,
     decks: [[DOCK.x - 0.27, DOCK.z, 0.5, 1.3, 0.05]], // raised floors people step onto: the dock plate

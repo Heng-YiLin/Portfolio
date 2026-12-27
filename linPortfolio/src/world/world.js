@@ -24,7 +24,7 @@ import {
 } from 'three'
 import { ACCENT, CSS, INK, PAPER, clay, mergeStatic, mesh, rbox, textTexture } from './kit.js'
 import { LAUNCH_WATCH, builders, layout } from './items.js'
-import { CYCLE, EDGE, createFactory } from './factory.js'
+import { CYCLE, EDGE, MAIN_Z, ROAD_X, createFactory } from './factory.js'
 import { KIT_BOXES, L, LAUNCH_EVERY, launchPose, runwayPieces } from './airfield.js'
 import { COMMONS_FLOOR, COMMONS_PEOPLE, commonsPieces } from './commons.js'
 import { createFire } from './fire.js'
@@ -33,6 +33,9 @@ import { LAMPS, LAMP_HEAD, lampParts } from './lamps.js'
 import { NIGHT_S, createHeights, createNight } from './night.js'
 import { createInk } from './ink.js'
 import { HIDDEN, createBatches } from './batch.js'
+import { hatch } from './hatch.js'
+import { HOLES } from './descent.js'
+import { RISE, ZONE, addMover, clearMovers, createEdge, createOverlay, cut, cuttable } from './lift.js'
 import { createWorker, workerMeshes } from './workers.js'
 import { weekVisitors } from '../analytics.js'
 import { createViewCube } from './viewcube.js'
@@ -135,7 +138,7 @@ async function breathe() {
 
 // Async only for those pauses: every one comes before any listener or the first frame,
 // so nothing can reach a half-built world.
-export async function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, onReady, viewArea, cubeEl, onView, night: startNight = false }) {
+export async function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, onReady, onLift, viewArea, cubeEl, onView, night: startNight = false }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
@@ -165,6 +168,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     shadow: false,
   })
   floor.userData.noEdges = true
+  floor.material.userData.holes = true // the ramp's and the lift's openings (lift.js)
   floor.material.userData.night = true // unlit, but it still goes dark (night.js)
   scene.add(floor)
   // the grid is unlit, so shadows land on a shadow-only layer just above it
@@ -174,6 +178,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     shadow: false,
   })
   catcher.userData.noEdges = true
+  catcher.material.userData.holes = true
   scene.add(catcher)
 
   /* ---- objects ---- */
@@ -215,6 +220,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   const lives = []
   const befores = []
   const entries = []
+  let wayLive = null
   for (const item of items) {
     const build = builders[item.id]
     if (!build) continue
@@ -260,6 +266,19 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     // the label hangs over the object's top, or over a point the builder names to keep it off the belts
     const [lx, ly, lz] = built.label ?? [0, 0, 0]
     entries.push({ id: item.id, root, ink, bounds, anchor: new Vector3(x + lx, bounds.max.y + 0.25 + ly, z + lz), hover: 0, rest: 0 })
+  }
+  // the ways down to the room below (hatch.js): picked and labelled like an object,
+  // but no station, so no plinth, panel or belt
+  {
+    const way = hatch()
+    const root = way.group
+    wayLive = way.live
+    const ink = inkFor()
+    mergeStatic(root, ink)
+    root.traverse((o) => o.isMesh && (o.userData.itemId = 'below'))
+    scene.add(root)
+    const bounds = new Box3().setFromObject(root)
+    entries.push({ id: 'below', root, ink, bounds, anchor: new Vector3((HOLES[0][0] + HOLES[0][1]) / 2, 0.45, HOLES[0][3]), hover: 0, rest: 0 })
   }
   const floorParts = [] // things that grow out of the floor in the intro, besides the objects
   let laneWalker = null
@@ -355,7 +374,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       floorParts.push({ o: wk.group, pop: true })
     }
   }
-  lives.push(factory.live, (t, still) => turrets.live(factory.clock(t), still))
+  lives.push((t) => wayLive(factory.clock(t)), factory.live, (t, still) => turrets.live(factory.clock(t), still))
   floors.push(...factory.decks)
   floors.push(COMMONS_FLOOR) // the commons' plinth
   const grounded = workers.filter((wk) => wk.grounded)
@@ -369,6 +388,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     const launchHits = new Map()
     let launchN = 0
     const catIssues = new Map()
+    const hatchHits = new Map() // [hatch]: a figure walking over the opening
     let catLip = 0
     let catLipMax = [0, '']
     // nine cycles: one with each of the three fire drills
@@ -387,6 +407,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       for (const wk of grounded) {
         if (wk.group.scale.x < 1e-3) continue
         const p = wk.group.getWorldPosition(new Vector3())
+        if (!hatchHits.has(wk) && HOLES.some(([x0, x1, z0, z1]) => p.x > x0 - 0.1 && p.x < x1 + 0.1 && p.z > z0 - 0.1 && p.z < z1 + 0.1)) hatchHits.set(wk, `${wk.role} at ${p.x.toFixed(2)},${p.z.toFixed(2)} t ${tt.toFixed(1)}`)
         for (const l of LAMPS) {
           const h = (l.kind === 'street' ? 0.06 : 0.1) + 0.08
           const dx = p.x - l.x
@@ -435,6 +456,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
         const c = catAt(tt)
         const hx = Math.sin(c.yaw) * 0.12 // its nose and tail ends
         const hz = Math.cos(c.yaw) * 0.12
+        if (HOLES.some(([x0, x1, z0, z1]) => c.x > x0 - 0.12 && c.x < x1 + 0.12 && c.z > z0 - 0.12 && c.z < z1 + 0.12)) hatchHits.set('cat', `cat at ${c.x.toFixed(2)},${c.z.toFixed(2)} t ${tt.toFixed(1)}`)
         const g = groundAt(c.x, c.z)
         const step = Math.abs(groundAt(c.x + hx, c.z + hz) - g) > 0.004 || Math.abs(groundAt(c.x - hx, c.z - hz) - g) > 0.004
         catLip = step || onEdge(c.x, c.z) ? catLip + STEP : 0
@@ -463,6 +485,10 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       }
     }
     console.info(launchHits.size ? `[launch] ${launchHits.size} in the way:\n${[...launchHits.values()].join('\n')}` : `[launch] clear (${(launchN * STEP).toFixed(0)} s of launches: figures, kit and both drones)`)
+    // and no object or lamp stands in an opening
+    for (const b of [...entries.filter((e) => e.id !== 'below').map((e) => e.bounds), ...LAMPS.map((l) => ({ min: { x: l.x - 0.12, z: l.z - 0.12 }, max: { x: l.x + 0.12, z: l.z + 0.12 }, lamp: true }))])
+      for (const [x0, x1, z0, z1] of HOLES) if (b.max.x > x0 - 0.05 && b.min.x < x1 + 0.05 && b.max.z > z0 - 0.05 && b.min.z < z1 + 0.05) hatchHits.set(b, `${b.lamp ? 'a lamp' : 'an object'} at ${b.min.x.toFixed(2)}..${b.max.x.toFixed(2)}, ${b.min.z.toFixed(2)}..${b.max.z.toFixed(2)}`)
+    console.info(hatchHits.size ? `[hatch] walked over:\n${[...hatchHits.values()].join('\n')}` : '[hatch] clear')
     const lip = [...edge].filter(([, e]) => e[1] > 0.3)
     console.info(lip.length ? lip.map(([wk, e]) => `[feet] on edge: ${wk.role} ${e[2]} (${e[1].toFixed(1)} s)`).join('\n') : '[feet] edges clear')
     const catLines = [...catIssues.values()].map((x) => x[1])
@@ -551,6 +577,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       cat = c
       cat.object.visible = false
       night.adopt(cat.object)
+      cuttable(cat.object)
       scene.add(cat.object)
       dirty = true
     })
@@ -579,6 +606,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       return { ...light, x: head[0], y, z: head[2], aim: [cx * Math.cos(tip), -Math.sin(tip), cz * Math.cos(tip)], halo, head }
     }),
   })
+  cuttable(scene) // so the lab zone can lift off the room below (lift.js)
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
   // dev: sweep the truck's footprint along its whole route against every object,
   // belt and plinth, and the barrier posts (separating axes, in plan)
@@ -706,8 +734,8 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
           if (groundAt(x, z) > 0.001 || onEdge(x, z)) hits.push(`${name(l)} on a plinth or its lip at ${x.toFixed(2)},${z.toFixed(2)}`)
         }
         // off the roads and their kerbs: the vehicles keep to them
-        const overMain = b.max.z > 7.7 - 1.0 - 0.02 && b.min.z < 7.7 + 1.0 + 0.02 // factory.js: MAIN_Z, MAIN_W
-        const overLab = b.max.x > 9.9 - 1.2 - 0.02 && b.min.x < 9.9 + 1.2 + 0.02 && b.max.z > -7 // and ROAD_X, ROAD_W
+        const overMain = b.max.z > MAIN_Z - 1.0 - 0.02 && b.min.z < MAIN_Z + 1.0 + 0.02 // factory.js: MAIN_W
+        const overLab = b.max.x > ROAD_X - 1.2 - 0.02 && b.min.x < ROAD_X + 1.2 + 0.02 && b.max.z > -7 // and ROAD_W
         if (overMain || overLab) hits.push(`${name(l)} over the ${overMain ? 'main' : 'lab'} road (${b.min.x.toFixed(2)}..${b.max.x.toFixed(2)}, ${b.min.z.toFixed(2)}..${b.max.z.toFixed(2)})`)
         for (const [px, pz] of factory.kerbPoints) if (px > b.min.x - 0.03 && px < b.max.x + 0.03 && pz > b.min.z - 0.03 && pz < b.max.z + 0.03) {
           hits.push(`${name(l)} on the kerb at ${px.toFixed(2)},${pz.toFixed(2)}`)
@@ -793,11 +821,28 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   // looking along the floor, the point of the centre line nearest the content
   const pivotAt = (target, out = new Vector3()) => {
     if (dir.y > 0.2) return out.copy(target).addScaledVector(dir, -target.y / dir.y)
-    const s = worldBox.getCenter(out).sub(target).dot(dir)
+    const s = content.getCenter(out).sub(target).dot(dir)
     return out.copy(target).addScaledVector(dir, s)
   }
   // the target (on the camera-facing plane through the origin) that puts p at the centre
   const onPlane = (p, out = new Vector3()) => out.copy(p).addScaledVector(dir, -p.dot(dir))
+  // The levels: the lab, and the room below it (below/below.js, loaded on the first
+  // way down), which lies straight under the lab zone at the same scale. Going down,
+  // the camera glides out to the whole zone; then the zone rises off the room, still
+  // running, and goes out of focus (lift.js): `ride.p` is how far, 0 to 1. Coming up
+  // it settles back and the lab is drawn alone again.
+  let level = 'lab'
+  let content = worldBox // what this level's overview fits
+  const origin = new Vector3() // where this level stands (the room is off to one side)
+  const ride = { to: 'lab', p: 0, hand: null, rest: null } // hand: where the levels rail holds it; rest: the room's view to ride to or from
+  let below = null
+  let belowT = 0
+  let beat = 0
+  const lastCam = camera.matrixWorld.clone()
+  let lastZoom = 0
+  let shadeAll = 3 // the room's first frames always draw their shadows
+  const still = () => motion.matches
+  let labView = null // where the lab's camera was, to come back to
   let overview = { target: new Vector3(), half: 8 } // the resting view
   let full = overview // the whole content in view: pan and zoom limits are relative to it
 
@@ -820,7 +865,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     camera.bottom = -half
     camera.left = -half * a
     camera.right = half * a
-    camera.position.copy(view.target).addScaledVector(dir, BACK)
+    camera.position.copy(view.target).addScaledVector(dir, BACK).add(origin)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
   }
@@ -1061,11 +1106,12 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   function pick([x, y]) {
     ndc.set((x / size.w) * 2 - 1, -(y / size.h) * 2 + 1)
     raycaster.setFromCamera(ndc, camera)
-    const hit = raycaster.intersectObjects(roots, true)[0]
+    const hit = raycaster.intersectObjects(level === 'lab' ? roots : below.entries.map((e) => e.root), true)[0]
     return hit?.object.userData.itemId ?? null
   }
   // a bug turret near the pointer: a small target, so near counts, in screen space
   const turretAt = ([x, y]) => {
+    if (level !== 'lab') return null
     const r = Math.max(18, (0.45 * size.h) / (2 * view.half))
     let best = null
     TURRETS.forEach((T, k) => {
@@ -1108,7 +1154,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     size.h = h
     renderer.setSize(w, h, false)
     resizeLimits()
-    const to = focused ? fit(byId[focused].bounds, viewArea('focus'), 1.65) : overview
+    const to = focused && level === 'lab' ? fit(byId[focused].bounds, viewArea('focus'), 1.65) : (level === 'below' && ride.p === 1 && belowFit()) || overview
     if (tween) tween.to = { ...stateOf(to), yaw: tween.to.yaw, pitch: tween.to.pitch }
     else {
       view.target.copy(to.target)
@@ -1117,13 +1163,13 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     }
   }
   function resizeLimits() {
-    full = fit(worldBox, viewArea('overview'), 1.0)
+    full = fit(content, viewArea('overview'), 1.0)
     // portrait phones: the content is wide, so start zoomed in 2x on the middle,
     // in the part of the screen the intro card leaves free, and let people pan. A short
     // screen (a browser's bars take a fifth of a phone) zooms in less, down to 1.4x
-    const narrow = size.w < 760 && size.w / size.h < 0.8
+    const narrow = level === 'lab' && size.w < 760 && size.w / size.h < 0.8
     const rest = narrow && viewArea('rest')
-    overview = narrow ? fit(worldBox, rest, 1, full.half * Math.min(0.7, Math.max(0.5, (0.5 * rest.w) / rest.h))) : full
+    overview = narrow ? fit(content, rest, 1, full.half * Math.min(0.7, Math.max(0.5, (0.5 * rest.w) / rest.h))) : full
   }
   new ResizeObserver(resize).observe(canvas)
 
@@ -1220,6 +1266,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   function applyNight() {
     night.set(nightK, lit)
     cube?.night(nightK)
+    below?.setNight(nightK, scene.background)
     accentColor.lerpColors(DAY_ACCENT, NIGHT_ACCENT, nightK)
     dirty = true
   }
@@ -1227,10 +1274,222 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   const proj = new Vector3()
   let t = 0
   const labels = entries.map((e) => ({ id: e.id, x: 0, y: 0 }))
+  let belowLabels = []
+
+  /* ---- between the levels ---- */
+  const RIDE_S = 1.6
+  const edge = createEdge()
+  scene.add(edge.group)
+  const overlay = createOverlay(renderer)
+  const labCam = camera.clone()
+  // the whole zone in the middle of the screen, from the house angle: where it lifts from
+  const zoneBox = new Box3(new Vector3(ZONE.x0, -0.5, ZONE.z0), new Vector3(ZONE.x1, 2, ZONE.z1))
+  function zoneState() {
+    const keep = [view.yaw, view.pitch]
+    setAngles(YAW, PITCH)
+    const to = fit(zoneBox, { x: 0, y: 0, w: size.w, h: size.h }, 1.08)
+    const st = { pivot: pivotAt(to.target), half: to.half, yaw: YAW, pitch: PITCH }
+    setAngles(...keep)
+    return st
+  }
+  let loading = null
+  // fetch and build the room; the lab stays as it is until it's ready
+  function loadBelow() {
+    loading ??= import('./below/below.js')
+      .then((m) => {
+        below = m.createBelow()
+        below.origin = m.ORIGIN
+        below.setNight(nightK, scene.background)
+        belowLabels = below.entries.map((e) => ({ id: e.id, x: 0, y: 0 }))
+        dirty = true
+      })
+      .catch((err) => {
+        // couldn't be fetched: stay up, and let the next try fetch it again
+        console.error('The room below did not load.', err)
+        loading = null
+        if (ride.to !== 'below') return
+        ride.to = 'lab'
+        canvas.style.pointerEvents = ''
+        goTo(labView, 0.6)
+        onLift?.(null, true)
+      })
+    return loading
+  }
+  function swapLevel(to) {
+    setHovered(null)
+    setTurret(null)
+    tween = null
+    level = to
+    // the room shares the lab's coordinates, so the view carries straight over
+    if (to === 'below') {
+      content = below.box
+      origin.copy(below.origin)
+      resizeLimits()
+      ride.rest = { ...stateOf(overview), yaw: YAW, pitch: PITCH }
+      rideView()
+    } else {
+      content = worldBox
+      origin.set(0, 0, 0)
+      resizeLimits()
+      canvas.style.pointerEvents = ''
+      if (focused) goTo(fit(byId[focused].bounds, viewArea('focus'), 1.65), 1, easeInOutQuint)
+      else goTo(labView, 0.8)
+    }
+    apply()
+  }
+  // the station down there whose panel is open: the camera goes to it once it's down
+  let belowFocus = null
+  const belowFit = () => {
+    const e = belowFocus && below?.entries.find((x) => x.id === belowFocus)
+    return e ? fit(e.bounds, viewArea('focus'), 1.65) : null
+  }
+  // the camera goes with the lift, so dragging the rail carries both
+  function rideView() {
+    const a = zoneState()
+    const b = ride.rest
+    const e = easeInOut(ride.p)
+    const mix = (x, y) => x + (y - x) * e
+    setState({ pivot: a.pivot.lerp(b.pivot, e), half: mix(a.half, b.half), yaw: mix(YAW, nearYaw(YAW, b.yaw)), pitch: mix(PITCH, b.pitch) })
+    resizeLimits()
+    apply()
+  }
+  function stepRide(dt, still) {
+    if (level === 'lab') {
+      if (ride.to !== 'below' || !below || tween || !builds.done) return
+      ride.p = still ? 1 : 0
+      swapLevel('below')
+      if (still) {
+        canvas.style.pointerEvents = ''
+        if (belowFit()) goTo(belowFit(), 1)
+      }
+      return
+    }
+    const end = ride.hand ?? (ride.to === 'below' ? 1 : 0)
+    if (ride.held || ride.p === end) return
+    if (ride.p === 1) {
+      ride.rest = stateOf(view)
+      tween = null
+      canvas.style.pointerEvents = 'none'
+    }
+    // by hand it keeps up with the handle; on its own it takes RIDE_S
+    const step = still ? 1 : dt / (ride.hand === null ? RIDE_S : 0.35)
+    ride.p = end > ride.p ? Math.min(end, ride.p + step) : Math.max(end, ride.p - step)
+    rideView()
+    if (ride.p === 1) {
+      canvas.style.pointerEvents = ''
+      if (belowFit()) goTo(belowFit(), 1, easeInOutQuint)
+    }
+  }
+  // the lab's two layers for this frame, copied off the canvas before the room is drawn
+  function drawLifted() {
+    const { p } = ride
+    const e = easeInOut(p)
+    // looking down on it, the lab would hide the room it hangs over: it fades out
+    const over = 1 - smooth(0.75, 1.05, view.pitch)
+    const round = Math.max(0, 1 - p / 0.4)
+    const zone = (1 - 0.3 * smooth(0.5, 1, p)) * (1 - e + e * over)
+    overlay.set('round', round, 0, size)
+    overlay.set('zone', zone, 3.2 * smooth(0.2, 1, p), size)
+    // up, out of focus and seen from the same place: drawn every other frame, the last
+    // picture serving for the one between
+    if (p === 1 && !still() && beat % 2 === 1 && lastCam.equals(camera.matrixWorld) && lastZoom === camera.top) return
+    lastCam.copy(camera.matrixWorld)
+    lastZoom = camera.top
+    const bg = scene.background
+    scene.background = null
+    renderer.setClearColor(0x000000, 0)
+    labCam.copy(camera, false)
+    labCam.position.sub(origin)
+    const sm = renderer.shadowMap
+    if (zone > 0.003) {
+      labCam.position.y -= RISE * e
+      labCam.updateMatrixWorld()
+      edge.set(nightK, Math.min(1, p / 0.12))
+      edge.group.visible = true
+      sm.autoUpdate = p < 1 || still() || beat === 0
+      cut.value = 1
+      // vehicles, the aircraft and the drones fade on the margin, not at the cut
+      const amount = Math.min(1, p / 0.25)
+      clearMovers()
+      for (const o of beamed) {
+        const m = o.matrixWorld.elements
+        const n = Math.hypot(m[0], m[2])
+        if (n < 1e-3 || !o.parent) continue
+        const { front, width } = o.userData.beam
+        const jet = front < 0.2 // its marker is by the nose gear, under the body
+        if (!jet && !o.visible) continue
+        addMover(m[12] - (jet ? (0.19 * m[0]) / n : 0), m[14] - (jet ? (0.19 * m[2]) / n : 0), m[0] / n, m[2] / n, jet ? 1 : front, jet ? 0.65 : width / 2, amount)
+      }
+      for (const at of Object.values(factory.dronesNow())) if (at) addMover(at[0], at[2], 1, 0, 0.35, 0.35, amount)
+      renderer.render(scene, labCam)
+      overlay.grab('zone')
+      edge.group.visible = false
+      labCam.position.y += RISE * e
+      sm.autoUpdate = false // the same shadows serve the roads
+    }
+    if (round > 0.003) {
+      labCam.updateMatrixWorld()
+      cut.value = -1
+      renderer.render(scene, labCam)
+      overlay.grab('round')
+    }
+    sm.autoUpdate = true
+    cut.value = 0
+    scene.background = bg
+    renderer.setClearColor(0x000000, 1)
+  }
+  function setLevel(to) {
+    if (ride.to === to) return
+    ride.to = to
+    endIntro()
+    markMoved()
+    if (to === 'below') {
+      loadBelow()
+      if (level === 'lab') {
+        labView = tween?.to ?? stateOf(view)
+        goTo(zoneState(), 0.8)
+      }
+    } else if (level === 'lab' && !focused) goTo(labView, 0.6)
+    canvas.style.pointerEvents = level === 'lab' && to === 'lab' ? '' : 'none' // nothing to grab until it has arrived
+    pointers.clear()
+    drag = null
+    dirty = true
+  }
   const BUDGET = 80 // draw calls a frame, shadow pass included (see CLAUDE.md)
   const TRI_BUDGET = 164000 // triangles a frame, both passes (see CLAUDE.md)
   let triPeak = 0
   let peak = 0
+  function frameBelow(dt, still) {
+    if (!still) belowT += dt
+    for (const e of below.entries) {
+      const on = e.id === hovered ? 1 : 0
+      if (still && e.hover !== on) dirty = true
+      e.hover = still ? on : e.hover + (on - e.hover) * Math.min(1, dt * 12)
+      e.ink.color.copy(inkColor).lerp(accentColor, e.hover)
+      e.ink.opacity = 0.7 + e.hover * 0.3
+    }
+    below.update(belowT, still, factory.clock(t), factory.downAt)
+    beat = (beat + 1) % 4
+    belowLabels.forEach((l, i) => {
+      proj.copy(below.entries[i].anchor).project(camera)
+      l.x = (proj.x * 0.5 + 0.5) * size.w
+      l.y = (-proj.y * 0.5 + 0.5) * size.h
+    })
+    belowLabels.zoom = overview.half / view.half
+    belowLabels.tally = null
+    onFrame?.(belowLabels)
+    onLift?.(ride.p)
+    renderer.info.reset()
+    drawLifted()
+    // the lab's shadows and the room's take turns once the lab is up and out of focus
+    renderer.shadowMap.autoUpdate = ride.p < 1 || still || beat % 2 === 1 || shadeAll > 0
+    if (shadeAll > 0) shadeAll--
+    renderer.render(below.scene, camera)
+    renderer.shadowMap.autoUpdate = true
+    overlay.draw()
+    drawCube()
+    dirty = false
+  }
   function frame() {
     requestAnimationFrame(frame)
     timer.update()
@@ -1257,6 +1516,11 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       applyNight()
     }
     stepIntro(dt)
+    stepRide(dt, still)
+    if (level === 'below' && ride.p === 0 && ride.to === 'lab' && ride.hand === null) {
+      swapLevel('lab')
+      onLift?.(null)
+    }
     if (builds.done && lit < 1) {
       lit = still ? 1 : Math.min(1, lit + dt / LAMPS_ON_S)
       if (nightK > 0) applyNight()
@@ -1304,6 +1568,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     ink.sync()
     clayBatch.sync()
     night.sync()
+    if (level === 'below') return void frameBelow(dt, still)
     labels.forEach((l, i) => {
       proj.copy(entries[i].anchor).project(camera)
       l.x = (proj.x * 0.5 + 0.5) * size.w
@@ -1348,21 +1613,43 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
 
   return {
     // a drag, pinch or fly-to in progress (main.js keeps the labels up meanwhile)
-    busy: () => !!tween || pointers.size > 0,
+    busy: () => !!tween || pointers.size > 0 || (level === 'below' ? ride.p < 1 : ride.to === 'below'),
     focus(id) {
-      if (!byId[id]) return
+      if (!byId[id]) {
+        // a station in the room below
+        focused = null
+        factory.setFocus(null)
+        belowFocus = id
+        endIntro()
+        if (level === 'below' && ride.p === 1 && ride.to === 'below') goTo(belowFit() ?? overview, 1.2, easeInOutQuint)
+        else setLevel('below')
+        dirty = true
+        return
+      }
+      belowFocus = null
       endIntro()
       markMoved()
       factory.setFocus(id)
       focused = id
-      goTo(fit(byId[id].bounds, viewArea('focus'), 1.65), 1.3, easeInOutQuint)
+      setLevel('lab')
+      if (level === 'lab') goTo(fit(byId[id].bounds, viewArea('focus'), 1.65), 1.3, easeInOutQuint)
     },
     overview() {
       focused = null
       factory.setFocus(null)
-      goTo(overview, 1.2, easeInOutQuint)
+      const was = belowFocus
+      belowFocus = null
+      if (level === 'lab' || (was && ride.p === 1 && ride.to === 'below')) goTo(overview, 1.2, easeInOutQuint)
     },
     setHovered,
+    // go to the room 'below', or back up to the 'lab'
+    level: setLevel,
+    // the levels rail has hold of the lift: 0 to 1, or null to let it settle
+    scrub(p) {
+      ride.hand = p
+      dirty = true
+    },
+    preload: () => void loadBelow(), // someone is about to: fetch the room now
     // the dark theme: fade to night, or back to day (at once with reduced motion)
     setNight(on) {
       nightTo = on ? 1 : 0
@@ -1378,6 +1665,15 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       return focused
     },
     // dev checks: draw calls, clock
+    // dev: hold the lift part-way (0 to 1), or let it go with null
+    ride(p) {
+      ride.held = p !== null
+      if (p !== null) {
+        ride.p = p
+        rideView()
+      }
+      dirty = true
+    },
     // dev: jump the clock, e.g. to look at a moment of the truck's cycle
     seek: (to) => void (t = to),
     arrivals: () => ({ offset: factory.clock(0), ...factory.arrivals.timetable() }), // dev: the visitors' timetable, in factory time (world time + offset)

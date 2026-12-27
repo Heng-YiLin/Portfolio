@@ -17,10 +17,10 @@ const ROAD = -Math.PI / 2 // the main road's lamps lean out over it (+z)
 const LAB_ROAD = Math.PI // the lab road's, from its east side (-x)
 
 export const LAMPS = [
-  // the main road's lab side, on the kerb (z 6.7) beside the visitors' path, leaving the junction clear
-  ...[-13, -5, 3].map((x) => ({ kind: 'street', x, z: 6.42, yaw: ROAD })),
-  // up the lab road's east side, past the kerb (x 11.1)
-  { kind: 'street', x: 11.45, z: -0.8, yaw: LAB_ROAD },
+  // the main road's lab side, on the kerb (z 7.5) beside the visitors' path, leaving the junction clear
+  ...[-13, -5, 3].map((x) => ({ kind: 'street', x, z: 7.22, yaw: ROAD })),
+  // up the lab road's east side, past the kerb (x 13.3)
+  { kind: 'street', x: 13.65, z: -0.8, yaw: LAB_ROAD },
   // the floor: one for each project (Henry's own is the lamp on their desk). The
   // house view looks from +x +z, so each stands up and to the left of what it lights
   // and aims down and right, its lit face toward the camera

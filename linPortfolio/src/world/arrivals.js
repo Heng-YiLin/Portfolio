@@ -134,8 +134,8 @@ export function createArrivals({ add, workers, polyPath, integrate, sampleLeg, t
 
   /* the car park: off the spur's south side, between the noticeboard and the lab
      road, its open side to the floor (the walkway in) at the south */
-  const CAR_PARK = [7.56, -0.95] // the car's middle, nose to the west
-  const BUS_PARK = [7.61, -1.0]
+  const CAR_PARK = [9.76, -0.95] // the car's middle, nose to the west
+  const BUS_PARK = [9.81, -1.0]
   const CAR_TURN = [0.75, 0.35]
   const BUS_TURN = [1.1, 0.5]
 
@@ -295,7 +295,7 @@ export function createArrivals({ add, workers, polyPath, integrate, sampleLeg, t
   // printer's corner and down its east side (stop), on down to the walkway along the
   // main road, west to the console (stop), on to the commons, then about there
   const carDoor = [CAR_PARK[0] - 0.08, CAR_PARK[1] + 0.12] // inside, by the door
-  const carWalk = polyPath([[7.48, -0.5], [7.48, 0.0], [5.4, 0.0], [5.4, 0.6], [6.9, 0.6], [6.9, 6.25], [-7.3, 6.25], [-7.3, 3.15], [-5.7, 3.15]], 0.3) // round Fit-Quest's west end
+  const carWalk = polyPath([[9.68, -0.5], [9.68, 0.0], [5.4, 0.0], [5.4, 0.6], [6.9, 0.6], [6.9, 6.25], [-7.3, 6.25], [-7.3, 3.15], [-5.7, 3.15]], 0.3) // round Fit-Quest's west end
   const carStops = [
     { s: carWalk.sAt(5.75, 0.0), hold: 7, face: N }, // the noticeboard
     { s: carWalk.sAt(6.9, 1.9), hold: 7, face: W }, // the printer
@@ -316,7 +316,7 @@ export function createArrivals({ add, workers, polyPath, integrate, sampleLeg, t
   // the file along its front), back along the far side of the gangway, down the
   // printer's east side (stop), and round and back up to the door
   const busDoor = [BUS_PARK[0] - (BUS.len / 2 - 0.2), BUS_PARK[1] + 0.05] // inside, at the door
-  const busWalk = polyPath([[7.3, -0.5], [7.3, 0.0], [5.0, 0.0], [5.0, 0.6], [6.9, 0.6], [6.9, 3.3], [7.5, 3.3], [7.5, -0.45]], 0.3)
+  const busWalk = polyPath([[9.5, -0.5], [9.5, 0.0], [5.0, 0.0], [5.0, 0.6], [6.9, 0.6], [6.9, 3.3], [9.7, 3.3], [9.7, -0.45]], 0.3)
 
   // a visit's plan for n visitors (the first leads): when each steps out, the
   // file's program from tGo, and when each gets back in (Infinity: stays)
@@ -336,11 +336,11 @@ export function createArrivals({ add, workers, polyPath, integrate, sampleLeg, t
       who.push({ tOut, q, d: i * 0.2, l: (hash(j, i) - 0.5) * 0.12 })
     }
     for (const v of who) v.tBoard = tGo + v.d + prog.when(busWalk.total - v.q)
-    return { kind: 'bus', path: busWalk, prog, who, tGo, door: busDoor, out: [7.3, -0.5], end: [7.5, -0.45], last: Math.max(...who.map((v) => v.tBoard)) + EMERGE }
+    return { kind: 'bus', path: busWalk, prog, who, tGo, door: busDoor, out: [9.5, -0.5], end: [9.7, -0.45], last: Math.max(...who.map((v) => v.tBoard)) + EMERGE }
   }
   function carPlan(tPark) {
     const tOut = tPark + 1.0
-    return { kind: 'car', path: carWalk, prog: carProg, who: [{ tOut, q: 0, d: 0, l: 0, tBoard: Infinity }], tGo: tOut + EMERGE + 0.4, door: carDoor, out: [7.48, -0.5] }
+    return { kind: 'car', path: carWalk, prog: carProg, who: [{ tOut, q: 0, d: 0, l: 0, tBoard: Infinity }], tGo: tOut + EMERGE + 0.4, door: carDoor, out: [9.68, -0.5] }
   }
 
   /* the timetable, from start() on */
