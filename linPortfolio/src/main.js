@@ -29,8 +29,18 @@ function jobHTML(e) {
   </article>`
 }
 
+// a screenshot, linked to its full size (the panel is narrow); loaded only once its entry shows
+function shotHTML(s) {
+  const src = `${import.meta.env.BASE_URL}shots/${s.src}`
+  return `<figure class="shot">
+    <a href="${esc(src)}" target="_blank" rel="noreferrer"><img src="${esc(src)}" width="${s.w}" height="${s.h}" alt="${esc(s.alt)}" loading="lazy" decoding="async"></a>
+    <figcaption>${esc(s.caption)}</figcaption>
+  </figure>`
+}
+
 function extras(item) {
   let html = ''
+  if (item.shots) html += item.shots.map(shotHTML).join('')
   if (item.points) html += `<ul class="job-points">${item.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
   if (item.stack) html += `<p class="stack"><span class="label">Built with</span> ${item.stack.map(esc).join(', ')}</p>`
   if (item.list) {

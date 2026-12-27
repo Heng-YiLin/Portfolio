@@ -1119,6 +1119,18 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
 .loop {
   margin: 1.2rem 0 0;
 }
+.shot {
+  margin: 1.2rem 0;
+}
+.shot a {
+  display: block;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line-strong);
+}
 
 /* previous / next at the foot of an entry */
 .pager {
@@ -1287,7 +1299,8 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
   user-select: none;
   -webkit-user-select: none;
 }
-.loop figcaption {
+.loop figcaption,
+.shot figcaption {
   margin-top: 0.7rem;
   font-size: 0.85rem;
   color: var(--muted);

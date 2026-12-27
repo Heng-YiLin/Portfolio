@@ -16,7 +16,8 @@ export const profile = {
 }
 
 // kind: 'about' (the desk and the noticeboard), 'project' or 'hobby'.
-// Optional: points (a bullet list), stack (list of tools), list (rows of { brand, name }), links ({ label, href }).
+// Optional: points (a bullet list), stack (list of tools), list (rows of { brand, name }), links ({ label, href }),
+// shots (screenshots in public/shots: { src, w, h, alt, caption }).
 export const items = [
   {
     id: 'henry',
@@ -42,9 +43,21 @@ export const items = [
     tag: 'Honours thesis, High Distinction',
     body: [
       'An interactive GUI for building causal loop diagrams on the QSEM framework: draw variables, link them with positive or negative influences, and see the feedback loops they form.',
-      'Below is a small loop of the same kind. Drag a variable to move it.',
     ],
-    stack: ['TypeScript', 'React', 'React Flow'],
+    // DRAFT: points and captions written from the CausalGUI repo's README and code
+    shots: [
+      { src: 'thesis-editor.webp', w: 1280, h: 800, alt: 'The CausalGUI editor: six linked variables about road congestion, with plus and minus signs on the links and R and B marks on the feedback loops.', caption: 'The editor, with a sample diagram about road congestion.' },
+      { src: 'thesis-loops.webp', w: 1280, h: 408, alt: 'The loops page, listing four feedback loops: two balancing and two reinforcing.', caption: 'The four feedback loops it found in that diagram.' },
+      { src: 'thesis-matrix.webp', w: 1280, h: 504, alt: 'The direct dependency matrix: impact, control and weighted values for every pair of variables.', caption: 'The same links as a direct dependency matrix.' },
+    ],
+    points: [
+      'Finds the feedback loops in a diagram and marks each one reinforcing or balancing.',
+      'Turns the links into a dependency matrix and a factor classification graph, using impact and control values.',
+      'Weights the loops so the ones of most interest can be compared.',
+      'Runs in the browser, saves as you work, and exports to JSON, Excel and PNG.',
+    ],
+    stack: ['JavaScript', 'React', 'React Flow', 'AG Grid', 'Recharts'],
+    links: [{ label: 'Code on GitHub', href: 'https://github.com/Heng-YiLin/CausalGUI' }],
   },
   {
     id: 'fortus',
