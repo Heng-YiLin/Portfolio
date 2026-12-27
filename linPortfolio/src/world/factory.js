@@ -767,12 +767,12 @@ function kerbGeo(pts) {
 function roadPieces(z0) {
   const E = roadEdges(z0)
   const out = []
-  const surface = new Mesh(new ShapeGeometry(planShape(E.outline)).rotateX(-Math.PI / 2).translate(0, 0.012, 0), paint(0xd7dce2)) // a shade under the floor
+  const surface = new Mesh(new ShapeGeometry(planShape(E.outline)).rotateX(-Math.PI / 2).translate(0, 0.012, 0), paint(0xd8d2c2)) // a shade under the floor
   surface.userData.noEdges = true
   out.push(surface)
   const kerbMat = clay(0xd3d8de)
   for (const k of E.kerbs) out.push(new Mesh(kerbGeo(k), kerbMat))
-  const line = paint(0xf4f6f8)
+  const line = paint(0xf8f5ec)
   const flat = (w, d, x, z) => {
     const m = box(w, 0.003, d, line, { pos: [x, 0.016, z], shadow: false })
     m.userData.noEdges = true

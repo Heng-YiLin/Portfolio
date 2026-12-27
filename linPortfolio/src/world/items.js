@@ -477,7 +477,7 @@ function fortus() {
 // accent, and a plain speech-bubble card pops up between the parents and fades.
 // The kiosk is the hero: taller, at the back; the phone smaller than Fortus's.
 const BUDDY_REST = new Color(0xb3bcc7)
-const BUDDY_LIT = new Color(0x7f9ce6)
+const BUDDY_LIT = new Color(0x7db9e8)
 function buddy() {
   const g = new Group()
   const frame = paint(0x7f8892)
@@ -485,7 +485,7 @@ function buddy() {
   // one material for both screens, so they light together (batched, its colour
   // copied each frame); lamps and glass carry no ink
   const screen = paint(0xb3bcc7).clone()
-  const bar = paint(0xeef1f4)
+  const bar = paint(0xf2efe4)
   const face = (w, h, pos, rot) => {
     const m = box(w, h, 0.006, screen, { pos, rot, shadow: false })
     m.userData.keep = true
@@ -574,7 +574,7 @@ function buddy() {
 // lights the next quest point with a hop and a ring on the floor; the member
 // heads there, the point holds a moment, then dims. Seekable by ld.n.
 const FQ_DIM = new Color(0xc3cad6)
-const FQ_LIT = new Color(0x7f9ce6) // the screens' pale accent
+const FQ_LIT = new Color(0x7db9e8) // the screens' pale accent
 const FQ_AT = [
   [-0.72, -0.14], // the rack: facing out, pressing
   [0.5, -0.46], // the squat rack: under the bar
@@ -670,7 +670,7 @@ function fitquest() {
     const tip = cyl(0.058, 0.0, 0.106, col, { pos: [0, 0.014, 0] }, 7)
     disc.userData.keep = tip.userData.keep = true
     pin.add(disc, tip)
-    const dot = cyl(0.031, 0.031, 0.044, paint(0xeef1f4), { pos: [0, 0.096, 0], rot: [Math.PI / 2, 0, 0], shadow: false }, 8)
+    const dot = cyl(0.031, 0.031, 0.044, paint(0xf2efe4), { pos: [0, 0.096, 0], rot: [Math.PI / 2, 0, 0], shadow: false }, 8)
     dot.userData.noEdges = true // a paper hole, no ring round it
     pin.add(dot)
     pin.rotation.y = Math.PI / 4 // its face to the camera
@@ -678,7 +678,7 @@ function fitquest() {
     g.add(pin)
     return { pin, col, y: at[1] }
   })
-  const ring = mesh(new RingGeometry(0.84, 1, 20).rotateX(-Math.PI / 2), paint(0x7f9ce6), { shadow: false })
+  const ring = mesh(new RingGeometry(0.84, 1, 20).rotateX(-Math.PI / 2), paint(0x7db9e8), { shadow: false })
   ring.userData.keep = true
   ring.userData.noEdges = true
   ring.position.y = 0.004
@@ -865,7 +865,7 @@ function blockchain() {
   crates.userData.live = true
   const flags = [false, true, false, false, true, false, false]
   flags.forEach((f, i) => {
-    const k = crate(f ? 0x1f4fd1 : 0xc9b48f, 0.2)
+    const k = crate(f ? 0x2589d8 : 0xc9b48f, 0.2)
     if (f) k.material = clay(0x5d656e)
     k.position.set(-1.1 + i * 0.36, 0.12, 0)
     k.userData.keep = true // each one moves on its own
@@ -1081,7 +1081,7 @@ function printer() {
   const PX = W / 2 - 0.04 // the posts' centres
   const PZ = D / 2 - 0.04
   g.add(box(W, BASE, D, m, { pos: [0, BASE / 2, 0] }))
-  g.add(box(0.5, 0.18, 0.02, paint(0x9fb6ef), { pos: [0.35, 0.18, D / 2 + 0.01] })) // display, flush on the front
+  g.add(box(0.5, 0.18, 0.02, paint(0x9fcbee), { pos: [0.35, 0.18, D / 2 + 0.01] })) // display, flush on the front
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.07, Hp, 0.07, m, { pos: [sx * PX, BASE + Hp / 2, sz * PZ] }))
   // the top frame, its bars' tops level with the posts' tops
   const TOP = BASE + Hp - 0.035
@@ -1330,7 +1330,7 @@ function digicam() {
   // the glass, deep blue-grey with a small paper-white highlight: plain colours,
   // so they merge into the inner ring's one mesh
   inner.add(cyl(0.165, 0.165, 0.004, paint(0x26354a), { pos: [0, 0, 0.081], rot: [Math.PI / 2, 0, 0], shadow: false }, 32))
-  inner.add(cyl(0.032, 0.032, 0.004, paint(0xeef1f4), { pos: [-0.06, 0.07, 0.0835], rot: [Math.PI / 2, 0, 0], scale: [1.5, 1, 0.8], shadow: false }, 16))
+  inner.add(cyl(0.032, 0.032, 0.004, paint(0xf2efe4), { pos: [-0.06, 0.07, 0.0835], rot: [Math.PI / 2, 0, 0], scale: [1.5, 1, 0.8], shadow: false }, 16))
   // the iris: six flat blades, each a wedge from the rim to the centre, that draw
   // back toward the rim (and turn a little) to open
   const blade = new BufferGeometry().setFromPoints([new Vector3(0, 0, 0), new Vector3(Math.sin(0.58) * 0.165, Math.cos(0.58) * 0.165, 0), new Vector3(-Math.sin(0.58) * 0.165, Math.cos(0.58) * 0.165, 0)].map((v) => v.sub(new Vector3(0, 0.165, 0))))

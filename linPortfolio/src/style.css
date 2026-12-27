@@ -3,17 +3,19 @@
    Two typefaces: IBM Plex Sans for reading, JetBrains Mono for annotations.
    Motion follows NN/g + Material timing: ~120 ms feedback, ~300 ms in (ease-out), ~200 ms out (ease-in). */
 :root {
-  --bg: #eef1f4; /* paper; also the 3D scene's wall colour  */
-  --surface: #f8f9fb;
+  --bg: #e9e5d6; /* oat paper; also the 3D scene's wall colour  */
+  --surface: #f8f5ec;
   --ink: #16202b;
   --ink-2: #33404d;
-  --muted: #5b6673; /* 5.2:1 on --bg */
+  --muted: #575a5b; /* 5.5:1 on --bg */
   --line: rgba(22, 32, 43, 0.14);
   --line-strong: rgba(22, 32, 43, 0.55);
   --grid: rgba(22, 32, 43, 0.045);
-  --accent: #1f4fd1; /* 6.0:1 on --bg, white on it 6.8:1 */
-  --accent-soft: rgba(31, 79, 209, 0.1);
-  --accent-line: rgba(31, 79, 209, 0.35);
+  --accent: #155f9c; /* coffee blue, deep enough for text: 5.3:1 on --bg, white on it 6.7:1 */
+  --blue: #2589d8; /* coffee blue itself: shapes and lines only (3:1 on --bg), never small text */
+  --pop: #ff783d; /* tangerine: a few small marks, never text */
+  --accent-soft: rgba(37, 137, 216, 0.16);
+  --accent-line: rgba(21, 95, 156, 0.4);
   --on-accent: #fff;
   --radius: 2px;
   --sans: 'IBM Plex Sans Variable', system-ui, sans-serif;
@@ -49,9 +51,10 @@
   --line: rgba(228, 234, 242, 0.16);
   --line-strong: rgba(228, 234, 242, 0.45);
   --grid: rgba(228, 234, 242, 0.05);
-  --accent: #8fb0ff; /* 7.2:1 on --surface */
-  --accent-soft: rgba(143, 176, 255, 0.16);
-  --accent-line: rgba(143, 176, 255, 0.45);
+  --accent: #86c5f5; /* 8:1 on --surface */
+  --blue: #4fa8f0;
+  --accent-soft: rgba(134, 197, 245, 0.16);
+  --accent-line: rgba(134, 197, 245, 0.45);
   --on-accent: #101722;
 }
 
@@ -223,7 +226,7 @@ button {
   width: 8px;
   height: 8px;
   border: 1.5px solid var(--ink);
-  background: var(--ink);
+  background: var(--pop);
   transition: background-color var(--fast) var(--ease);
 }
 .labels-off #labels-toggle::before {
@@ -650,7 +653,7 @@ button {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--blue);
   transform-origin: left;
   transform: scaleX(0.04);
   transition: transform 1.2s var(--ease-out);
@@ -755,10 +758,10 @@ button {
 [data-mode='list'] .intro .intro-world {
   display: inline-flex;
 }
-/* hidden while loading, while an entry is open, and once dismissed */
-[data-mode='loading'] .intro,
-[data-mode='world'][data-open] .intro,
-[data-mode='world'][data-intro='off'] .intro {
+/* up from the first paint, so there is something to read while the world loads;
+   hidden while an entry is open, and once dismissed */
+body:not([data-mode='list'])[data-open] .intro,
+body:not([data-mode='list'])[data-intro='off'] .intro {
   visibility: hidden;
   opacity: 0;
   transform: translateY(8px);
@@ -955,7 +958,7 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
 }
 .tag.hover .tag-line,
 .tag.hover .tag-line::after {
-  background: var(--accent);
+  background: var(--blue);
 }
 .tag:focus-visible {
   outline: none;
@@ -1118,6 +1121,18 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
 }
 .loop {
   margin: 1.2rem 0 0;
+}
+.shot {
+  margin: 1.2rem 0;
+}
+.shot a {
+  display: block;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line-strong);
 }
 
 /* previous / next at the foot of an entry */
@@ -1287,7 +1302,8 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
   user-select: none;
   -webkit-user-select: none;
 }
-.loop figcaption {
+.loop figcaption,
+.shot figcaption {
   margin-top: 0.7rem;
   font-size: 0.85rem;
   color: var(--muted);

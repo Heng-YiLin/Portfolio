@@ -21,17 +21,18 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // must match the tokens in style.css
-export const PAPER = 0xeef1f4
-export const SURFACE = 0xf8f9fb
+export const PAPER = 0xe9e5d6
+export const SURFACE = 0xf8f5ec
 export const INK = 0x16202b
-export const ACCENT = 0x1f4fd1
+export const ACCENT = 0x2589d8 // coffee blue
+export const POP = 0xff783d // tangerine: small signals only (the hard hats)
 export const CSS = {
-  paper: '#eef1f4',
-  surface: '#f8f9fb',
+  paper: '#e9e5d6',
+  surface: '#f8f5ec',
   ink: '#16202b',
-  muted: '#5b6673',
-  accent: '#1f4fd1',
-  accentSoft: '#c9d5f6',
+  muted: '#575a5b',
+  accent: '#2589d8',
+  accentSoft: '#c3def3',
   line: 'rgba(22,32,43,',
 }
 export const FONT = '"IBM Plex Sans Variable", system-ui, sans-serif'
@@ -54,13 +55,13 @@ const lambert = (color, extra = {}) =>
     ...extra,
   })
 
-// "Clay": any source colour mapped onto a narrow cool-grey ramp, so the world reads
+// "Clay": any source colour mapped onto a narrow warm-grey ramp, so the world reads
 // as one drawing. Darker source colours give darker clay.
 export function clay(color) {
   return material(`clay|${color}`, () => {
     const hsl = {}
     new Color(color).getHSL(hsl)
-    return lambert(new Color().setHSL(0.59, 0.1, 0.66 + hsl.l * 0.3))
+    return lambert(new Color().setHSL(0.12, 0.14, 0.66 + hsl.l * 0.3))
   })
 }
 

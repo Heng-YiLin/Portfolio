@@ -1,7 +1,8 @@
 import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
-import { awards, books, education, experience, experienceGroups, items, modelCredit, privacyNote, profile, skills } from './content.js'
+import { awards, books, education, experience, items, skills } from './content.js'
+import { esc } from './entries.js'
 import { createLoop } from './loop.js'
 import { countEntry, loadAnalytics } from './analytics.js'
 
@@ -12,84 +13,6 @@ const indexBtn = document.getElementById('index-toggle')
 const indexMenu = document.getElementById('index-menu')
 const statusEl = document.getElementById('status')
 const byId = Object.fromEntries(items.map((i) => [i.id, i]))
-
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
-const paras = (list) => list.map((p) => `<p class="text">${esc(p)}</p>`).join('')
-
-/* ---- entries: every item's details, in the page ---- */
-
-function jobHTML(e) {
-  return `<article class="job">
-    <p class="job-dates">${esc(e.dates)}</p>
-    <div>
-      <h4 class="job-title">${esc(e.role)}, <span class="job-org">${esc(e.org)}</span></h4>
-      <p class="job-place">${esc(e.place)}</p>
-      ${e.points.length ? `<ul class="job-points">${e.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
-    </div>
-  </article>`
-}
-
-function extras(item) {
-  let html = ''
-  if (item.points) html += `<ul class="job-points">${item.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
-  if (item.stack) html += `<p class="stack"><span class="label">Built with</span> ${item.stack.map(esc).join(', ')}</p>`
-  if (item.list) {
-    html += `<ul class="rows">${item.list.map((r) => `<li><span>${esc(r.brand)}</span><strong>${esc(r.name)}</strong></li>`).join('')}</ul>`
-  }
-  if (item.links) {
-    html += `<ul class="rows">${item.links.map((l) => `<li><a href="${esc(l.href)}" target="_blank" rel="noreferrer">${esc(l.label)}</a></li>`).join('')}</ul>`
-  }
-  if (item.experienceId) {
-    const job = experience.find((e) => e.id === item.experienceId)
-    if (job?.points.length) html += `<ul class="job-points">${job.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
-  }
-  if (item.id === 'thesis') html += document.getElementById('loop-template').innerHTML
-  if (item.id === 'henry') {
-    html += `<h3 class="h3">Get in touch</h3>
-      <ul class="rows">${profile.links
-        .map((l) => `<li><span>${esc(l.label)}</span><a href="${esc(l.href)}" target="_blank" rel="noreferrer">${esc(l.text)}</a></li>`)
-        .join('')}</ul>
-      <p class="note">${esc(privacyNote)}</p>
-      <p class="note">${esc(modelCredit)}</p>
-      <h3 class="h3">Books I have read</h3>
-      <ul class="rows">${books.map((b) => `<li><strong>${esc(b.title)}</strong><span>${esc(b.author)}</span></li>`).join('')}</ul>`
-  }
-  if (item.id === 'work') {
-    for (const group of experienceGroups) {
-      const jobs = experience.filter((e) => e.kind === group.kind)
-      if (jobs.length) html += `<h3 class="h3">${esc(group.label)}</h3>${jobs.map(jobHTML).join('')}`
-    }
-    html += `<h3 class="h3">Education</h3>${education
-      .map(
-        (e) => `<article class="job"><p class="job-dates">${esc(e.dates)}</p><div><h4 class="job-title">${esc(e.title)}</h4>
-        <ul class="job-points">${e.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div></article>`,
-      )
-      .join('')}
-      <h3 class="h3">Honours and awards</h3>${awards
-        .map(
-          (a) => `<article class="job"><p class="job-dates">${esc(a.date)}</p><div><h4 class="job-title">${esc(a.title)}</h4>
-          <p class="job-place">${esc(a.issuer)}</p></div></article>`,
-        )
-        .join('')}
-      <h3 class="h3">Skills</h3>
-      <ul class="rows">${skills.map((s) => `<li><span>${esc(s.label)}</span><strong>${esc(s.text)}</strong></li>`).join('')}</ul>`
-  }
-  return html
-}
-
-for (const item of items) {
-  const art = document.createElement('article')
-  art.className = 'entry'
-  art.id = `entry-${item.id}`
-  art.dataset.id = item.id
-  art.setAttribute('aria-labelledby', `title-${item.id}`)
-  art.innerHTML = `
-    <p class="entry-tag">${esc(item.tag)}</p>
-    <h2 class="h2" id="title-${item.id}" tabindex="-1">${esc(item.title)}</h2>
-    ${paras(item.body)}
-    ${extras(item)}`
-  entriesEl.append(art)
-}
 
 /* ---- index menu and call-out labels ---- */
 
@@ -412,7 +335,7 @@ const isNight = () => document.documentElement.dataset.theme === 'night'
 const syncThemeBtn = () => {
   themeBtn.setAttribute('aria-pressed', String(isNight()))
   themeBtn.title = isNight() ? 'Switch to day' : 'Switch to night'
-  document.querySelector('meta[name="theme-color"]').content = isNight() ? '#141c28' : '#eef1f4'
+  document.querySelector('meta[name="theme-color"]').content = isNight() ? '#141c28' : '#e9e5d6'
 }
 syncThemeBtn()
 themeBtn.addEventListener('click', () => {
@@ -707,10 +630,14 @@ async function start() {
   // the intro card closing frees up the left of the screen: reframe the overview
   new MutationObserver(() => world?.refit()).observe(body, { attributes: true, attributeFilter: ['data-intro'] })
   if (import.meta.env.DEV) window.__world = world // for screenshots and checks in dev
-  route()
+  // an entry opened while the world was loading stays as it is: only the camera catches up
+  if (current) world.focus(current)
+  else route()
 }
 
-if (webgl() && !new URLSearchParams(location.search).has('list')) start().catch(listMode)
-else listMode()
+if (webgl() && !new URLSearchParams(location.search).has('list')) {
+  route() // a link to an entry shows its text at once; the world loads behind it
+  start().catch(listMode)
+} else listMode()
 
 loadAnalytics()

@@ -19,14 +19,14 @@ const HEMI = [new Color(0xffffff), new Color(0x8fa9d6), new Color(0xa9b3be), new
 const SUN = [new Color(0xffffff), new Color(0xa9c0ec)]
 const WARM = new Color(0xffd6a0)
 const COOL = new Color(0xdfe8ff)
-const BLUE = new Color(0x7f9fff)
+const BLUE = new Color(0x6fb2ff)
 
 // [the paint's colour, what it shines at night, how strongly]
 const GLOWS = [
   [LAMP, 0xfff0d0, 1.0],
   [TAIL, 0xff5a48, 0.9],
-  [ACCENT, 0x5f8bff, 0.4],
-  [0x9fb6ef, 0x9fb6ef, 1.0], // the printer's display
+  [ACCENT, 0x4fa8f0, 0.4],
+  [0x9fcbee, 0x9fcbee, 1.0], // the printer's display
   [0xa3abb5, 0xf2cf8f, 0.9], // the guard house's window
 ]
 

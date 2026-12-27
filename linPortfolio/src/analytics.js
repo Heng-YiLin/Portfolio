@@ -16,14 +16,17 @@ export function loadAnalytics() {
   s.async = true
   s.src = 'https://gc.zgo.at/count.js'
   s.dataset.goatcounter = `${site()}/count`
+  s.onload = () => waiting.splice(0).forEach(countEntry)
   document.head.append(s)
 }
 
 // Count an entry being opened (world panel or list-mode deep link) as a page view.
-// Does nothing until count.js has loaded.
+// One opened before count.js has loaded waits for it.
+const waiting = []
 export function countEntry(id) {
   if (!id || !GOATCOUNTER_CODE) return
-  window.goatcounter?.count?.({ path: `/#${id}` })
+  if (!window.goatcounter?.count) return void waiting.push(id)
+  window.goatcounter.count({ path: `/#${id}` })
 }
 
 const CACHE_KEY = 'gc-week-visitors'
