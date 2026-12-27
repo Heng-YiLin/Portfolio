@@ -93,7 +93,7 @@ export const items = [
       'The team took it from research through rounds of user evaluation.',
     ],
     stack: ['React Native', 'Expo', 'JavaScript', 'PostgreSQL'],
-    links: [{ label: 'Showcase article', href: 'https://eecs.uq.edu.au/article/2024/11/celebrating-power-bright-ideas-innovation-showcase' }],
+    links: [{ label: 'Showcase article', href: 'https://eecs.uq.edu.au/article/2024/11/celebrating-power-bright-ideas-innovation-showcase' }, { label: 'Code on GitHub', href: 'https://github.com/Heng-YiLin/Buddy' }],
   },
   {
     id: 'fitquest',
