@@ -692,6 +692,8 @@ button {
   left: clamp(0.75rem, 2.5vw, 1.5rem);
   bottom: clamp(0.75rem, 2.5vw, 1.5rem);
   width: min(25rem, calc(100vw - 1.5rem));
+  max-height: calc(100svh - 72px); /* never up over the header */
+  overflow-y: auto;
   padding: 1.15rem 1.25rem 1.2rem;
   background: var(--surface);
   border: 1px solid var(--line-strong);
@@ -715,9 +717,48 @@ button {
   color: var(--ink-2);
 }
 .intro-how {
-  margin: 0 0 0.95rem;
+  margin: 0 0 0.7rem;
   font-size: 0.85rem;
   color: var(--muted);
+}
+/* what I built, one line each; hovering a line lights its machine (main.js) */
+.intro-work {
+  list-style: none;
+  margin: 0 0 0.95rem;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.intro-work li {
+  border-bottom: 1px solid var(--line);
+}
+.intro-work a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 34px;
+  color: var(--ink);
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+.intro-work strong {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.intro-work span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-align: right;
+}
+@media (pointer: coarse) {
+  .intro-work a {
+    min-height: 44px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .intro-work a:hover strong {
+    color: var(--accent);
+  }
 }
 .intro-actions {
   display: flex;
@@ -751,6 +792,7 @@ button {
 }
 .intro .intro-world,
 [data-mode='list'] .intro .intro-list,
+[data-mode='list'] .intro .intro-work,
 [data-mode='list'] .intro .intro-how,
 [data-mode='list'] .intro .intro-hide {
   display: none;
@@ -1266,13 +1308,51 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
     margin-bottom: 0.8rem;
     font-size: 0.9rem;
   }
-  /* a phone has little room: the card drops the how-to line (dragging hides it anyway) */
-  .intro-how {
+}
+/* phones, upright or on their side: there is little room, so the card drops the
+   how-to lines (dragging hides it anyway) and the projects are chips, by name */
+@media (max-width: 759px), (max-height: 500px) {
+  .intro-how,
+  body:not([data-mode='list']) .intro .for-world,
+  .intro-work span {
     display: none;
   }
-  /* phones: keep the card short, two buttons */
-  [data-mode='world'] .intro .intro-list {
-    display: none;
+  .intro-work {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 6px;
+    margin-bottom: 0.8rem;
+    border: 0;
+  }
+  .intro-work li {
+    border: 0;
+  }
+  .intro-work a {
+    position: relative;
+    min-height: 36px;
+    padding: 0 0.65rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+  }
+  .intro-work a::before {
+    content: '';
+    position: absolute;
+    inset: -5px -3px; /* a 44 px touch target */
+  }
+  .intro-work strong {
+    font-weight: 500;
+  }
+}
+@media (max-height: 500px) {
+  .intro {
+    padding: 0.7rem 0.9rem;
+  }
+  .intro-title {
+    font-size: 1.05rem;
+  }
+  .intro-text {
+    margin-bottom: 0.7rem;
+    font-size: 0.9rem;
   }
 }
 
@@ -1305,6 +1385,7 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
 }
 [data-mode='list'] .intro {
   position: static;
+  max-height: none;
   width: auto;
   max-width: 44rem;
   margin: 0 auto;
@@ -1372,6 +1453,14 @@ body:not([data-mode='list'])[data-open] .hud-name {
 }
 body:not([data-mode='list'])[data-open] .hud-role {
   display: none;
+}
+/* phones: the workshop starts zoomed in, right under the name */
+@media (max-width: 759px) {
+  [data-mode='world'] .hud-name {
+    padding: 0 0.7rem;
+    margin-left: -0.7rem;
+    background: var(--surface);
+  }
 }
 
 /* ---------- causal loop diagram (thesis panel) ---------- */
@@ -1602,7 +1691,7 @@ body:not([data-mode='list'])[data-open] .hud-role {
 .tag:focus-visible {
   z-index: 2;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) {
   .tags:not([data-zoomed]) .tag-minor {
     opacity: 0;
     pointer-events: none;

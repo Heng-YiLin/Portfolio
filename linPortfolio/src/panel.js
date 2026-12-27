@@ -46,7 +46,7 @@ addEventListener('pointerup', () => (down = null))
 
 if (matchMedia('(pointer: coarse)').matches) {
   const how = intro?.querySelector('.intro-how')
-  if (how) how.textContent = 'Drag to look around, pinch to zoom, tap anything to see more.'
+  if (how) how.textContent = 'Drag to look around, pinch to zoom, tap to open.'
 }
 
 /* ---- previous / next at the foot of each entry ---- */

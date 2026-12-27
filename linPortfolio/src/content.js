@@ -10,14 +10,15 @@ export const profile = {
   name: 'Henry Lin',
   role: 'Software engineer, Brisbane',
   links: [
-    { label: 'LinkedIn', href: 'https://www.linkedin.com/in/hengyi-lin/', text: 'linkedin.com/in/hengyi-lin' },
-    { label: 'GitHub', href: 'https://github.com/Heng-YiLin', text: 'github.com/Heng-YiLin' },
+    { label: 'LinkedIn', href: 'https://www.linkedin.com/in/hengyi-lin/' },
+    { label: 'GitHub', href: 'https://github.com/Heng-YiLin' },
   ],
 }
 
 // kind: 'about' (the desk and the noticeboard), 'project' or 'hobby'.
 // Optional: points (a bullet list), stack (list of tools), list (rows of { brand, name }), links ({ label, href }),
-// shots (screenshots in public/shots: { src, w, h, alt, caption }).
+// shots (screenshots in public/shots: { src, w, h, alt, caption }), short (a few words; an
+// item with one is listed in the intro card, so what I built is named on the first screen).
 export const items = [
   {
     id: 'henry',
@@ -49,6 +50,7 @@ export const items = [
     id: 'thesis',
     kind: 'project',
     title: 'Causal loop diagram editor',
+    short: 'Honours thesis, live demo',
     tag: 'Honours thesis, High Distinction',
     body: [
       'An interactive GUI for building causal loop diagrams on the QSEM framework: draw variables, link them with positive or negative influences, and see the feedback loops they form.',
@@ -76,6 +78,7 @@ export const items = [
     id: 'fortus',
     kind: 'project',
     title: 'Fortus fitness app',
+    short: 'Used by 1000+ people',
     tag: 'Full Stack React Developer, Oct 2024 to Feb 2026',
     body: ['A fitness app for Android and iOS used by 1000+ people. I worked on the charts, routines and reports.'],
     stack: ['React Native', 'Expo', 'Victory Native', 'TypeScript'],
@@ -85,6 +88,7 @@ export const items = [
     id: 'buddy',
     kind: 'project',
     title: 'Buddy',
+    short: 'Prize-winning app for immigrant parents',
     tag: 'Diversity Prize, UQ Innovation Showcase 2024',
     body: [
       // DRAFT: plainer wording of Henry's résumé text
@@ -108,6 +112,7 @@ export const items = [
     id: 'fitquest',
     kind: 'project',
     title: 'Fit-Quest',
+    short: 'Gym tracking app and website',
     tag: 'UQ course project, High Distinction, 2024',
     body: ['A gym tracking app and website, with location and QR code features and its own backend.'],
     points: [
@@ -120,6 +125,7 @@ export const items = [
     id: 'blockchain',
     kind: 'project',
     title: 'Blockchain Buster',
+    short: 'Flags illicit Bitcoin transactions',
     tag: 'UQ course project (COMS4507), High Distinction',
     body: [
       'Machine learning models that flag illicit Bitcoin transactions in the Elliptic dataset, tuned for high recall: missing a bad transaction costs more than checking a good one. Compares logistic regression, random forest and XGBoost.',

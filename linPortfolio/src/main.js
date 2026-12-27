@@ -398,6 +398,14 @@ tagsEl.addEventListener('pointerout', () => world?.setHovered(null))
 tagsEl.addEventListener('focusin', (e) => world?.setHovered(e.target.closest('.tag')?.dataset.id ?? null))
 tagsEl.addEventListener('focusout', () => world?.setHovered(null))
 
+// the intro card's projects do the same: pointing at one lights its machine
+const workEl = document.querySelector('.intro-work')
+const workId = (e) => e.target.closest('a')?.dataset.id ?? null
+workEl.addEventListener('pointerover', (e) => e.pointerType === 'mouse' && world?.setHovered(workId(e)))
+workEl.addEventListener('pointerout', (e) => e.pointerType === 'mouse' && world?.setHovered(null))
+workEl.addEventListener('focusin', (e) => e.target.matches(':focus-visible') && world?.setHovered(workId(e)))
+workEl.addEventListener('focusout', () => world?.setHovered(null))
+
 if (matchMedia('(pointer: coarse)').matches) {
   document.querySelector('.hint').textContent = 'Drag to look around. Tap anything to zoom in.'
 }
@@ -427,6 +435,11 @@ function viewArea(kind) {
       }
     }
     return a
+  }
+  if (kind === 'rest') {
+    // phones start zoomed in: what the intro card (a bottom sheet there) leaves free
+    const card = body.dataset.intro !== 'off' && document.getElementById('intro')
+    return { x: 0, y: HUD + 46, w: W, h: Math.max(120, (card ? card.offsetTop : H) - HUD - 46) }
   }
   if (W < 760) {
     const sheet = entriesEl.offsetHeight || H * 0.56
@@ -493,41 +506,65 @@ function placeTags(labels) {
       const chipTop = l.y - c.lift - c.h
       if (chipTop < top) drop = Math.min(c.lift, top - chipTop)
     }
+    // on touch the chips are all up: one that would sit under the view tools slides
+    // left of them, as far as its leader allows
+    const tb = toolsBox()
+    if (touch && tb && l.y - c.lift + drop > tb.y0 && l.y - c.lift + drop - c.h < tb.y1) {
+      const over = l.x + shift + c.w / 2 - tb.x0
+      if (over > 0 && l.x + 8 < tb.x0) shift -= over
+    }
     // an object off screen hides its chip (no clipped sliver at the edge), and so
-    // does a chip that would sit under the view tools; it stays in the tab order,
-    // and focus shows it
+    // does a chip that would sit under the view tools (on touch, under the header or
+    // the intro card too); it stays in the tab order, and focus shows it
     const bottom = l.y - c.lift + drop
     const x0 = l.x + shift - c.w / 2
-    const tb = toolsBox()
-    const under = tb && x0 < tb.x1 && x0 + c.w > tb.x0 && bottom - c.h < tb.y1 && bottom > tb.y0
+    const covers = (r) => r && x0 < r.x1 && x0 + c.w > r.x0 && bottom - c.h < r.y1 && bottom > r.y0
+    const under = covers(tb) || (touch && (bottom - c.h < top - 8 || covers(cardBox())))
     const off = l.x < 0 || l.x > W || l.y < 0 || l.y > innerHeight || under
-    if (t._off !== off) t.classList.toggle('tag-off', (t._off = off))
-    const shown = !off && touch && (!t.classList.contains('tag-minor') || z)
+    const shown = !off && touch && (!t.classList.contains('tag-minor') || z || !quietMq.matches)
     if (shown) {
-      boxes.push({ t, shift, drop, raise: 0, x0, x1: x0 + c.w, y0: bottom - c.h, y1: bottom })
-    } else set(t, shift, drop, 0)
+      boxes.push({ t, y: l.y, shift, drop, raise: 0, x0, x1: x0 + c.w, y0: bottom - c.h, y1: bottom })
+    } else {
+      setOff(t, off)
+      set(t, shift, drop, 0)
+    }
   }
-  // a chip slid in from the edge can land on another: lift it, leader and all,
-  // until it clears (a few passes; never above the HUD line)
-  for (const b of boxes) {
-    if (!b.shift) continue
-    for (let pass = 0; pass < 4; pass++) {
-      const hit = boxes.find((o) => o !== b && o.x0 < b.x1 + 4 && o.x1 > b.x0 - 4 && o.y0 < b.y1 + 4 && o.y1 > b.y0 - 4)
+  // no chip covers another: nearest object first, each later one is lifted, leader
+  // and all, until it clears those already placed. One with no room left under the
+  // HUD waits for a zoom, as the interests do on phones. The
+  // order is by the objects' place on screen, which a pan doesn't change, so chips
+  // don't swap over while dragging
+  boxes.sort((a, b) => b.y - a.y)
+  for (let k = 1; k < boxes.length; k++) {
+    const b = boxes[k]
+    for (let pass = 0; pass < k; pass++) {
+      const hit = boxes.find((o, j) => j < k && !o.off && o.x0 < b.x1 + 4 && o.x1 > b.x0 - 4 && o.y0 < b.y1 + 4 && o.y1 > b.y0 - 4)
       if (!hit) break
       const up = b.y1 - (hit.y0 - 4)
-      if (b.y0 - up < top) break
+      if (b.y0 - up < top) {
+        b.off = true
+        break
+      }
       b.raise += up
       b.y0 -= up
       b.y1 -= up
     }
   }
-  for (const b of boxes) set(b.t, b.shift, b.drop, b.raise)
+  for (const b of boxes) {
+    setOff(b.t, !!b.off)
+    set(b.t, b.shift, b.drop, b.raise)
+  }
+}
+function setOff(t, off) {
+  if (t._off !== off) t.classList.toggle('tag-off', (t._off = off))
 }
 function set(t, shift, drop, raise) {
   if (t._shift !== shift) t.style.setProperty('--shift', `${(t._shift = shift).toFixed(1)}px`)
   if (t._drop !== drop) t.style.setProperty('--drop', `${(t._drop = drop).toFixed(1)}px`)
   if (t._raise !== raise) t.style.setProperty('--raise', `${(t._raise = raise).toFixed(1)}px`)
 }
+// where the interests' labels wait for a zoom (the same query as in style.css)
+const quietMq = matchMedia('(max-width: 760px), (max-height: 500px)')
 const hoverMq = matchMedia('(hover: hover) and (pointer: fine)')
 // each chip's size and lift, and the HUD's bottom edge: read once, again on resize
 // and when the fonts load (never in the per-frame pass)
@@ -558,7 +595,17 @@ function toolsBox() {
   }
   return toolsB
 }
+// the intro card's box, or null once it has gone
+let cardB
+function cardBox() {
+  if (cardB === undefined) {
+    const r = body.dataset.intro !== 'off' && document.getElementById('intro').getBoundingClientRect()
+    cardB = r ? { x0: r.left, x1: r.right, y0: r.top, y1: r.bottom } : null
+  }
+  return cardB
+}
 const remeasure = () => {
+  cardB = undefined
   sizes = new Map()
   hudB = null
   toolsB = undefined
@@ -630,7 +677,10 @@ async function start() {
   body.dataset.mode = 'world'
   world.setNight(isNight()) // in case it was switched while loading
   // the intro card closing frees up the left of the screen: reframe the overview
-  new MutationObserver(() => world?.refit()).observe(body, { attributes: true, attributeFilter: ['data-intro'] })
+  new MutationObserver(() => {
+    cardB = undefined
+    world?.refit()
+  }).observe(body, { attributes: true, attributeFilter: ['data-intro'] })
   if (import.meta.env.DEV) window.__world = world // for screenshots and checks in dev
   // an entry opened while the world was loading stays as it is: only the camera catches up
   if (current) world.focus(current)

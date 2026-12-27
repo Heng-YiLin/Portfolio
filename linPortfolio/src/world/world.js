@@ -833,7 +833,8 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
 
   // the view that fits a box inside a screen rectangle (CSS px)
   const corner = new Vector3()
-  function fit(box3, area, pad = 1.08) {
+  // (half: keep this zoom instead, and only centre the box on the rectangle)
+  function fit(box3, area, pad = 1.08, half = 0) {
     let r0 = Infinity, r1 = -Infinity, u0 = Infinity, u1 = -Infinity
     for (let i = 0; i < 8; i++) {
       corner.set(i & 1 ? box3.max.x : box3.min.x, i & 2 ? box3.max.y : box3.min.y, i & 4 ? box3.max.z : box3.min.z)
@@ -842,7 +843,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       r0 = Math.min(r0, r); r1 = Math.max(r1, r)
       u0 = Math.min(u0, u); u1 = Math.max(u1, u)
     }
-    const s = Math.max((r1 - r0) / area.w, (u1 - u0) / area.h) * pad // world units per px
+    const s = half ? (half * 2) / size.h : Math.max((r1 - r0) / area.w, (u1 - u0) / area.h) * pad // world units per px
     const cr = (r0 + r1) / 2
     const cu = (u0 + u1) / 2
     // put the box centre on the area's centre
@@ -1117,9 +1118,12 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   }
   function resizeLimits() {
     full = fit(worldBox, viewArea('overview'), 1.0)
-    // portrait phones: the content is wide, so start zoomed in on the middle and let people pan
+    // portrait phones: the content is wide, so start zoomed in 2x on the middle,
+    // in the part of the screen the intro card leaves free, and let people pan. A short
+    // screen (a browser's bars take a fifth of a phone) zooms in less, down to 1.4x
     const narrow = size.w < 760 && size.w / size.h < 0.8
-    overview = narrow ? { target: full.target.clone(), half: full.half * 0.5 } : full
+    const rest = narrow && viewArea('rest')
+    overview = narrow ? fit(worldBox, rest, 1, full.half * Math.min(0.7, Math.max(0.5, (0.5 * rest.w) / rest.h))) : full
   }
   new ResizeObserver(resize).observe(canvas)
 
