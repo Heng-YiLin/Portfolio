@@ -882,6 +882,7 @@ body:not([data-mode='list'])[data-intro='off'] .intro {
   background: none;
   cursor: pointer;
   pointer-events: auto;
+  touch-action: none; /* a drag that starts on one pans the world (main.js) */
   will-change: transform;
 }
 .tag-line {
