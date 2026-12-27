@@ -2,7 +2,7 @@
 // and at build, so the copy is in the page before any script runs: it shows at once,
 // and search engines, link previews and readers without JavaScript get all of it.
 // Pure strings: no DOM here, it runs in Node.
-import { awards, books, education, experience, experienceGroups, items, modelCredit, privacyNote, profile, skills } from './content.js'
+import { awards, books, builds, education, experience, experienceGroups, items, modelCredit, privacyNote, profile, skills } from './content.js'
 
 // the thesis panel's diagram; loop.js draws into it once it's on show
 const LOOP = `<figure class="loop">
@@ -51,6 +51,7 @@ function extras(item, base) {
   // what a visitor can open comes first, before the screenshots
   if (item.links) html += linksHTML(item.links, base)
   if (item.shots) html += item.shots.map((s) => shotHTML(s, base)).join('')
+  if (item.steps) html += `<ul class="steps">${item.steps.map((x) => `<li><strong>${esc(x.name)}</strong><span>${esc(x.text)}</span></li>`).join('')}</ul>`
   if (item.points) html += `<ul class="job-points">${item.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
   if (item.experienceId) {
     const job = experience.find((e) => e.id === item.experienceId)
@@ -92,12 +93,13 @@ function extras(item, base) {
 
 // The order on the text page (one entry shows at a time in the world, so it only
 // matters there): what I built, then jobs and study, then me, then interests.
-const PAGE = [...items.filter((i) => i.kind === 'project'), ...items.filter((i) => i.id === 'work'), ...items.filter((i) => i.id === 'henry'), ...items.filter((i) => i.kind === 'hobby')]
+const PAGE = [...items.filter((i) => i.kind === 'project'), ...builds, ...items.filter((i) => i.id === 'work'), ...items.filter((i) => i.id === 'henry'), ...items.filter((i) => i.kind === 'hobby')]
 
 // The contents show only on the text page (list mode, or no JavaScript): plain
 // links to each entry's id, so they work with or without the router.
 const GROUPS = [
   ['Projects and work', 'project'],
+  ['How they were built', 'build'],
   ['About', 'about'],
   ['Outside work', 'hobby'],
 ]

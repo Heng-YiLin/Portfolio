@@ -460,6 +460,100 @@ button {
   border-color: var(--ink);
   color: var(--surface);
 }
+/* the levels rail, on the right edge: a stop for each level and a handle that
+   follows the lab as it lifts (--p: 0 the lab, 1 the room below it) */
+.levels {
+  --p: 0;
+  position: fixed;
+  top: 50%;
+  right: clamp(0.75rem, 2.5vw, 1.5rem);
+  z-index: 14;
+  display: none;
+  flex-direction: column;
+  justify-content: space-between;
+  --travel: 126px; /* the rail's length less the handle */
+  height: calc(var(--travel) + 46px);
+  padding-right: 16px;
+  transform: translateY(-50%);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+[data-mode='world'] .levels {
+  display: flex;
+}
+[data-open] .levels,
+[data-shot] .levels {
+  display: none;
+}
+.levels.dragging,
+.levels.dragging button {
+  cursor: grabbing;
+}
+.levels button {
+  min-width: 64px;
+  height: 44px;
+  padding: 0 0.6rem 0 0.8rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: right;
+  cursor: pointer;
+}
+.levels button[aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.levels-rail {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  right: 14px;
+  width: 2px;
+  background: var(--line-strong);
+}
+.levels-thumb {
+  position: absolute;
+  top: 0;
+  left: -3px;
+  width: 8px;
+  height: 28px;
+  background: var(--blue);
+  border-radius: var(--radius);
+  transform: translateY(calc(var(--p) * var(--travel)));
+}
+@media (hover: hover) and (pointer: fine) {
+  .levels button:hover {
+    color: var(--ink);
+  }
+}
+/* phones: shorter, straight under the view button and clear of the intro card */
+@media (max-width: 640px) and (min-height: 481px) {
+  .levels {
+    --travel: 70px;
+    top: 116px;
+    bottom: auto;
+    transform: none;
+  }
+}
+/* short screens: down in the corner, clear of the view tools */
+@media (max-height: 480px), (max-height: 680px) and (min-width: 641px) {
+  .levels {
+    top: auto;
+    bottom: 12px;
+    transform: none;
+  }
+}
+@media (max-height: 480px) {
+  .levels {
+    --travel: 70px;
+  }
+}
 .views-menu {
   position: absolute;
   top: 100%;
@@ -809,6 +903,7 @@ button {
 /* up from the first paint, so there is something to read while the world loads;
    hidden while an entry is open, and once dismissed */
 body:not([data-mode='list'])[data-open] .intro,
+body:not([data-mode='list'])[data-level='below'] .intro,
 body:not([data-mode='list'])[data-intro='off'] .intro {
   visibility: hidden;
   opacity: 0;
@@ -871,8 +966,14 @@ body:not([data-mode='list'])[data-intro='off'] .intro {
   transition: opacity var(--out) var(--ease-in);
 }
 [data-mode='loading'] .tags,
+[data-riding] .tags,
 [data-open] .tags {
   opacity: 0;
+}
+/* each level shows only its own call-outs */
+body:not([data-level='below']) .tag[data-level='below'],
+[data-level='below'] .tag[data-level='lab'] {
+  display: none;
 }
 [data-open] .tags .tag {
   pointer-events: none;
@@ -1100,6 +1201,26 @@ body.labels-off .tags .tag:is(.on, .show, .hover, :focus-visible) {
   display: block;
   font-size: 0.8rem;
   color: var(--muted);
+}
+/* a station's steps: the name, then what happens there */
+.steps {
+  list-style: none;
+  margin: 1.25rem 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.steps li {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.5;
+}
+@media (max-width: 560px) {
+  .steps li {
+    grid-template-columns: 1fr;
+  }
 }
 .rows {
   list-style: none;

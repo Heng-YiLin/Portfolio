@@ -1,7 +1,7 @@
 import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
-import { awards, books, education, experience, items, skills } from './content.js'
+import { awards, books, builds, doors, education, experience, items, skills } from './content.js'
 import { esc } from './entries.js'
 import { createLoop } from './loop.js'
 import { countEntry, loadAnalytics } from './analytics.js'
@@ -12,21 +12,22 @@ const tagsEl = document.querySelector('.tags')
 const indexBtn = document.getElementById('index-toggle')
 const indexMenu = document.getElementById('index-menu')
 const statusEl = document.getElementById('status')
-const byId = Object.fromEntries(items.map((i) => [i.id, i]))
+const byId = Object.fromEntries([...items, ...builds, ...doors].map((i) => [i.id, i]))
 
 /* ---- index menu and call-out labels ---- */
 
-indexMenu.querySelector('.index-items').innerHTML = items
+indexMenu.querySelector('.index-items').innerHTML = [...items, ...builds]
   .map((i) => `<li><a href="#/${i.id}" data-id="${i.id}"><strong>${esc(i.title)}</strong><span>${esc(i.tag)}</span></a></li>`)
   .join('')
 
-const tags = items.map((item) => {
+const tags = [...items, ...builds, ...doors].map((item) => {
   const b = document.createElement('button')
   b.type = 'button'
   // projects (and Henry) are the primary call-outs; interests are quieter
   const major = item.kind !== 'hobby'
   b.className = `tag tag-${item.kind} ${major ? 'tag-major' : 'tag-minor'}`
   b.dataset.id = item.id
+  b.dataset.level = item.id === 'up' || item.kind === 'build' ? 'below' : 'lab' // shown only on its own level (CSS)
   b.innerHTML = `<span class="tag-text">${esc(item.label ?? item.title)}</span><span class="tag-line" aria-hidden="true"></span>`
   b.setAttribute('aria-label', `${item.title}: ${item.tag}`)
   tagsEl.append(b)
@@ -56,11 +57,12 @@ const findEl = document.getElementById('index-find')
 const noneEl = indexMenu.querySelector('.index-none')
 const plain = (s) => ` ${s.toLowerCase().replace(/[^a-z0-9+#]+/g, ' ')} `
 const indexRows = [...indexMenu.querySelectorAll('.index-items li')].map((li, k) => {
-  const i = items[k]
+  const i = [...items, ...builds][k]
   const jobs = i.id === 'work' ? [...experience, ...education, ...awards] : experience.filter((e) => e.id === i.experienceId)
   const tools = [...(i.stack ?? []), ...(i.id === 'work' ? skills.flatMap((s) => s.text.split(', ')) : [])]
   const more = [
     ...jobs.flatMap((e) => [e.role, e.org, e.title, e.issuer, ...(e.points ?? [])]),
+    ...(i.steps ?? []).flatMap((r) => [r.name, r.text]),
     ...(i.list ?? []).flatMap((r) => [r.brand, r.name]),
     ...(i.id === 'work' ? ['volunteering'] : []),
     ...(i.id === 'henry' ? ['contact email linkedin github books', ...books.flatMap((b) => [b.title, b.author])] : []),
@@ -73,6 +75,7 @@ const indexRows = [...indexMenu.querySelectorAll('.index-items li')].map((li, k)
 const ACTIONS = [
   { label: () => (isNight() ? 'Switch to day' : 'Switch to night'), words: 'dark mode light theme day night lights', run: () => themeBtn.click() },
   { label: () => (labelsOff() ? 'Show labels' : 'Hide labels'), words: 'labels names show hide', run: () => labelsBtn.click() },
+  { label: () => (isBelow() ? 'Back to the lab' : 'Below the lab'), words: 'below under basement downstairs backend back end hosting server deploy up lab', run: () => go(isBelow() ? null : 'below') },
   { label: () => 'Home view', words: 'home view reset camera overview', run: () => (go(null), world?.view('home')) },
   { label: () => 'Read it as a page', words: 'list page text plain read accessible', run: () => (location.href = '?list') },
 ]
@@ -201,6 +204,7 @@ const loops = new Set()
 function open(id) {
   const item = byId[id]
   if (!item) return close()
+  setLevel(item.kind === 'build' ? 'below' : 'lab', true)
   const wasOpen = !!current
   current = id
   body.dataset.open = id
@@ -229,10 +233,98 @@ function close() {
   tags.forEach((t) => t.classList.remove('on'))
   world?.overview()
   setTitle(null)
-  announce('Showing the whole workshop')
+  announce(isBelow() ? 'Below the lab' : 'Showing the whole workshop')
   const back = opener && document.contains(opener) ? opener : null
   opener = null
   back?.focus({ preventScroll: true })
+}
+
+/* ---- the two levels: the lab, and the room below it (#/below) ---- */
+
+const levelsEl = document.getElementById('levels')
+const levelBtns = [...levelsEl.querySelectorAll('button')]
+const THUMB = 28 // the handle's height, as in style.css
+const isBelow = () => body.dataset.level === 'below'
+// quiet: something else is about to be announced
+function setLevel(to, quiet) {
+  if (isBelow() === (to === 'below')) return
+  if (to === 'below') body.dataset.level = 'below'
+  else delete body.dataset.level
+  for (const b of levelBtns) {
+    if (b.dataset.to === to) b.setAttribute('aria-current', 'true')
+    else b.removeAttribute('aria-current')
+  }
+  cardB = undefined
+  world?.level(to)
+  if (!quiet) announce(to === 'below' ? 'Below the lab' : 'Showing the whole workshop')
+}
+const goLevel = (to) => {
+  if ((to === 'below') !== isBelow()) go(to === 'below' ? 'below' : null)
+}
+// The levels rail: click a stop, scroll over it, or drag the handle, which carries
+// the lab up and down with it; let go and it settles on the nearer level.
+const setThumb = (p) => levelsEl.style.setProperty('--p', p.toFixed(4))
+let scrub = null
+let scrubbed = false // a drag just ended: the click that follows it isn't one
+levelsEl.addEventListener('pointerdown', (e) => {
+  if (e.button || !world) return
+  world.preload()
+  scrubbed = false
+  const track = levelsEl.querySelector('.levels-rail').getBoundingClientRect()
+  scrub = { id: e.pointerId, y: e.clientY, from: +levelsEl.style.getPropertyValue('--p') || 0, travel: track.height - THUMB, on: false, p: 0 }
+})
+addEventListener('pointermove', (e) => {
+  if (scrub?.id !== e.pointerId) return
+  const dy = e.clientY - scrub.y
+  if (!scrub.on) {
+    if (Math.abs(dy) < 5) return
+    scrub.on = true
+    levelsEl.setPointerCapture(e.pointerId)
+    levelsEl.classList.add('dragging')
+    goLevel('below') // from the lab: the room has to be there to lift off
+  }
+  scrub.p = Math.min(1, Math.max(0, scrub.from + dy / scrub.travel))
+  setThumb(scrub.p)
+  world.scrub(scrub.p)
+})
+for (const type of ['pointerup', 'pointercancel'])
+  addEventListener(type, (e) => {
+    if (scrub?.id !== e.pointerId) return
+    const { on, p } = scrub
+    scrub = null
+    if (!on) return
+    scrubbed = true
+    setTimeout(() => (scrubbed = false))
+    levelsEl.classList.remove('dragging')
+    world.scrub(null)
+    goLevel(p > 0.5 ? 'below' : 'lab')
+  })
+levelsEl.addEventListener('click', (e) => {
+  const b = e.target.closest('button')
+  if (b && !scrubbed) goLevel(b.dataset.to)
+})
+levelsEl.addEventListener('wheel', (e) => {
+  e.preventDefault()
+  if (Math.abs(e.deltaY) > 4) goLevel(e.deltaY > 0 ? 'below' : 'lab')
+}, { passive: false })
+levelsEl.addEventListener('keydown', (e) => {
+  const to = { ArrowDown: 'below', ArrowUp: 'lab' }[e.key]
+  if (!to) return
+  e.preventDefault()
+  levelBtns.find((b) => b.dataset.to === to).focus()
+  goLevel(to)
+})
+// fetch the room a moment before it's asked for
+for (const type of ['pointerenter', 'focusin']) levelsEl.addEventListener(type, () => world?.preload())
+// p: how far the lab has lifted off the room, 0 to 1; null once it's back down
+function placeLift(p, failed) {
+  const riding = p !== null && p < 1
+  if (!scrub?.on) setThumb(p ?? 0)
+  if (body.hasAttribute('data-riding') !== riding) body.toggleAttribute('data-riding', riding)
+  if (failed) {
+    go(null)
+    announce('The room below could not be loaded. Try again in a moment.')
+  }
 }
 
 function route() {
@@ -248,8 +340,16 @@ function route() {
     }
     return
   }
-  if (id && byId[id]) open(id)
-  else close()
+  if (id === 'below') {
+    close()
+    setTitle(id)
+    setLevel('below')
+  } else if (id && byId[id] && id !== 'up') open(id)
+  else {
+    if (isBelow()) setTitle(null)
+    close()
+    setLevel('lab')
+  }
 }
 window.addEventListener('hashchange', route)
 
@@ -257,6 +357,7 @@ function go(id) {
   if (!id) {
     // back to the overview: undo our own history entry if we made one
     if (pushedFromOverview) history.back()
+    else if (byId[current]?.kind === 'build') location.replace('#/below') // a link straight to a station: out to its room
     else {
       history.replaceState(null, '', location.pathname + location.search)
       route()
@@ -264,6 +365,7 @@ function go(id) {
     pushedFromOverview = false
     return
   }
+  if (id === 'up') return go(null)
   if (!current) pushedFromOverview = true
   location.hash = `/${id}`
 }
@@ -394,7 +496,7 @@ document.addEventListener('keydown', (e) => {
   } else if (!viewsMenu.hidden) {
     setViews(false)
     viewsBtn.focus()
-  } else if (current) go(null)
+  } else if (current || isBelow()) go(null)
 })
 
 // hovering a label lights its object, and the other way round. With a mouse the
@@ -415,6 +517,7 @@ const showTag = (id) => {
     }, 150)
 }
 const hoverTag = (id) => {
+  if (id === 'below') world?.preload()
   tags.forEach((t) => t.classList.toggle('hover', t.dataset.id === id))
   showTag(id)
 }
@@ -441,13 +544,16 @@ const HUD = 60
 function viewArea(kind) {
   const W = innerWidth
   const H = innerHeight
+  const carded = body.dataset.intro !== 'off' && !isBelow() // the intro card is up
+  // the room sits under the lifted lab
+  if (isBelow() && kind === 'overview') return { x: W < 760 ? 12 : 72, y: H * 0.4, w: W - (W < 760 ? 24 : 144), h: H * 0.55 }
   if (kind === 'overview') {
     // room for the labels' chips round the edges (they hang above and beside objects)
     const padX = W < 760 ? 16 : 72
     const a = { x: padX, y: HUD + 46, w: W - padX * 2, h: H - HUD - 46 - 36 }
     // while the intro card shows, keep the world clear of it: start right of most of it
     const card = document.getElementById('intro')
-    if (W >= 760 && card && body.dataset.intro !== 'off') {
+    if (W >= 760 && card && carded) {
       const r = card.getBoundingClientRect()
       if (r.width && W > H) {
         // landscape: the card sits bottom-left, so shift the world right of most of it
@@ -463,7 +569,7 @@ function viewArea(kind) {
   }
   if (kind === 'rest') {
     // phones start zoomed in: what the intro card (a bottom sheet there) leaves free
-    const card = body.dataset.intro !== 'off' && document.getElementById('intro')
+    const card = carded && document.getElementById('intro')
     return { x: 0, y: HUD + 46, w: W, h: Math.max(120, (card ? card.offsetTop : H) - HUD - 46) }
   }
   if (W < 760) {
@@ -499,7 +605,7 @@ function placeTally(l) {
   set(tally, shift, Math.min(c.lift, Math.max(0, hudBottom() + 8 - (l.y - c.lift - c.h))), 0)
 }
 
-const RANK = { project: 0, about: 1, hobby: 2 }
+const RANK = { project: 0, about: 1, door: 1, build: 0, hobby: 2 }
 let zoomed = null
 function placeTags(labels) {
   placeTally(labels.tally)
@@ -612,7 +718,7 @@ function hudBottom() {
 }
 // the view tools' box (the cube and its buttons; not the menu), or null when
 // they're hidden: read once, again on resize and when they show or hide
-const toolsEls = [document.getElementById('view-cube'), document.querySelector('.view-row')]
+const toolsEls = [document.getElementById('view-cube'), document.querySelector('.view-row'), levelsEl]
 let toolsB
 function toolsBox() {
   if (toolsB === undefined) {
@@ -625,7 +731,7 @@ function toolsBox() {
 let cardB
 function cardBox() {
   if (cardB === undefined) {
-    const r = body.dataset.intro !== 'off' && document.getElementById('intro').getBoundingClientRect()
+    const r = body.dataset.intro !== 'off' && !isBelow() && document.getElementById('intro').getBoundingClientRect()
     cardB = r ? { x0: r.left, x1: r.right, y0: r.top, y1: r.bottom } : null
   }
   return cardB
@@ -636,7 +742,8 @@ const remeasure = () => {
   hudB = null
   toolsB = undefined
 }
-new ResizeObserver(() => (toolsB = undefined)).observe(document.getElementById('view-tools'))
+const toolsRO = new ResizeObserver(() => (toolsB = undefined))
+for (const el of [document.getElementById('view-tools'), levelsEl]) toolsRO.observe(el)
 addEventListener('resize', remeasure)
 document.fonts?.ready.then(remeasure)
 
@@ -694,6 +801,7 @@ async function start() {
     onBackground: () => !takeSwallowed() && current && go(null),
     onHover: hoverTag,
     onFrame: placeTags,
+    onLift: placeLift,
     // labels wait until the world has finished building itself
     onReady: () => {
       delete tagsEl.dataset.pending
@@ -709,6 +817,7 @@ async function start() {
   }).observe(body, { attributes: true, attributeFilter: ['data-intro'] })
   if (import.meta.env.DEV) window.__world = world // for screenshots and checks in dev
   // an entry opened while the world was loading stays as it is: only the camera catches up
+  if (isBelow()) world.level('below')
   if (current) world.focus(current)
   else route()
 }

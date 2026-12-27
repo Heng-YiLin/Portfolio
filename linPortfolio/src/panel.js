@@ -3,7 +3,7 @@
 // - previous / next links at the foot of every entry, and the projects by name on the
 //   entries with little to say
 // It reads state only from the DOM (body[data-mode], body[data-open]) and the hash.
-import { items } from './content.js'
+import { builds, items } from './content.js'
 import { projectsHTML } from './entries.js'
 
 const body = document.body
@@ -53,8 +53,9 @@ if (matchMedia('(pointer: coarse)').matches) {
 
 /* ---- previous / next at the foot of each entry ---- */
 
-const order = items.map((i) => i.id)
-const titles = Object.fromEntries(items.map((i) => [i.id, i.title]))
+const all = [...items, ...builds]
+const order = all.map((i) => i.id)
+const titles = Object.fromEntries(all.map((i) => [i.id, i.title]))
 
 for (const art of document.querySelectorAll('#entries .entry')) {
   const i = order.indexOf(art.dataset.id)
@@ -65,7 +66,7 @@ for (const art of document.querySelectorAll('#entries .entry')) {
   foot.className = 'entry-foot'
   // an interest (and Boeing, title and dates only) is a line or two: its foot leads on to
   // the projects, in the same list as the intro card's
-  const item = items[i]
+  const item = all[i]
   if (item.kind === 'hobby' || item.id === 'boeing') {
     const more = document.createElement('nav')
     more.className = 'more'

@@ -11,6 +11,7 @@ Prune finished items; history lives in git. Items marked (Henry) need his input.
 - [ ] (Henry) Check the lines taken from your résumé (Dec 2026) in `src/content.js`: the Buddy, Fit-Quest and Blockchain Buster points, VoteSwiper under education, and the skills. Its heading line on the noticeboard entry now says "Jobs, study, awards and skills".
 - [ ] (Henry) Résumé PDF link and an "open to roles" line in the `henry` entry.
 - [ ] (Henry) New wording, marked DRAFT: Buddy's description, and Blockchain Buster's result. It said "top accuracy of about 92%"; the notebook's 92% is recall (accuracy was 99%), so it now gives recall and precision. Check that, and your résumé.
+- [ ] (Henry) The room below the lab: `builds` in `src/content.js` is all DRAFT. Check each step is right and in your voice, above all Fit-Quest (written only from your résumé points; the repo isn't public), your part in Buddy, and the line saying this site was built with Claude Code. Boeing and Fortus are left out on purpose.
 - [ ] (Henry) Books: add more, with a `note` each, or drop them from the desk panel.
 
 ## Phase 2: quality and performance

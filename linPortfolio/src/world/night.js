@@ -10,7 +10,8 @@
 //    drawn at full strength, whatever they are merged into.
 //  - `glow` is one additive instanced mesh (night only): a faint glare on each
 //    lamp head, and a beam on the floor in front of every vehicle.
-import { AdditiveBlending, Color, DataTexture, DataUtils, DoubleSide, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, PlaneGeometry, RGBAFormat, ShaderMaterial, UnsignedByteType, Vector3 } from 'three'
+import { CustomBlending, OneFactor, SrcAlphaFactor, ZeroFactor, Color, DataTexture, DataUtils, DoubleSide, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, PlaneGeometry, RGBAFormat, ShaderMaterial, UnsignedByteType, Vector3 } from 'three'
+import { CUT_GLSL, cutUniforms } from './lift.js'
 import { ACCENT, CSS, LAMP, TAIL } from './kit.js'
 
 export const NIGHT_S = 1.4 // seconds from day to night
@@ -263,21 +264,24 @@ export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles,
   const glow = new Mesh(
     geo,
     new ShaderMaterial({
-      uniforms: { uLamps: uniforms.uLamps },
+      uniforms: { uLamps: uniforms.uLamps, ...cutUniforms },
       vertexShader: /* glsl */ `
         attribute vec4 at;
         attribute vec4 way;
         varying vec2 vUv;
         varying vec4 vWay;
         varying float vBeam;
+        varying vec3 vCut;
         void main() {
           vWay = way;
+          vCut = at.xyz;
           vBeam = step(at.w, 0.0);
           if (vBeam > 0.5) {
             // flat on the floor, x from the lamps (0) to the end of the beam (1)
             vUv = vec2(position.x + 0.5, position.y * 2.0);
             vec2 f = way.xz;
             vec2 p = at.xz + f * vUv.x * ${BEAM.toFixed(2)} + vec2(-f.y, f.x) * vUv.y * -at.w;
+            vCut = vec3(p.x, at.y, p.y);
             gl_Position = projectionMatrix * viewMatrix * vec4(p.x, at.y, p.y, 1.0);
           } else {
             vUv = position.xy * 2.0;
@@ -291,7 +295,9 @@ export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles,
         varying vec2 vUv;
         varying vec4 vWay;
         varying float vBeam;
+        ${CUT_GLSL}
         void main() {
+          cutOut();
           float a;
           vec3 c = vWay.rgb;
           if (vBeam > 0.5) {
@@ -307,7 +313,12 @@ export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles,
           #include <colorspace_fragment>
         }`,
       transparent: true,
-      blending: AdditiveBlending,
+      // additive, leaving the canvas's alpha alone: the lab may be lying over the room below
+      blending: CustomBlending,
+      blendSrc: SrcAlphaFactor,
+      blendDst: OneFactor,
+      blendSrcAlpha: ZeroFactor,
+      blendDstAlpha: OneFactor,
       side: DoubleSide, // the beams lie either way up
       depthWrite: false,
     }),

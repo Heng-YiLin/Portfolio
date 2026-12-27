@@ -9,6 +9,7 @@
 // Lines rebuilt every frame (the box batches') come too: their vertices are
 // copied in each frame, into one range at the end of the buffer.
 import { BufferAttribute, BufferGeometry, DataTexture, DynamicDrawUsage, FloatType, LineSegments, NearestFilter, RGBAFormat, ShaderMaterial } from 'three'
+import { CUT_GLSL, cutUniforms } from './lift.js'
 
 const HIDDEN = 31 // a layer the camera never renders: the sources are kept, not drawn
 
@@ -64,20 +65,25 @@ export function createInk(scene) {
   tex.minFilter = tex.magFilter = NearestFilter // float texels, read whole
   tex.needsUpdate = true
   const mat = new ShaderMaterial({
-    uniforms: { inkData: { value: tex } },
+    uniforms: { inkData: { value: tex }, ...cutUniforms },
     vertexShader: /* glsl */ `
       uniform highp sampler2D inkData;
       attribute float slot;
       varying vec4 vInk;
+      varying vec3 vCut;
       void main() {
         int s = int(slot + 0.5);
         mat4 M = mat4(texelFetch(inkData, ivec2(0, s), 0), texelFetch(inkData, ivec2(1, s), 0), texelFetch(inkData, ivec2(2, s), 0), texelFetch(inkData, ivec2(3, s), 0));
         vInk = texelFetch(inkData, ivec2(4, s), 0);
-        gl_Position = projectionMatrix * viewMatrix * M * vec4(position, 1.0);
+        vec4 at = M * vec4(position, 1.0);
+        vCut = at.xyz;
+        gl_Position = projectionMatrix * viewMatrix * at;
       }`,
     fragmentShader: /* glsl */ `
       varying vec4 vInk;
+      ${CUT_GLSL}
       void main() {
+        cutOut();
         if (vInk.a <= 0.0) discard;
         gl_FragColor = vInk;
         #include <tonemapping_fragment>
