@@ -33,7 +33,7 @@ function jobHTML(e) {
   </article>`
 }
 
-// a screenshot, linked to its full size (the panel is narrow); loaded only once its entry shows
+// a screenshot, linked to its full size; loaded only once its entry shows
 function shotHTML(s, base) {
   const src = `${base}shots/${s.src}`
   return `<figure class="shot">
@@ -42,12 +42,13 @@ function shotHTML(s, base) {
   </figure>`
 }
 
+const linksHTML = (links, base) =>
+  `<p class="entry-links">${links.map((l, k) => `<a class="btn${k ? '' : ' btn-primary'}" href="${esc(l.href.startsWith('./') ? base + l.href.slice(2) : l.href)}" target="_blank" rel="noreferrer">${esc(l.label)}</a>`).join('')}</p>`
+
 function extras(item, base) {
   let html = ''
   // what a visitor can open comes first, before the screenshots
-  if (item.links) {
-    html += `<p class="entry-links">${item.links.map((l, k) => `<a class="btn${k ? '' : ' btn-primary'}" href="${esc(l.href.startsWith('./') ? base + l.href.slice(2) : l.href)}" target="_blank" rel="noreferrer">${esc(l.label)}</a>`).join('')}</p>`
-  }
+  if (item.links) html += linksHTML(item.links, base)
   if (item.shots) html += item.shots.map((s) => shotHTML(s, base)).join('')
   if (item.points) html += `<ul class="job-points">${item.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
   if (item.stack) html += `<p class="stack"><span class="label">Built with</span> ${item.stack.map(esc).join(', ')}</p>`
@@ -60,11 +61,7 @@ function extras(item, base) {
   }
   if (item.id === 'thesis') html += LOOP
   if (item.id === 'henry') {
-    html += `<h3 class="h3">Get in touch</h3>
-      <ul class="rows">${profile.links
-        .map((l) => `<li><span>${esc(l.label)}</span><a href="${esc(l.href)}" target="_blank" rel="noreferrer">${esc(l.text)}</a></li>`)
-        .join('')}</ul>
-      <h3 class="h3">Books I have read</h3>
+    html += `<h3 class="h3">Books I have read</h3>
       <ul class="rows">${books.map((b) => `<li><strong>${esc(b.title)}</strong><span>${esc(b.author)}</span></li>`).join('')}</ul>
       <p class="note">${esc(privacyNote)}</p>
       <p class="note">${esc(modelCredit)}</p>`
@@ -107,6 +104,13 @@ const contents = () => `<nav class="contents" aria-label="On this page">${GROUPS
     .join('')}</ul></div>`,
 ).join('')}</nav>`
 
+// the intro card's list: what I built, named on the first screen
+export const projectsHTML = () =>
+  items
+    .filter((i) => i.short)
+    .map((i) => `<li><a href="#/${i.id}" data-id="${i.id}"><strong>${esc(i.title)}</strong> <span>${esc(i.short)}</span></a></li>`)
+    .join('')
+
 export const entriesHTML = (base) =>
   contents() +
   items
@@ -114,6 +118,7 @@ export const entriesHTML = (base) =>
       (item) => `<article class="entry entry-${item.kind}" id="entry-${item.id}" data-id="${item.id}" aria-labelledby="title-${item.id}">
     <p class="entry-tag">${esc(item.tag)}</p>
     <h2 class="h2" id="title-${item.id}" tabindex="-1">${esc(item.title)}</h2>
+    ${item.id === 'henry' ? linksHTML(profile.links, base) : '' /* the Contact button lands here: the links come before the reading */}
     ${paras(item.body)}
     ${extras(item, base)}
   </article>`,
