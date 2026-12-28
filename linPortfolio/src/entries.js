@@ -43,13 +43,20 @@ function shotHTML(s, base) {
   </figure>`
 }
 
-const linksHTML = (links, base) =>
-  `<p class="entry-links">${links.map((l, k) => `<a class="btn${k ? '' : ' btn-primary'}" href="${esc(l.href.startsWith('./') ? base + l.href.slice(2) : l.href)}" target="_blank" rel="noreferrer">${esc(l.label)}</a>`).join('')}</p>`
+// a project and how it was built lead to each other, in the site
+const pairHTML = (item) => {
+  const build = builds.find((b) => b.of === item.id)
+  const [id, label] = item.of ? [item.of, 'About the project'] : build ? [build.id, 'How it was built'] : []
+  return id ? `<a class="btn" href="#/${id}" data-step>${label}</a>` : ''
+}
+const linksHTML = (links, base, more = '') =>
+  `<p class="entry-links">${links.map((l, k) => `<a class="btn${k ? '' : ' btn-primary'}" href="${esc(l.href.startsWith('./') ? base + l.href.slice(2) : l.href)}" target="_blank" rel="noreferrer">${esc(l.label)}</a>`).join('')}${more}</p>`
 
 function extras(item, base) {
   let html = ''
   // what a visitor can open comes first, before the screenshots
-  if (item.links) html += linksHTML(item.links, base)
+  const pair = pairHTML(item)
+  if (item.links || pair) html += linksHTML(item.links ?? [], base, pair)
   if (item.shots) html += item.shots.map((s) => shotHTML(s, base)).join('')
   if (item.steps) html += `<ul class="steps">${item.steps.map((x) => `<li><strong>${esc(x.name)}</strong><span>${esc(x.text)}</span></li>`).join('')}</ul>`
   if (item.points) html += `<ul class="job-points">${item.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
@@ -109,11 +116,11 @@ const contents = () => `<nav class="contents" aria-label="On this page">${GROUPS
     .join('')}</ul></div>`,
 ).join('')}</nav>`
 
-// the intro card's list: what I built, named on the first screen
+// the intro card's list: what I built, named on the first screen, this site included
 export const projectsHTML = () =>
-  items
+  [...items, ...builds]
     .filter((i) => i.short)
-    .map((i) => `<li><a href="#/${i.id}" data-id="${i.id}"><strong>${esc(i.title)}</strong> <span>${esc(i.short)}</span></a></li>`)
+    .map((i) => `<li><a href="#/${i.id}" data-id="${i.id}"><strong>${esc(i.kind === 'build' ? i.label : i.title)}</strong> <span>${esc(i.short)}</span></a></li>`)
     .join('')
 
 // base: the site's root ('/' in dev, '/Portfolio/' when deployed)

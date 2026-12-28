@@ -135,10 +135,26 @@ async function breathe() {
   else await new Promise((r) => setTimeout(r))
   sliceStart = performance.now()
 }
+// a pause that also lets the loader's bar be drawn, at most every 80 ms: a frame is
+// waited for, but never for long (a tab in the background draws none)
+let shownAt = 0
+async function show() {
+  if (performance.now() - shownAt < 80) return breathe()
+  await new Promise((r) => {
+    requestAnimationFrame(() => setTimeout(r))
+    setTimeout(r, 50)
+  })
+  sliceStart = shownAt = performance.now()
+}
 
 // Async only for those pauses: every one comes before any listener or the first frame,
 // so nothing can reach a half-built world.
-export async function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, onReady, onLift, viewArea, cubeEl, onView, night: startNight = false }) {
+export async function createWorld(canvas, { items, onSelect, onHover, onBackground, onFrame, onReady, onLift, viewArea, cubeEl, onView, onProgress, night: startNight = false }) {
+  // how far the build has got, 0..1, and what it's on now, for the loader (main.js)
+  const step = (k, what) => {
+    onProgress?.(k, what)
+    return show()
+  }
   const renderer = new WebGLRenderer({ canvas, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
@@ -221,10 +237,10 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   const befores = []
   const entries = []
   let wayLive = null
-  for (const item of items) {
+  for (const [i, item] of items.entries()) {
     const build = builders[item.id]
     if (!build) continue
-    await breathe()
+    await step((0.4 * i) / items.length, `Building: ${item.label ?? item.title}`)
     const built = build()
     const root = new Group()
     const [x, z] = layout[item.id]
@@ -314,9 +330,9 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
 
   /* ---- the factory floor: the line, the stations' spurs, the dock ---- */
   const decorInk = inkFor(0.5)
-  await breathe()
+  await step(0.4, 'Laying the conveyor belts')
   const factory = createFactory({ ink: decorInk })
-  await breathe()
+  await step(0.55, 'Parking the truck')
   // the fire drill: one machine every third cycle (fire.js)
   const fire = createFire({
     items: Object.fromEntries(['printer', 'fortus', 'homelab'].map((id) => [id, { pos: layout[id], workers: itemWorkers[id] ?? [] }])),
@@ -361,8 +377,9 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     if (!rings.has(band)) rings.set(band, new Group())
     rings.get(band).add(part)
   }
+  let laid = 0
   for (const [band, ring] of rings) {
-    await breathe()
+    await step(0.6 + (0.15 * laid++) / rings.size, 'Bolting down the floor')
     mergeStatic(ring, decorInk)
     scene.add(ring)
     floorParts.push({ o: ring, pop: false, at: band * 1.6 + 0.8 })
@@ -549,6 +566,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     }
     console.info(bad.size ? `[feet] ${bad.size} offenders:\n${[...bad.values()].map((b) => b[1]).join('\n')}` : `[feet] clear (${grounded.length} figures)`)
   }
+  await step(0.75, 'Clocking the crew on')
   // every figure, drawn instanced
   const figures = workerMeshes()
   figures.meshes.forEach((m) => scene.add(m))
@@ -571,7 +589,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   // world runs the same without it
   let cat = null
   const catBuf = new Vector2()
-  import('./cat.js')
+  const fetchCat = () => import('./cat.js')
     .then((m) => m.loadCat(`${import.meta.env.BASE_URL}models/tux-cat.glb`))
     .then((c) => {
       cat = c
@@ -582,10 +600,12 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       dirty = true
     })
     .catch((err) => import.meta.env.DEV && console.warn('[cat] not loaded:', err.message))
+  await step(0.8, 'Inking the outlines')
   // every ink edge drawn in one call (ink.js), once the whole world is built
   const ink = createInk(scene)
   // and the merged clay of every object, ring and moving part in a few (batch.js)
   const clayBatch = createBatches(scene)
+  await step(0.87, 'Wiring the lamps')
   // the dark theme's night (night.js): the lamps' pools, halos and headlamps
   const beamed = []
   scene.traverse((o) => o.userData.beam && beamed.push(o))
@@ -607,6 +627,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     }),
   })
   cuttable(scene) // so the lab zone can lift off the room below (lift.js)
+  await step(0.95, 'Warming up the graphics card') // the first frame compiles the shaders
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
   // dev: sweep the truck's footprint along its whole route against every object,
   // belt and plinth, and the barrier posts (separating axes, in plan)
@@ -1297,7 +1318,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   function loadBelow() {
     loading ??= import('./below/below.js')
       .then((m) => {
-        below = m.createBelow()
+        below = m.createBelow(factory.rampFrom)
         below.origin = m.ORIGIN
         below.setNight(nightK, scene.background)
         belowLabels = below.entries.map((e) => ({ id: e.id, x: 0, y: 0 }))
@@ -1468,7 +1489,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       e.ink.color.copy(inkColor).lerp(accentColor, e.hover)
       e.ink.opacity = 0.7 + e.hover * 0.3
     }
-    below.update(belowT, still, factory.clock(t), factory.downAt)
+    below.update(belowT, still, factory.clock(t))
     beat = (beat + 1) % 4
     belowLabels.forEach((l, i) => {
       proj.copy(below.entries[i].anchor).project(camera)
@@ -1601,6 +1622,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     }
   }
 
+  fetchCat() // after the last pause: it sets `dirty`
   resize()
   // the one signature motion: the world settles into view on load
   if (!motion.matches) {

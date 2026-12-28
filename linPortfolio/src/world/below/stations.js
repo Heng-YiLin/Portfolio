@@ -1,6 +1,8 @@
 // How things were built, as machines: one station per entry in content.js's `builds`.
 // Each is a row of steps on a plinth, in the lab's clay and ink, with small blocks of
-// work going from step to step. All of it is a function of the clock (T), so it seeks.
+// work going from step to step. All of it is a function of T, seconds since the station's
+// package went in (lines.js), which runs on past the next one: so every period here goes
+// into the factory's 32 s cycle a whole number of times, and nothing jumps.
 // A builder returns { group, size, signs, workers, live(T) }; y 0 is the plinth's top.
 import { Group } from 'three'
 import { ACCENT, TAIL, box, clay, cyl, paint, rbox } from '../kit.js'
@@ -110,7 +112,7 @@ function site() {
   const board = new Group()
   board.add(box(0.86, 0.04, 0.6, pale))
   for (const [w, d, x, z, m] of [[0.6, 0.03, 0, 0.18, mid], [0.6, 0.03, 0, -0.18, mid], [0.03, 0.36, -0.28, 0, mid], [0.03, 0.36, 0.28, 0, mid], [0.16, 0.14, 0, 0, blue]]) board.add(bare(box(w, 0.01, d, m, { pos: [x, 0.026, z], shadow: false })))
-  board.position.set(-2.75, 0.56, -0.25)
+  board.position.set(-2.75, 0.5, -0.25)
   board.rotation.x = 0.7
   g.add(board)
   for (const x of [-3.05, -2.45]) g.add(box(0.05, 0.5, 0.05, post, { pos: [x, 0.25, -0.3] }))
@@ -148,7 +150,7 @@ function site() {
     g.add(b)
     return b
   })
-  const GAP = 5
+  const GAP = 16 / 3
   const V = 0.5 // along the belt
   const raw = blocks(g, 2, GAP, () => cube(0.2, pale), (b, s) => {
     b.position.set(-2.95 + s * V, RUN_Y, Z)
@@ -163,11 +165,11 @@ function site() {
     group: g,
     size: [6.6, 1.7],
     signs: [['Design', -2.7], ['Model', -1.4], ['Build', 0], ['Deploy', 1.4], ['Live', 2.65]],
-    workers: [{ role: 'notes', pos: [-2.1, -0.35], rot: -1.4, hat: false }, { role: 'inspect', pos: [1.95, -0.25], rot: 0.4 }],
+    workers: [{ role: 'inspect', pos: [1.95, -0.25], rot: 0.4 }],
     live(T) {
       raw(T)
       made(T)
-      table.rotation.y = T * 0.5
+      table.rotation.y = (T * Math.PI * 6) / 32
       const s = mod(T - PRESS, GAP) // since a block reached the press
       head.position.y = 0.62 - 0.14 * pulse(s + 0.25, 0.2, 0.6)
       const d = s - 1.9 // it draws level with the mast about here
@@ -230,7 +232,7 @@ function loops() {
     group: g,
     size: [4.3, 1.6],
     signs: [['Draw', -1.55], ['Find loops', -0.5], ['Score', 0.55], ['Export', 1.6]],
-    workers: [{ role: 'point', pos: [-1.0, 0.2], rot: -2.5, hat: false }, { role: 'notes', pos: [1.13, 0.35], rot: -2.2, hat: false }],
+    workers: [{ role: 'notes', pos: [1.13, 0.35], rot: -2.2, hat: false }],
     live(T) {
       const s = mod(T, LAP)
       const turn = s / LAP
@@ -287,24 +289,24 @@ function buddies() {
   cable(g, B.slice(0, 2))
   const pkt = cube(0.1, blue)
   g.add(pkt)
-  const TRIP = 6
+  const TRIP = 16 / 3
   return {
     group: g,
     size: [4.2, 1.6],
     signs: [['Phone app', -1.5], ['School screen', -0.5], ['API', 0.5], ['PostgreSQL', 1.5]],
-    workers: [{ role: 'talk', pos: [-1.1, 0.55], rot: 0.9, hat: false }, { role: 'inspect', pos: [0.95, -0.3], rot: 0.8 }],
+    workers: [{ role: 'inspect', pos: [0.95, -0.3], rot: 0.8 }],
     live(T) {
       const s = mod(T, TRIP)
       const fromWall = Math.floor(T / TRIP) % 2 === 1
       // there in 2.4 s, a moment in the store, and back with the answer
-      const k = s < 2.4 ? s / 2.4 : s < 3 ? 1 : 1 - (s - 3) / 2.4
+      const k = s < 2.2 ? s / 2.2 : s < 2.6 ? 1 : 1 - (s - 2.6) / 2.2
       const [x, z] = along(fromWall ? B : A, k)
       pkt.position.set(x, 0.02, z)
-      pkt.visible = s < 5.4
-      db.rings.forEach((r, i) => glow(r, pulse(s - 2.3 - i * 0.08, 0.15, 0.9)))
+      pkt.visible = s < 4.8
+      db.rings.forEach((r, i) => glow(r, pulse(s - 2.1 - i * 0.08, 0.15, 0.9)))
       glow(door, Math.max(0, 1 - Math.abs(x - 0.35) * 2.5))
-      glow(ph.face, 0.25 + 0.75 * (fromWall ? 0 : pulse(s - 5.2, 0.2, 0.8)))
-      glow(wall, 0.25 + 0.75 * (fromWall ? pulse(s - 5.2, 0.2, 0.8) : 0))
+      glow(ph.face, 0.25 + 0.75 * (fromWall ? 0 : pulse(s - 4.4, 0.2, 0.9)))
+      glow(wall, 0.25 + 0.75 * (fromWall ? pulse(s - 4.4, 0.2, 0.9) : 0))
     },
   }
 }
@@ -333,7 +335,7 @@ function quest() {
   const one = cube(0.1, blue)
   const two = cube(0.1, pale)
   g.add(one, two)
-  const TRIP = 5
+  const TRIP = 16 / 3
   return {
     group: g,
     size: [3.9, 1.6],
@@ -413,15 +415,15 @@ function chain() {
         else green = Math.max(green, near)
       }
       glow(verdict, Math.max(red, green), red > green ? TAIL : GOOD)
-      const e = Math.exp(-mod(T, 12) / 2.2) // each round of training settles
-      cols.forEach((c, i) => (c.scale.y = c.userData.h * (1 - 0.55 * e * Math.abs(Math.cos(mod(T, 12) * 2.2 + i)))))
+      const e = Math.exp(-mod(T, 32 / 3) / 2.2) // each round of training settles
+      cols.forEach((c, i) => (c.scale.y = c.userData.h * (1 - 0.55 * e * Math.abs(Math.cos(mod(T, 32 / 3) * 2.2 + i)))))
     },
   }
 }
 
 // where each stands (x, z) and how big, clear of the ramp and the lift (descent.js)
 export const places = {
-  'how-site': [2.2, 5.2, 1.3],
+  'how-site': [2.6, 5.2, 1.3],
   'how-thesis': [-0.2, -3.5, 1.15],
   'how-buddy': [-4.95, 3.1, 1.28],
   'how-fitquest': [4.85, -3.5, 1.15],

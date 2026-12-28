@@ -5,6 +5,7 @@ import { awards, books, builds, doors, education, experience, items, skills } fr
 import { esc } from './entries.js'
 import { createLoop } from './loop.js'
 import { countEntry, loadAnalytics } from './analytics.js'
+import { createLoader } from './loader.js'
 
 const body = document.body
 const entriesEl = document.getElementById('entries')
@@ -187,6 +188,7 @@ let world = null
 let current = null
 let opener = null
 let pushedFromOverview = false
+let pushedLevel // and the level it opened on
 
 // the tab title names the open entry, so shared links and history read apart
 const baseTitle = document.title
@@ -200,11 +202,13 @@ function announce(text) {
   requestAnimationFrame(() => (statusEl.textContent = text))
 }
 
+const backEl = entriesEl.querySelector('.panel-close .back-to')
 const loops = new Set()
 function open(id) {
   const item = byId[id]
   if (!item) return close()
   setLevel(item.kind === 'build' ? 'below' : 'lab', true)
+  backEl.textContent = item.kind === 'build' ? 'Back to the room' : 'Back to the workshop'
   const wasOpen = !!current
   current = id
   body.dataset.open = id
@@ -255,6 +259,7 @@ function setLevel(to, quiet) {
     else b.removeAttribute('aria-current')
   }
   cardB = undefined
+  if (idle) setIdle(false) // the room's labels stay up
   world?.level(to)
   if (!quiet) announce(to === 'below' ? 'Below the lab' : 'Showing the whole workshop')
 }
@@ -356,7 +361,8 @@ window.addEventListener('hashchange', route)
 function go(id) {
   if (!id) {
     // back to the overview: undo our own history entry if we made one
-    if (pushedFromOverview) history.back()
+    // (unless a link inside the panel has since crossed to the other level)
+    if (pushedFromOverview && pushedLevel === body.dataset.level) history.back()
     else if (byId[current]?.kind === 'build') location.replace('#/below') // a link straight to a station: out to its room
     else {
       history.replaceState(null, '', location.pathname + location.search)
@@ -366,7 +372,10 @@ function go(id) {
     return
   }
   if (id === 'up') return go(null)
-  if (!current) pushedFromOverview = true
+  if (!current) {
+    pushedFromOverview = true
+    pushedLevel = id === 'below' || byId[id]?.kind === 'build' ? 'below' : undefined
+  }
   location.hash = `/${id}`
 }
 
@@ -403,7 +412,8 @@ function armIdle() {
   lastInput = performance.now()
   setInterval(() => {
     if (idle || body.dataset.mode !== 'world') return
-    if (world?.busy()) lastInput = performance.now()
+    // the room's few labels say what is there, so they stay
+    if (world?.busy() || isBelow()) lastInput = performance.now()
     else if (performance.now() - lastInput >= IDLE_MS) setIdle(true)
   }, 200)
 }
@@ -653,7 +663,8 @@ function placeTags(labels) {
     const covers = (r) => r && x0 < r.x1 && x0 + c.w > r.x0 && bottom - c.h < r.y1 && bottom > r.y0
     const under = covers(tb) || (touch && (bottom - c.h < top - 8 || covers(cardBox())))
     const off = l.x < 0 || l.x > W || l.y < 0 || l.y > innerHeight || under
-    const shown = !off && touch && (!t.classList.contains('tag-minor') || z || !quietMq.matches)
+    // the stations' labels are always up in the room below: they are its signposts
+    const shown = !off && (touch || byId[l.id].kind === 'build') && (!t.classList.contains('tag-minor') || z || !quietMq.matches)
     if (shown) {
       boxes.push({ t, rank: RANK[byId[l.id].kind], y: l.y, shift, drop, raise: 0, x0, x1: x0 + c.w, y0: bottom - c.h, y1: bottom })
     } else {
@@ -760,6 +771,7 @@ function webgl() {
 
 function listMode(err) {
   if (err) console.error('3D workshop failed to start, showing the list instead.', err)
+  loader?.stop()
   body.dataset.mode = 'list'
   document.getElementById('world')?.remove()
   for (const svg of document.querySelectorAll('.entry .loop svg')) {
@@ -769,29 +781,25 @@ function listMode(err) {
   route()
 }
 
-// the loader's steps (index.html): 1 the type, 2 the workshop's code, 3 building it
-function loadStep(n, what) {
-  const el = document.querySelector('.loader')
-  if (!el) return
-  el.dataset.step = String(n)
-  el.querySelector('.loader-n').textContent = `0${n}/03`
-  el.querySelector('.loader-what').textContent = what
-}
 const painted = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
 
+let loader = null
 async function start() {
+  loader = createLoader(document.querySelector('.loader'))
   await Promise.all([
     document.fonts.load('600 26px "IBM Plex Sans Variable"'),
     document.fonts.load('500 34px "JetBrains Mono Variable"'),
   ]).catch(() => {})
-  loadStep(2, 'Fetching the workshop')
+  // nothing says how much of a script has arrived, so the bar creeps towards the next mark
+  loader.at(0.06, 'Fetching the workshop', 0.3)
   const { createWorld } = await import('./world/world.js')
-  loadStep(3, 'Building the workshop')
+  loader.at(0.3, 'Unpacking the workshop')
   await painted() // let the step show before the build holds the main thread
   tagsEl.dataset.pending = ''
   const canvas = document.getElementById('world')
   if (!canvas) return
   world = await createWorld(canvas, {
+    onProgress: (k, what) => loader.at(0.3 + k * 0.7, what),
     items,
     viewArea,
     night: isNight(),
@@ -809,6 +817,7 @@ async function start() {
     },
   })
   body.dataset.mode = 'world'
+  loader.stop()
   world.setNight(isNight()) // in case it was switched while loading
   // the intro card closing frees up the left of the screen: reframe the overview
   new MutationObserver(() => {

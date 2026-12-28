@@ -14,11 +14,12 @@ import { createWorker, workerMeshes } from '../workers.js'
 import { createInk } from '../ink.js'
 import { createBatches } from '../batch.js'
 import { ZONE } from '../lift.js'
-import { DROP, FLOOR_Y, LIFT, RAMP, liftAt, rideAt, slopeY } from '../descent.js'
+import { DROP, FLOOR_Y, LIFT, RAMP, liftAt, slopeY } from '../descent.js'
 import { belt } from '../factory.js'
 import { lapsRamp, liftCar } from '../hatch.js'
 import { builds } from '../../content.js'
 import { places, stations } from './stations.js'
+import { RAMP_H, createLines } from './lines.js'
 
 export const ORIGIN = new Vector3(60, 0, -60)
 
@@ -65,7 +66,7 @@ function floorTexture() {
 }
 
 // posts that hold the lab up, cut at the walls' height
-const POSTS = [[-2.2, 0.6], [4.4, 0.6]]
+const POSTS = [[-2.2, -0.65], [4.4, 0.6]]
 function shell() {
   const g = new Group()
   const wall = clay(0xdfe3e8)
@@ -119,7 +120,7 @@ function trays() {
     cable(C, 0.02, to - bz, blue, [x, fy, (bz + to) / 2])
   }
   for (const id of ['how-thesis', 'how-fitquest', 'how-blockchain']) feed(places[id][0] + 0.8, -4.4)
-  feed(2.43, 4.1) // this website's, between the two at the back
+  feed(2.45, 4.1) // this website's, between the two at the back
   cable(C, fall, C, blue, [bx + 0.055, FLOOR_Y + fall / 2, 3.1])
   cable(-7.6 - bx, 0.02, C, blue, [(bx - 7.6) / 2, fy, 3.1])
   return g
@@ -139,7 +140,7 @@ function lights() {
 
 // The ways back up (descent.js), cut at the walls' height: the ramp with its belt, and
 // the goods lift in its frame. y here is the room's own.
-const CUT_Y = FLOOR_Y + H // the ramp and what rides on it start here
+const CUT_Y = FLOOR_Y + RAMP_H // the ramp and what rides on it start here
 const RAMP_TOP = RAMP.z0 + (DROP - CUT_Y) / Math.tan(-Math.atan2(slopeY(1) - slopeY(0), 1))
 function rampUp() {
   const g = new Group()
@@ -155,7 +156,7 @@ function rampUp() {
   const b = lapsRamp(slope, RAMP_TOP)
   b.position.y += DROP
   g.add(b)
-  const flat = belt(RAMP.end - RAMP.z1, { endA: false })
+  const flat = belt(RAMP.end - RAMP.z1, { endA: false, endB: false, legs: false }) // and on round the room (lines.js)
   flat.rotation.y = -Math.PI / 2
   flat.position.set(RAMP.x, FLOOR_Y, (RAMP.end + RAMP.z1) / 2)
   g.add(flat)
@@ -173,11 +174,6 @@ function rampUp() {
     g.add(cyl(0.014, 0.014, 0.32, post, { pos: [RAMP.x0 + 0.03, DROP + slopeY(z) + 0.16, z], shadow: false }, 6))
   }
   g.add(box(0.03, 0.025, slope * 0.94, post, { pos: [RAMP.x0 + 0.03, DROP + slopeY(RAMP_TOP + len / 2) + 0.32, RAMP_TOP + len / 2], rot: [pitch, 0, 0], shadow: false }))
-  // where the belt ends: the store, with a dark mouth
-  g.add(box(0.62, 0.72, 0.62, clay(0xd3d8de), { pos: [RAMP.x, FLOOR_Y + 0.36, RAMP.end + 0.31] }))
-  const mouth = box(0.42, 0.34, 0.012, paint(0x4a525d), { pos: [RAMP.x, FLOOR_Y + 0.42, RAMP.end - 0.004], shadow: false })
-  mouth.userData.noEdges = true
-  g.add(mouth)
   return g
 }
 function liftFrame() {
@@ -192,14 +188,15 @@ function liftFrame() {
     }
   for (const y of [0.55, 1.1]) g.add(box(LIFT.w + 0.08, 0.04, 0.04, post, { pos: [LIFT.x, FLOOR_Y + y, LIFT.z - z], shadow: false }))
   g.add(box(LIFT.w + 0.14, 0.03, LIFT.d + 0.14, paint(TREAD), { pos: [LIFT.x, FLOOR_Y + 0.015, LIFT.z], shadow: false }))
+  g.add(box(LIFT.w - 0.14, 0.17, LIFT.d - 0.12, clay(0xb9c0c8), { pos: [LIFT.x, FLOOR_Y + 0.115, LIFT.z] })) // it comes down onto this, level with the belts
   return g
 }
 
 // Every step's name, on one sheet, so all the signs are one draw call
-const SIGN = { w: 1.02, h: 0.24, cols: 3, rows: 8 }
+const SIGN = { w: 1.02, h: 0.3, cols: 3, rows: 8 }
 function signSheet() {
   const names = []
-  const tex = textTexture(1024, 640, (ctx, w, h) => {
+  const tex = textTexture(1024, 800, (ctx, w, h) => {
     ctx.fillStyle = CSS.surface
     ctx.fillRect(0, 0, w, h)
   })
@@ -207,12 +204,12 @@ function signSheet() {
   const draw = () => {
     const ctx = tex.image.getContext('2d')
     ctx.fillStyle = CSS.surface
-    ctx.fillRect(0, 0, 1024, 640)
+    ctx.fillRect(0, 0, 1024, 800)
     ctx.fillStyle = CSS.ink
-    ctx.font = `600 52px ${FONT}`
+    ctx.font = `600 64px ${FONT}`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    names.forEach((n, i) => ctx.fillText(n, ((i % SIGN.cols) + 0.5) * (1024 / SIGN.cols), (Math.floor(i / SIGN.cols) + 0.5) * 80 + 3, 326))
+    names.forEach((n, i) => ctx.fillText(n, ((i % SIGN.cols) + 0.5) * (1024 / SIGN.cols), (Math.floor(i / SIGN.cols) + 0.5) * 100 + 4, 330))
     tex.needsUpdate = true
   }
   return {
@@ -236,7 +233,8 @@ const GROUND = [new Color(0xffffff), new Color(0x2a3446)]
 
 const STILL = 32 * 3 + 9.5 // the reduced-motion frame: boxes on the belt, the lift down with its load
 
-export function createBelow() {
+// rampFrom: when the ramp's boxes leave the lab's line (factory.js)
+export function createBelow(rampFrom) {
   const scene = new Scene()
   scene.background = new Color(CSS.paper)
   const room = new Group()
@@ -263,23 +261,17 @@ export function createBelow() {
 
   const ink = (opacity) => new LineBasicMaterial({ color: INK, transparent: true, opacity })
   const fixed = new Group()
-  fixed.add(shell(), trays(), lights())
+  const lines = createLines(rampFrom)
+  fixed.add(shell(), trays(), lights(), lines.fixed)
   room.add(fixed)
   mergeStatic(fixed, ink(0.6))
+  room.add(lines.goods)
+  mergeStatic(lines.goods, ink(0.7))
   const up = { id: 'up', root: new Group(), ink: ink(0.7), hover: 0 }
   up.root.add(rampUp(), liftFrame())
-  const { car, load } = liftCar()
+  const { car, setLoad } = liftCar()
   car.position.set(LIFT.x, 0, LIFT.z)
   up.root.add(car)
-  // what rides the belt down
-  const PARCELS = 6
-  const parcels = Array.from({ length: PARCELS }, () => {
-    const p = new Group()
-    p.userData.live = true
-    p.add(box(0.26, 0.2, 0.24, paint(0xc9b48f), { pos: [0, 0.1, 0] }))
-    up.root.add(p)
-    return p
-  })
   room.add(up.root)
   mergeStatic(up.root, up.ink)
   up.root.traverse((o) => o.isMesh && (o.userData.itemId = 'up'))
@@ -305,7 +297,7 @@ export function createBelow() {
     root.add(made.group)
     for (const [name, sx] of made.signs) {
       const s = sheet.sign(name)
-      s.position.set(x + sx * k, FLOOR_Y + PLINTH + 0.11, z + d / 2 - 0.13)
+      s.position.set(x + sx * k, FLOOR_Y + PLINTH + 0.135, z + d / 2 - 0.15)
       s.scale.setScalar(k * 0.92)
       signs.add(s)
     }
@@ -319,25 +311,27 @@ export function createBelow() {
     e.bounds.translate(ORIGIN.clone().negate())
     e.anchor = new Vector3(x + ORIGIN.x, e.bounds.max.y + 0.2, z + ORIGIN.z)
     entries.push(e)
-    lives.push(made.live)
+    lives.push((T) => made.live(lines.fed(id, T))) // its round starts as its part goes in
   }
   room.add(signs)
   mergeStatic(signs, ink(0.6))
   sheet.draw()
-  document.fonts?.load(`600 52px ${FONT}`).then(sheet.draw, () => {})
+  document.fonts?.load(`600 64px ${FONT}`).then(sheet.draw, () => {})
 
   // a small night shift
   const hand = ({ y = FLOOR_Y, ...o }) => Object.assign(createWorker({ hat: true, perch: true, ...o, pos: [o.pos[0], y, o.pos[1]] }), { y })
   const workers = [
-    hand({ role: 'patrol', pos: [5.6, 0.0], path: [[5.6, 0.0], [-1.7, 0.0], [-1.7, -1.7]], stops: [[0, Math.PI / 2], [1, Math.PI], [2, Math.PI]], phase: 4 }),
+    hand({ role: 'patrol', pos: [4.8, -0.1], path: [[4.8, -0.1], [-5.8, -0.1]], stops: [[0, Math.PI], [1, Math.PI]], phase: 4 }),
     hand({ role: 'inspect', pos: [1.75, 1.75], rot: -Math.PI / 2 }), // by the lift
     ...crew.map(hand),
   ]
+  const unpackers = lines.hands.map(hand)
+  workers.push(...unpackers)
   for (const w of workers) room.add(w.group)
   const figures = workerMeshes()
   figures.meshes.forEach((m) => scene.add(m))
   scene.updateMatrixWorld(true)
-  const lines = createInk(scene)
+  const inked = createInk(scene)
   const batch = createBatches(scene)
 
   return {
@@ -345,24 +339,15 @@ export function createBelow() {
     entries,
     // what the overview fits, in the lab's coordinates
     box: new Box3(new Vector3(X0 - T, -DROP, Z0 - T), new Vector3(X1, FLOOR_Y + H - DROP, Z1)),
-    // T: the factory's clock; downAt: the boxes on the belt down (factory.js)
-    update(t, still, T, downAt) {
+    // T: the factory's clock
+    update(t, still, T) {
       if (still) T = STILL
       for (const f of lives) f(T)
       const lift = liftAt(T)
       car.position.y = DROP + lift.y + 0.02
-      car.visible = car.position.y < CUT_Y - 0.1
-      load.visible = lift.loaded
-      parcels.forEach((p) => (p.visible = false))
-      let n = 0
-      for (const s of downAt(T)) {
-        const at = rideAt(s)
-        if (at.y + DROP > CUT_Y + 0.2 || n >= PARCELS) continue
-        const p = parcels[n++]
-        p.visible = true
-        p.position.set(RAMP.x, DROP + at.y, at.z)
-        p.rotation.x = at.pitch
-      }
+      car.visible = car.position.y < FLOOR_Y + H - 0.1
+      setLoad(lift.load)
+      lines.update(T, unpackers)
       for (const w of workers) {
         w.state.still = still
         w.update(still ? 0 : t)
@@ -370,7 +355,7 @@ export function createBelow() {
       }
       scene.updateMatrixWorld()
       figures.sync()
-      lines.sync()
+      inked.sync()
       batch.sync()
     },
     // k: 0 day, 1 night; sky: the lab's background, already faded
