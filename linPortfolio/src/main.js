@@ -14,7 +14,7 @@ const tagsEl = document.querySelector('.tags')
 const indexBtn = document.getElementById('index-toggle')
 const indexMenu = document.getElementById('index-menu')
 const statusEl = document.getElementById('status')
-// a call-out over each machine in the basements, named after its step
+// a call-out over each machine in the foundations, named after its step
 const stepTags = builds.flatMap((b) => b.steps.map((s, k) => ({ id: `${b.id}:${k}`, kind: 'step', title: s.name, tag: `Step ${k + 1} of ${b.steps.length}`, floor: b.id })))
 const byId = Object.fromEntries([...items, ...builds, ...doors].map((i) => [i.id, i]))
 const kindOf = (id) => byId[id]?.kind ?? 'step'
@@ -81,7 +81,7 @@ const indexRows = [...indexMenu.querySelectorAll('.index-items li')].map((li, k)
 const ACTIONS = [
   { label: () => (isNight() ? 'Switch to day' : 'Switch to night'), words: 'dark mode light theme day night lights', run: () => themeBtn.click() },
   { label: () => (labelsOff() ? 'Show labels' : 'Hide labels'), words: 'labels names show hide', run: () => labelsBtn.click() },
-  { label: () => (isBelow() ? 'Back to the lab' : 'Below the lab'), words: 'below under basement downstairs backend back end hosting server deploy up lab', run: () => go(isBelow() ? null : 'below') },
+  { label: () => (isBelow() ? 'Back to the lab' : 'How it was built'), words: 'below under basement downstairs backend back end hosting server deploy up lab', run: () => go(isBelow() ? null : 'below') },
   { label: () => 'Home view', words: 'home view reset camera overview', run: () => (go(null), world?.view('home')) },
   { label: () => 'Read it as a page', words: 'list page text plain read accessible', run: () => (location.href = '?list') },
 ]
@@ -246,7 +246,7 @@ function close() {
   back?.focus({ preventScroll: true })
 }
 
-/* ---- the levels: the lab, and a basement for each project (#/how-…) ---- */
+/* ---- the lab, and each project up on its foundation: how it was built (#/how-…) ---- */
 
 const levelsEl = document.getElementById('levels')
 levelsEl.insertAdjacentHTML('beforeend', builds.map((b) => `<button type="button" data-to="${b.id}" aria-label="${esc(b.title)}">${esc(b.stop)}</button>`).join(''))
@@ -255,7 +255,7 @@ const THUMB = 28 // the handle's height, as in style.css
 const FLOORS = builds.map((b) => b.id)
 const LEVELS = ['lab', ...FLOORS] // top to bottom, evenly spaced on the rail
 const railAt = (to) => LEVELS.indexOf(to) / (LEVELS.length - 1)
-// data-floor on the body: which basement this is, if any
+// data-floor on the body: whose foundation is on show, if any
 const isBelow = () => !!body.dataset.floor
 const levelNow = () => body.dataset.floor ?? 'lab'
 let stepping = 0
@@ -276,14 +276,11 @@ function setLevel(to, quiet) {
   }
   cardB = undefined
   if (idle) setIdle(false) // the steps' names stay up
-  // between two floors nothing lifts, so the handle glides there by itself
-  if (from !== 'lab' && to !== 'lab') {
-    clearTimeout(stepping)
-    levelsEl.classList.add('gliding')
-    stepping = setTimeout(() => levelsEl.classList.remove('gliding'), 450)
-    setThumb(railAt(to))
-  }
-  world?.level(to)
+  clearTimeout(stepping)
+  levelsEl.classList.add('gliding')
+  stepping = setTimeout(() => levelsEl.classList.remove('gliding'), 450)
+  setThumb(railAt(to))
+  world?.raise(to === 'lab' ? null : to)
   if (!quiet) announce('Showing the whole workshop')
 }
 const goLevel = (to) => {
@@ -301,8 +298,7 @@ document.getElementById('story').addEventListener('click', (e) => {
   e.preventDefault()
   go(a.hash.slice(2))
 })
-// The levels rail: click a stop, scroll over it, or drag the handle, which carries
-// the lab up and down with it; let go and it settles on the nearest level.
+// The rail: click a stop, scroll over it, or drag the handle and let go near one
 const setThumb = (p) => levelsEl.style.setProperty('--p', p.toFixed(4))
 let scrub = null
 let scrubbed = false // a drag just ended: the click that follows it isn't one
@@ -321,11 +317,9 @@ addEventListener('pointermove', (e) => {
     scrub.on = true
     levelsEl.setPointerCapture(e.pointerId)
     levelsEl.classList.add('dragging')
-    if (!isBelow()) goLevel(FLOORS[0]) // from the lab: a basement has to be there to lift off
   }
   scrub.p = Math.min(1, Math.max(0, scrub.from + dy / scrub.travel))
   setThumb(scrub.p)
-  world.scrub(Math.min(1, scrub.p / railAt(FLOORS[0])))
 })
 for (const type of ['pointerup', 'pointercancel'])
   addEventListener(type, (e) => {
@@ -336,7 +330,6 @@ for (const type of ['pointerup', 'pointercancel'])
     scrubbed = true
     setTimeout(() => (scrubbed = false))
     levelsEl.classList.remove('dragging')
-    world.scrub(null)
     const to = LEVELS[Math.round(p * (LEVELS.length - 1))]
     if (to === levelNow()) setThumb(railAt(to))
     goLevel(to)
@@ -364,18 +357,14 @@ levelsEl.addEventListener('keydown', (e) => {
   levelBtns.find((b) => b.dataset.to === to).focus()
   goLevel(to)
 })
-// fetch the room a moment before it's asked for
+// fetch the foundations a moment before one is asked for
 for (const type of ['pointerenter', 'focusin']) levelsEl.addEventListener(type, () => world?.preload())
-// p: how far the lab has lifted off the room, 0 to 1; null once it's back down
-let lastFloor = FLOORS[0] // the one being left, on the way back up
-function placeLift(p, failed) {
-  const riding = p !== null && p < 1
-  if (!scrub?.on) setThumb((p ?? 0) * railAt(isBelow() ? levelNow() : lastFloor))
-  if (isBelow()) lastFloor = levelNow()
-  if (body.hasAttribute('data-riding') !== riding) body.toggleAttribute('data-riding', riding)
+// a project is on its way up or down; failed: the foundations couldn't be fetched
+function onRaise(riding, failed) {
+  body.toggleAttribute('data-riding', riding)
   if (failed) {
     go(null)
-    announce('The basement could not be loaded. Try again in a moment.')
+    announce('How it was built could not be loaded. Try again in a moment.')
   }
 }
 
@@ -392,10 +381,10 @@ function route() {
     }
     return
   }
-  // 'below', the way down in the lab's floor: the first basement
+  // 'below', the way down in the lab's floor: the first one
   const floor = id === 'below' ? FLOORS[0] : id
   if (FLOORS.includes(floor)) {
-    // a basement, not a panel
+    // a foundation, not a panel
     close()
     setTitle(floor)
     setLevel(floor, true)
@@ -421,10 +410,10 @@ function go(id) {
     pushedFromOverview = false
     return
   }
-  // from one basement to another: in place, so closing it still goes back to the lab
+  // from one foundation to another: in place, so closing it still goes back to the lab
   if (isBelow() && FLOORS.includes(id)) return location.replace(`#/${id}`)
   if (!current) {
-    pushedFromOverview = !isBelow() // from a basement to a panel: closing it shows the lab
+    pushedFromOverview = !isBelow() // from a foundation to a panel: closing it shows the lab
     pushedLevel = id === 'below' || FLOORS.includes(id)
   }
   location.hash = `/${id}`
@@ -463,7 +452,7 @@ function armIdle() {
   lastInput = performance.now()
   setInterval(() => {
     if (idle || body.dataset.mode !== 'world') return
-    // the room's few labels say what is there, so they stay
+    // a foundation's few labels say what is there, so they stay
     if (world?.busy() || isBelow()) lastInput = performance.now()
     else if (performance.now() - lastInput >= IDLE_MS) setIdle(true)
   }, 200)
@@ -517,7 +506,7 @@ themeBtn.addEventListener('click', () => {
   announce(on ? 'Night' : 'Day')
 })
 
-// an object, a door, or a machine in a basement (its entry's id and its step)
+// an object, a door, or a machine in a foundation (its entry's id and its step)
 const pickId = (id) => (kindOf(id) === 'step' ? story.go(+id.split(':')[1] + 1) : go(id))
 tagsEl.addEventListener('click', (e) => {
   const t = e.target.closest('.tag')
@@ -613,7 +602,7 @@ function viewArea(kind) {
     const r = document.getElementById('story').getBoundingClientRect()
     const right = levelsEl.getBoundingClientRect().left
     if (W < 760 && H > W) return { x: 8, y: HUD, w: right - 16, h: Math.max(120, r.top - HUD - 8) }
-    const x = kind === 'step' ? r.right + 24 : r.right - 40 // the whole floor: its left corner is above the card
+    const x = r.right + 24
     return { x, y: HUD, w: Math.max(160, right - x - 12), h: H - HUD - 24 }
   }
   if (kind === 'overview') {
@@ -721,9 +710,11 @@ function placeTags(labels) {
     const x0 = l.x + shift - c.w / 2
     const covers = (r) => r && x0 < r.x1 && x0 + c.w > r.x0 && bottom - c.h < r.y1 && bottom > r.y0
     const under = covers(tb) || (touch && (bottom - c.h < top - 8 || covers(cardBox())))
-    const off = l.x < 0 || l.x > W || l.y < 0 || l.y > innerHeight || under
-    // the steps' names are always up in a basement: they are its signposts
-    const shown = !off && (touch || kindOf(l.id) === 'step') && (!t.classList.contains('tag-minor') || z || !quietMq.matches)
+    const isStep = kindOf(l.id) === 'step'
+    const off = l.x < 0 || l.x > W || l.y < 0 || l.y > innerHeight || under || (isStep && story.step >= 0 && !l.id.endsWith(`:${story.step}`))
+    // the steps' names are always up on a foundation: they are its signposts
+    // (on a step, only that one's: off, above)
+    const shown = !off && (touch || isStep) && (!t.classList.contains('tag-minor') || z || !quietMq.matches)
     if (shown) {
       boxes.push({ t, rank: RANK[kindOf(l.id)], y: l.y, shift, drop, raise: 0, x0, x1: x0 + c.w, y0: bottom - c.h, y1: bottom })
     } else {
@@ -868,7 +859,7 @@ async function start() {
     onBackground: () => !takeSwallowed() && current && go(null),
     onHover: hoverTag,
     onFrame: placeTags,
-    onLift: placeLift,
+    onRaise,
     // labels wait until the world has finished building itself
     onReady: () => {
       delete tagsEl.dataset.pending
@@ -887,7 +878,7 @@ async function start() {
   // an entry opened while the world was loading stays as it is: only the camera catches up
   if (isBelow()) {
     world.step(story.step)
-    world.level(levelNow())
+    world.raise(levelNow())
   }
   if (current) world.focus(current)
   else if (!isBelow()) route()

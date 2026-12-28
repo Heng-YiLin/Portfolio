@@ -1,15 +1,15 @@
-// The machines in the projects' basements, one for each step of how a project was built
-// (content.js, `builds`). As in the lab, each stands on its plinth and waits: a worker
-// loads what came in the box (`load`, where the part goes in), and it makes its one move.
+// The machines in the projects' foundations (foundation.js), one for each step of how a
+// project was built (content.js, `builds`). As in the lab, each waits for its box, and
+// makes its one move when the part goes in (`load`, where).
 //
-// A maker is given its group (y 0 is the plinth's top, x -0.95 to 0.95, z -0.7 to 0.7, the
-// front at +z) and d, the way the line runs (1: in from the left). It returns
+// A maker is given its group (y 0 is the floor, x -0.95 to 0.95, z -0.7 to 0.7, the front
+// at +z) and d, the way the line runs (1: in from the left). It returns
 // { live(s, n, t), load?, w? }: s, seconds since its last part went in (0 to PERIOD); n, how
 // many it has had; t, the floor's clock; w, how long until what it made goes out.
 import { ACCENT, POP, box, cyl, paint, rbox } from '../kit.js'
 import { BAD, DIM, GOOD, LIT, WAIT, at, bare, blue, body, dark, deep, dot, ease, flat, glow, grow, lerp, live, mid, mod, pale, panel, post, pulse } from './parts.js'
 
-export const PERIOD = 8 // a package reaches each step this often: four a truck cycle
+export const PERIOD = 8 // a box reaches each step this often: four a truck cycle
 const HOLD = PERIOD - 0.15 // what a part did stays up until the next one
 const held = (s, from, rise = 0.4) => pulse(s - from, rise, HOLD - from)
 

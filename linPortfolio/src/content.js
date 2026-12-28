@@ -199,14 +199,16 @@ export const items = [
   },
 ]
 
-// How things were built: a basement each under the lab, top to bottom in this order
-// (src/world/below/floor.js). `of` is the project's own entry: each links to the other.
+// How things were built: each is the foundation under its project in the lab, and the
+// project rises to show it (src/world/below/foundation.js). `on` is the object it is under
+// when that isn't `of`: this website has none of its own, so it is under Henry's desk. `of` is the project's own entry: each links to the other.
 // `stop` is its name on the levels rail. `steps` go with its machines (below/machines.js,
 // by id), in the same order. DRAFT: written by Claude from this repo, the CausalGUI and Buddy repos and the
 // entries above; Henry to check. Nothing here on Boeing or Fortus: that is their code.
 export const builds = [
   {
     id: 'how-site',
+    on: 'henry',
     kind: 'build',
     title: 'How this website was built',
     label: 'This website',
@@ -214,9 +216,9 @@ export const builds = [
     tag: 'From a drawing to a live site',
     short: 'How it is built and deployed',
     body: ['This lab is a static website that builds and publishes itself: every change merged to the main branch is live about a minute later.'],
-    // DRAFT: the first card in its basement (src/story.js)
+    // DRAFT: the first card on its foundation (src/story.js)
     story: ['Every change I make to this site takes the same trip, and is live about a minute after I merge it.', 'Follow the line from my editor to your screen.'],
-    // DRAFT: one machine each down there (src/world/below/machines.js), in this order
+    // DRAFT: one machine each in it (src/world/below/machines.js), in this order
     steps: [
       { name: 'Change', text: 'It starts as code on a branch of its own. The machines and people in this lab are code too: plain shapes put together in three.js, with Claude Code as a coding assistant.', why: 'The live site is never edited directly, so a half-finished idea stays out of sight.' },
       { name: 'Check', text: 'While I work on it, the page checks itself: it warns when a truck, a drone or a person would hit something, and when a frame gets too heavy to draw.', why: 'A mistake is cheaper to find here than on the live site.' },
@@ -318,10 +320,10 @@ export const builds = [
   },
 ]
 
-// The two ways between the lab and the room below it: labelled in the world like an
+// The ways down through the lab's floor: labelled in the world like an
 // object, but with no panel. 'below' is also a route (#/below); 'up' just goes back.
 export const doors = [
-  { id: 'below', kind: 'door', title: 'The basements', tag: 'How the projects were built', body: [] },
+  { id: 'below', kind: 'door', title: 'The foundations', tag: 'How the projects were built', body: [] },
 ]
 
 export const education = [

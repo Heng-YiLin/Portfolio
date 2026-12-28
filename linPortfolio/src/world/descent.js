@@ -1,53 +1,42 @@
-// The way between the lab and the room below it: a ramp with one of the belts running
-// down it, and a goods lift. Both levels draw their own part from the measures and the
-// timing here, on the factory's clock (T). Each basement has its own of both, straight
-// under the lab's (below/floor.js).
+// The ways down to the projects' foundations (below/foundation.js), which are under their
+// plinths: some of the boxes go there. At a project's station the end of its belt is a small
+// lift, which sinks through a hole in the floor with the box. The office has no station, so
+// a belt of its own runs in off the line and down a ramp. This is the lab's end; what goes on
+// underground is drawn by the foundation, once its project is up.
 // Everything is in the lab's coordinates; y 0 is the lab's floor.
 
-export const DROP = 2.3 // the room's ground, under the lab's floor
-export const FLOOR_Y = 0.1 // the room's own floor, over that ground
+export const ZONE = { x0: -8.1, x1: 7.5, z0: -5.4, z1: 6.85 } // the lab floor and a clear margin: inside the runway and the roads. The line's head is on its right edge (factory.js), so the dock and the trucks are off it
 const BELT_H = 0.24 // the belts' height (factory.js, BELT)
-
-// The ramp: straight down along +z, off the main line by the dock, with the belt on its
-// right. Below (x0 to x1) there's a walkway beside the belt; the lab's opening is only as
-// wide as the belt needs, clear of the noticeboard's plinth and the zone's edge.
-export const RAMP = { x: 7.15, z0: -2.15, z1: 2.25, x0: 6.45, x1: 7.42, end: 2.4 }
-const FALL = (DROP - FLOOR_Y) / (RAMP.z1 - RAMP.z0)
-export const PITCH_DOWN = Math.atan(FALL)
-export const LINE_Z = -2.6 // the main line's middle, where s starts
-const S1 = RAMP.z0 - LINE_Z
-const S2 = S1 + (RAMP.z1 - RAMP.z0) / Math.cos(PITCH_DOWN)
-export const RIDE_LEN = S2 + RAMP.end - RAMP.z1
-export const slopeY = (z) => -FALL * (z - RAMP.z0) // the ramp's surface
-// a box s along the belt down
-export function rideAt(s) {
-  if (s <= S1) return { y: BELT_H, z: LINE_Z + s, pitch: 0 }
-  if (s >= S2) return { y: BELT_H + FLOOR_Y - DROP, z: RAMP.z1 + s - S2, pitch: 0 }
-  const z = RAMP.z0 + (s - S1) * Math.cos(PITCH_DOWN)
-  return { y: BELT_H + slopeY(z), z, pitch: PITCH_DOWN }
-}
-
-// The goods lift, in front of the office: down with three boxes, up with none, one trip
-// a truck cycle. The boxes ride off it one every LIFT_GAP from LIFT_OUT.
-export const LIFT = { x: 0.9, z: 1.72, w: 0.9, d: 0.5 }
-const LIFT_CYCLE = 32 // the factory's CYCLE
-export const LIFT_OUT = 8.6
-export const LIFT_GAP = 0.7
-export const liftSlot = (i) => LIFT.x + (i - 1) * 0.27 // each box's place on it, the first off on the left
 const ease = (x) => {
   x = Math.min(1, Math.max(0, x))
   return x * x * (3 - 2 * x)
 }
-export function liftAt(T) {
-  const c = ((T % LIFT_CYCLE) + LIFT_CYCLE) % LIFT_CYCLE
-  const down = ease((c - 3) / 5) - ease((c - 13) / 5)
-  // how much of box i is on it: gone once it rides off, set down again up in the lab
-  const load = (i) => (c < LIFT_OUT + i * LIFT_GAP ? 1 : ease((c - 27 - i) / 0.4))
-  return { y: (FLOOR_Y + BELT_H - 0.04 - DROP) * down, load }
+
+/* the lifts, at the end of these stations' belts: the middle of each (factory.js checks them) */
+export const LIFTS = { blockchain: [4.3, -3.27], buddy: [4.21, 3.415], thesis: [-2.6, -3.32], fitquest: [-4.78, 3.22] }
+export const LIFT_R = 0.17 // half its opening
+const SINK = 1.0 // far enough for the box to be out of sight
+export const UNDER_S = 1.0
+// tau seconds after the box got to the lift: how low it is, and how low the lift's table is
+// (it comes back up for the next one)
+export function sinkAt(tau) {
+  const down = SINK * ease(tau / UNDER_S)
+  return { down, table: down * (1 - ease((tau - 1.1) / 0.6)) }
 }
 
-// what is cut out of the lab's floor: x0, x1, z0, z1 (lift.js)
-export const HOLES = [
-  [6.82, 7.4, RAMP.z0, -1.0],
-  [LIFT.x - LIFT.w / 2, LIFT.x + LIFT.w / 2, LIFT.z - LIFT.d / 2, LIFT.z + LIFT.d / 2],
-]
+/* the office's ramp: off the line's right run, level to the hinge, then down through the
+   floor to the foundation's intake at `end` (x), RAMP_H lower */
+export const RAMP = { x: 3.9, z: 1.03, hinge: 2.9, end: 1.12, edge: 3.2 }
+export const RAMP_H = 2.38
+export const PITCH_DOWN = Math.atan((RAMP_H + BELT_H - 0.18) / (RAMP.hinge - RAMP.end))
+export const FLAT = RAMP.x - RAMP.hinge
+export const RAMP_LEN = (RAMP.hinge - RAMP.end) / Math.cos(PITCH_DOWN)
+export const SHOWN = 1.15 // how much of it is seen from the lab
+// a box s along it from the middle of the line
+export function rideAt(s) {
+  const d = Math.min(RAMP_LEN, Math.max(0, s - FLAT))
+  return d ? { x: RAMP.hinge - d * Math.cos(PITCH_DOWN), y: BELT_H - d * Math.sin(PITCH_DOWN), tilt: PITCH_DOWN } : { x: RAMP.x - s, y: BELT_H, tilt: 0 }
+}
+
+// what is cut out of the lab's floor: x0, x1, z0, z1 (fade.js); the ramp's first
+export const HOLES = [[2.05, 2.84, RAMP.z - 0.22, RAMP.z + 0.22], ...Object.values(LIFTS).map(([x, z]) => [x - LIFT_R, x + LIFT_R, z - LIFT_R, z + LIFT_R])]

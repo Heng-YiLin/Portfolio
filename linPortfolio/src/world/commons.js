@@ -155,7 +155,7 @@ const visitor = [
 // them): they talk at the back, stroll side by side to the front, talk there,
 // and stroll back. Clear of the mail's way (x 1.95) and the line (x 3.9).
 const BACK = -1.6
-const FRONT = 1.75
+const FRONT = 0.5 // short of the office's ramp (descent.js)
 const XA = 2.5
 const XB = 2.82
 const pairA = [

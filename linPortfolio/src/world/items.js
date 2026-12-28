@@ -374,7 +374,7 @@ function thesis() {
   g.add(cyl(0.018, 0.018, 0.14, clay(0x3a4048), { pos: [0.3, 0.33, 0.07], rot: [0, 0, Math.PI / 2] }, 8))
   return {
     group: g,
-    size: [3.0, 1.3],
+    size: [3.0, 1.7], // deep enough for its foundation (below/foundation.js)
     workers: [
       { role: 'climb', pos: [-0.75, 0.2, 0.4], rot: Math.PI, climb: { from: 0.05, to: 0.65 } },
       { role: 'point', pos: [0.55, 0, 0.55], rot: Math.PI * 1.05 },
@@ -543,7 +543,7 @@ function buddy() {
   g.add(bubble)
   return {
     group: g,
-    size: [2.0, 1.5],
+    size: [2.2, 1.6], // wide enough for its foundation (below/foundation.js)
     label: [-0.3, -0.4, 0.2],
     workers: [
       { role: 'talk', pos: [-0.12, 0, 0.26], rot: Math.PI / 2 - 0.25 },
@@ -1836,7 +1836,7 @@ export const layout = {
   henry: [0, 0.12],
   thesis: [-3.6, -4.4],
   fortus: [-0.5, -4.5],
-  blockchain: [4.3, -4.2],
+  blockchain: [4.3, -4.4],
   work: [5.7, -1.0],
   printer: [5.45, 1.9],
   homelab: [1.75, -4.45], // between Fortus and the coin, clear of the airfield's view
