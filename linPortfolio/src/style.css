@@ -461,7 +461,7 @@ button {
   color: var(--surface);
 }
 /* the levels rail, on the right edge: a stop for each level and a handle that
-   follows the lab as it lifts (--p: 0 the lab, 0.5 the room below it, 1 this website's floor) */
+   follows the lab as it lifts (--p: 0 the lab, 1 the lowest basement) */
 .levels {
   --p: 0;
   position: fixed;
@@ -471,7 +471,7 @@ button {
   display: none;
   flex-direction: column;
   justify-content: space-between;
-  --travel: 126px; /* the rail's length less the handle */
+  --travel: 236px; /* the rail's length less the handle: six stops, 44 px each */
   height: calc(var(--travel) + 46px);
   padding-right: 16px;
   transform: translateY(-50%);
@@ -538,23 +538,17 @@ button {
 /* phones: shorter, straight under the view button and clear of the intro card */
 @media (max-width: 640px) and (min-height: 481px) {
   .levels {
-    --travel: 88px;
-    top: 116px;
+    top: 112px;
     bottom: auto;
     transform: none;
   }
 }
 /* short screens: down in the corner, clear of the view tools */
-@media (max-height: 480px), (max-height: 680px) and (min-width: 641px) {
+@media (max-height: 480px), (max-height: 780px) and (min-width: 641px) {
   .levels {
     top: auto;
     bottom: 12px;
     transform: none;
-  }
-}
-@media (max-height: 480px) {
-  .levels {
-    --travel: 88px;
   }
 }
 .views-menu {
@@ -638,7 +632,7 @@ button {
 }
 /* in the room the intro card leaves: beside it, or above it on a phone */
 @media (min-width: 760px) {
-  body:not([data-open]):not([data-level='below']):not([data-intro='off']) .loader {
+  body:not([data-open]):not([data-floor]):not([data-intro='off']) .loader {
     padding-left: 26.5rem;
   }
 }
@@ -798,36 +792,18 @@ button {
   opacity: 0;
 }
 
-/* what the room below is, in the hint's place */
-.room-note {
-  position: fixed;
-  left: clamp(0.75rem, 2.5vw, 1.5rem);
-  bottom: 1.1rem;
-  display: grid;
-  gap: 0.15rem;
-  font-size: 0.95rem;
-  color: var(--ink-2);
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity var(--out) var(--ease-in);
-}
-.room-note strong {
-  font-size: 1.22rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: var(--ink);
-}
-[data-mode='world'][data-level='below']:not([data-open]) .room-note {
-  opacity: 1;
-  visibility: visible;
-}
-[data-level='below'] .hint {
+[data-floor] .hint {
   opacity: 0;
 }
-[data-floor] .room-note,
-[data-floor] .tags {
-  display: none;
+/* too short for the rail to go under the view tools: only their menu button stays, beside it */
+@media (max-height: 520px) {
+  .view-cube,
+  #view-home {
+    display: none;
+  }
+  [data-mode='world']:not([data-open]) .view-tools {
+    right: calc(clamp(0.75rem, 2.5vw, 1.5rem) + 126px);
+  }
 }
 /* a story, one step at a time: the intro card's place and look. Every step is laid out
    in the same cell, so the card keeps one size and only the words change */
@@ -848,7 +824,7 @@ button {
     opacity var(--out) var(--ease-in),
     visibility 0s linear var(--out);
 }
-body:not([data-mode='list'])[data-floor='site']:not([data-open]) .story {
+body:not([data-mode='list'])[data-floor]:not([data-open]) .story {
   visibility: visible;
   opacity: 1;
   transition:
@@ -894,7 +870,7 @@ body:not([data-mode='list'])[data-floor='site']:not([data-open]) .story {
 }
 .story-bar {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(var(--n), 1fr);
   gap: 4px;
   margin: 0.35rem 0 0.75rem;
   padding: 0;
@@ -985,8 +961,9 @@ body:not([data-mode='list'])[data-floor='site']:not([data-open]) .story {
     padding: 0 0.6rem;
     font-size: 0.82rem;
   }
+  /* no room for the steps' names here: they are over the machines, and open them too */
   .story-bar {
-    margin: 0.2rem 0 0;
+    display: none;
   }
   .story-nav {
     position: sticky;
@@ -995,13 +972,6 @@ body:not([data-mode='list'])[data-floor='site']:not([data-open]) .story {
     background: var(--surface);
   }
 }
-/* a phone has the levels rail for this, and no room for one more label */
-@media (max-width: 759px) {
-  .tags .tag[data-id='up'] {
-    display: none;
-  }
-}
-
 /* first-visit intro: a quiet card over the overview, bottom-left. The page's h1. */
 .intro {
   position: fixed;
@@ -1121,7 +1091,7 @@ body:not([data-mode='list'])[data-floor='site']:not([data-open]) .story {
 /* up from the first paint, so there is something to read while the world loads;
    hidden while an entry is open, and once dismissed */
 body:not([data-mode='list'])[data-open] .intro,
-body:not([data-mode='list'])[data-level='below'] .intro,
+body:not([data-mode='list'])[data-floor] .intro,
 body:not([data-mode='list'])[data-intro='off'] .intro {
   visibility: hidden;
   opacity: 0;
@@ -1188,9 +1158,8 @@ body:not([data-mode='list'])[data-intro='off'] .intro {
 [data-open] .tags {
   opacity: 0;
 }
-/* each level shows only its own call-outs */
-body:not([data-level='below']) .tag[data-level='below'],
-[data-level='below'] .tag[data-level='lab'] {
+/* each level shows only its own call-outs (main.js, setLevel) */
+.tag[hidden] {
   display: none;
 }
 [data-open] .tags .tag {
@@ -2143,8 +2112,8 @@ body:not([data-mode='list'])[data-open] .hud-role {
     pointer-events: auto;
     transition: opacity var(--in) var(--ease-out);
   }
-  /* the room below: its stations' names are always up (main.js placeTags) */
-  .tags .tag.tag-build:not(.tag-off) {
+  /* in a basement the steps' names are always up (main.js placeTags) */
+  .tags .tag.tag-step:not(.tag-off) {
     opacity: 1;
     pointer-events: auto;
   }

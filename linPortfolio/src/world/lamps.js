@@ -70,7 +70,7 @@ function streetLamp() {
 
 // a weighted block, a mast and one wide floodlight tipped down toward +x:
 // its lit face stands proud of the housing, so its top edge catches the eye too
-function workLight() {
+export function workLight() {
   const g = new Group()
   g.add(box(0.2, 0.07, 0.2, foot, { pos: [0, 0.035, 0], shadow: false }))
   g.add(box(0.045, MAST_H - 0.07, 0.045, steel, { pos: [0, 0.07 + (MAST_H - 0.07) / 2, 0], shadow: false }))

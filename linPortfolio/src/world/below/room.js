@@ -1,6 +1,5 @@
-// What every floor below the lab is made of: its measures, its shell with the two low
-// back walls, the hatched ground round it, its lights by day and night, and the signs.
-// The floors themselves are below.js (all the projects) and site.js (this website).
+// What every basement is made of: its measures, its shell with the two low back walls,
+// the hatched ground round it, and its lights by day and night. The line in it is floor.js.
 import { Color, DirectionalLight, Group, HemisphereLight, MeshBasicMaterial, PlaneGeometry, RepeatWrapping, Scene, Vector3 } from 'three'
 import { CSS, FONT, LAMP, box, clay, mesh, paint, rbox, textTexture, textured } from '../kit.js'
 import { ZONE } from '../lift.js'
@@ -78,40 +77,6 @@ export function lights() {
   for (const x of [-6.6, -4.6, -1.7, 1.1, 3.2, 5.6]) one(0.5, 0.04, x, Z0 + 0.02)
   for (const z of [-3.4, -0.8, 1.8, 5.2]) one(0.04, 0.5, X0 + 0.02, z)
   return g
-}
-
-// Every step's name, on one sheet, so all the signs are one draw call
-const SIGN = { w: 1.02, h: 0.3, cols: 3, rows: 8 }
-export function signSheet() {
-  const names = []
-  const tex = textTexture(1024, 800, (ctx, w, h) => {
-    ctx.fillStyle = CSS.surface
-    ctx.fillRect(0, 0, w, h)
-  })
-  const mat = textured(tex)
-  const draw = () => {
-    const ctx = tex.image.getContext('2d')
-    ctx.fillStyle = CSS.surface
-    ctx.fillRect(0, 0, 1024, 800)
-    ctx.fillStyle = CSS.ink
-    ctx.font = `600 64px ${FONT}`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    names.forEach((n, i) => ctx.fillText(n, ((i % SIGN.cols) + 0.5) * (1024 / SIGN.cols), (Math.floor(i / SIGN.cols) + 0.5) * 100 + 4, 330))
-    tex.needsUpdate = true
-  }
-  return {
-    draw,
-    sign(name) {
-      const i = names.push(name) - 1
-      const geo = new PlaneGeometry(SIGN.w, SIGN.h)
-      const uv = geo.attributes.uv
-      for (let k = 0; k < uv.count; k++) uv.setXY(k, ((i % SIGN.cols) + uv.getX(k)) / SIGN.cols, 1 - (Math.floor(i / SIGN.cols) + 1 - uv.getY(k)) / SIGN.rows)
-      const m = mesh(geo, mat, { rot: [-0.45, 0, 0], shadow: false })
-      m.userData.noEdges = true
-      return m
-    },
-  }
 }
 
 // day and night: down here the lights are always on, so night only dims and warms it

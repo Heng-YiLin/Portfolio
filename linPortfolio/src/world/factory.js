@@ -199,7 +199,7 @@ const darkMat = clay(0x3b4148)
 // every belt shares one tread texture; the frame loop scrolls it
 const tread = treadTexture()
 const treadMat = textured(tread)
-// the slats, run units along: the lab's clock sets them, and a floor below that moves its own line (below/site.js)
+// the slats, run units along: the lab's clock sets them, and a floor below that moves its own line (below/floor.js)
 export const scrollTread = (run) => (tread.offset.x = -mod(run / TILE, 1))
 
 // no ink on a part whose outline another already draws (the dark trim on a rail's
@@ -531,14 +531,14 @@ export function pusherHousing() {
 const paddleGeo = coloured(new BoxGeometry(0.26, 0.12, 0.03), darkMat)
 const rodTo = (x, z, dx, dz, r) => place(x, BELT.h + 0.08, z, yawOf(dx, dz), 0.015, r - 0.015, 0.015, Math.PI / 2)
 
-function bumper() {
+export function bumper() {
   const g = new Group()
   g.add(box(0.06, 0.12, BELT.w + 0.08, darkMat, { pos: [0, BELT.h + 0.04, 0] }))
   return g
 }
 
 // a returns cage for flattened boxes
-function returnsCage() {
+export function returnsCage() {
   const g = new Group()
   g.add(box(0.46, 0.03, 0.36, frameMat, { pos: [0, 0.015, 0] }))
   for (const [x, z] of [[-0.21, -0.16], [0.21, -0.16], [-0.21, 0.16], [0.21, 0.16]]) g.add(box(0.025, 0.3, 0.025, leg, { pos: [x, 0.15, z] }))
@@ -2290,9 +2290,6 @@ export function createFactory({ ink }) {
     loadPhase(id) {
       return mod(loadAt(id), CYCLE)
     },
-    // when, in a cycle's time, each box for the room below turns onto the belt down
-    // (below/lines.js takes it from there)
-    rampFrom: Array.from({ length: DOWN }, (_, i) => T_OPEN - (i + 1) * GAP + WALK + (RAMP_S - HEAD) / SPEED),
     stationWorker: (id) => stations.find((x) => x.id === id).wk,
     decks: [[DOCK.x - 0.27, DOCK.z, 0.5, 1.3, 0.05]], // raised floors people step onto: the dock plate
     truckNow: () => ({ ...tposes[1], delta: +((tposes[1].delta * 180) / Math.PI).toFixed(1) }), // dev

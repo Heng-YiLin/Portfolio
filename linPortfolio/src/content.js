@@ -199,10 +199,10 @@ export const items = [
   },
 ]
 
-// How things were built: a station each in the room below the lab
-// (src/world/below/stations.js, matched by id). `of` is the project's own entry: each
-// links to the other. `steps` name the station's machines, in
-// order. DRAFT: written by Claude from this repo, the CausalGUI and Buddy repos and the
+// How things were built: a basement each under the lab, top to bottom in this order
+// (src/world/below/floor.js). `of` is the project's own entry: each links to the other.
+// `stop` is its name on the levels rail. `steps` go with its machines (below/machines.js,
+// by id), in the same order. DRAFT: written by Claude from this repo, the CausalGUI and Buddy repos and the
 // entries above; Henry to check. Nothing here on Boeing or Fortus: that is their code.
 export const builds = [
   {
@@ -210,12 +210,13 @@ export const builds = [
     kind: 'build',
     title: 'How this website was built',
     label: 'This website',
+    stop: 'Website',
     tag: 'From a drawing to a live site',
     short: 'How it is built and deployed',
     body: ['This lab is a static website that builds and publishes itself: every change merged to the main branch is live about a minute later.'],
-    // DRAFT: the first card on its floor below the lab (src/story.js)
-    story: ['Every change I make to this site takes the same trip, and is live about a minute after I merge it.', 'Follow one from my editor to your screen.'],
-    // DRAFT: one machine each on that floor (src/world/below/site.js), in this order
+    // DRAFT: the first card in its basement (src/story.js)
+    story: ['Every change I make to this site takes the same trip, and is live about a minute after I merge it.', 'Follow the line from my editor to your screen.'],
+    // DRAFT: one machine each down there (src/world/below/machines.js), in this order
     steps: [
       { name: 'Change', text: 'It starts as code on a branch of its own. The machines and people in this lab are code too: plain shapes put together in three.js, with Claude Code as a coding assistant.', why: 'The live site is never edited directly, so a half-finished idea stays out of sight.' },
       { name: 'Check', text: 'While I work on it, the page checks itself: it warns when a truck, a drone or a person would hit something, and when a frame gets too heavy to draw.', why: 'A mistake is cheaper to find here than on the live site.' },
@@ -236,13 +237,17 @@ export const builds = [
     kind: 'build',
     title: 'How the loop diagram editor was built',
     label: 'Causal loop editor',
+    stop: 'Loops',
     tag: 'Honours thesis',
     body: ['The whole tool runs in the browser. Each page works from the same diagram, so a change to a link carries through to the loops, the matrix and the charts.'],
+    // DRAFT: from the project's own code, and what the entry above already says
+    story: ['The whole tool runs in the browser, and every page works from one diagram.', 'Follow a diagram from the first variable to the files you take away.'],
     steps: [
-      { name: 'Draw', text: 'React Flow gives the canvas; the variables and the plus and minus links on it are custom components.' },
-      { name: 'Find loops', text: 'A depth-first search lists every loop once, up to 8 variables long and 1,000 loops, so a dense diagram can’t run away. An even number of minus links makes a loop reinforcing, an odd number balancing.' },
-      { name: 'Score', text: 'Impact and control values fill a dependency matrix in AG Grid, and Recharts plots how each factor is classed.' },
-      { name: 'Export', text: 'Work is saved in the browser as you go, and exports to JSON, Excel and PNG.' },
+      { name: 'Draw', text: 'A diagram starts as variables with plus or minus links between them. React Flow gives the canvas; the variables and links on it are custom components.', why: 'Every other page reads this one diagram, so a change to a link carries through to all of them.' },
+      { name: 'Find loops', text: 'A depth-first search lists every loop once. An even number of minus links makes a loop reinforcing, an odd number balancing.', why: 'It stops at 8 variables a loop and 1,000 loops, so a dense diagram can’t freeze the page.' },
+      { name: 'Score', text: 'Each link has an impact and a control value. A setting you choose blends the two into one weight, laid out as a dependency matrix in AG Grid.', why: 'It turns a drawing into numbers that can be compared.' },
+      { name: 'Classify', text: 'Recharts plots every factor in one of four groups: steering, autonomous, ambivalent or measuring. The loops are ranked by weight too.', why: 'It shows which factors push the system, and which are pushed by it.' },
+      { name: 'Export', text: 'Work is saved in the browser as you go, and exports to JSON, Excel and PNG.', why: 'There is no server and no account: a model stays on your machine until you take it out.' },
     ],
     stack: ['JavaScript', 'React', 'React Flow', 'AG Grid', 'Recharts', 'Tailwind', 'Vite'],
     links: [
@@ -257,15 +262,18 @@ export const builds = [
     kind: 'build',
     title: 'How Buddy was built',
     label: 'Buddy',
+    stop: 'Buddy',
     tag: 'Team project, UQ 2024',
     body: ['Two apps on one backend: a phone app for parents, and a touch screen for their school.'],
+    // DRAFT: from the project's own code, and what the entry above already says
+    story: ['Buddy is two apps on one backend: a phone app for parents, and a touch screen for their school.', 'Follow one forum comment from a parent’s phone to the school’s screen.'],
     steps: [
-      { name: 'Phone app', text: 'React Native and Expo: profiles, events, the forum and finding a buddy.' },
-      { name: 'School screen', text: 'A second Expo app, laid out for a shared touch screen, with a word cloud of forum topics.' },
-      { name: 'API', text: 'The apps read and write over HTTP, through one helper that handles every request.' },
-      { name: 'PostgreSQL', text: 'Tables for users, events, forum posts, comments and buddies, linked by keys so removing a user removes what belonged to them.' },
+      { name: 'Phone app', text: 'A parent writes a comment in the forum. The app is React Native and Expo, with profiles, events and finding a buddy beside it.', why: 'One codebase can run on both iPhone and Android.' },
+      { name: 'API', text: 'Each app sends every request through one helper, over HTTP, to PostgREST, which turns the database’s tables into an API.', why: 'With one way in and out, every error is caught in the same place.' },
+      { name: 'Database', text: 'PostgreSQL holds the users, events, forum posts, comments and buddies. The schema was a teammate’s work.', why: 'The tables are linked by keys, so removing a user removes what belonged to them.' },
+      { name: 'School screen', text: 'A second Expo app, laid out for a shared touch screen, counts the words in the comments and draws the 30 used most as a word cloud.', why: 'It shows what parents are talking about without showing who said it.' },
     ],
-    points: ['A team project: I was on the coding and implementation side. The database schema was a teammate’s work.'],
+    points: ['A team project: I was on the coding and implementation side.'],
     stack: ['React Native', 'Expo', 'JavaScript', 'PostgreSQL'],
     links: [{ label: 'Code on GitHub', href: 'https://github.com/Heng-YiLin/Buddy' }],
   },
@@ -275,13 +283,16 @@ export const builds = [
     kind: 'build',
     title: 'How Fit-Quest was built',
     label: 'Fit-Quest',
+    stop: 'Fit-Quest',
     tag: 'UQ course project, 2024',
     body: ['A phone app and a website that share one backend, so a workout logged on one shows up on the other.'],
+    // DRAFT: from the project's own code, and what the entry above already says
+    story: ['Fit-Quest is a phone app and a website that share one backend.', 'Follow a workout from the gym floor to the stats page.'],
     steps: [
-      { name: 'App', text: 'React Native, with location and QR code features.' },
-      { name: 'Website', text: 'React.js, for the same workouts, routines and stats.' },
-      { name: 'AWS EC2', text: 'The backend was hosted on an EC2 server, so several people and devices could use it at once.' },
-      { name: 'PostgreSQL', text: 'One database holds the workouts, exercises and saved routines.' },
+      { name: 'Phone app', text: 'A workout is logged in the app, built in React Native, with location and QR code features.', why: 'A phone is what people have with them at the gym.' },
+      { name: 'Server', text: 'The backend was hosted on an AWS EC2 server.', why: 'On a server of its own, several people and devices can use it at once.' },
+      { name: 'Database', text: 'One PostgreSQL database holds the workouts, exercises and saved routines.', why: 'The app and the website read the same records, so there are no copies to keep in step.' },
+      { name: 'Website', text: 'The website, in React.js, shows the same workouts and routines, with a stats page.', why: 'A workout logged on the phone is there on the bigger screen too.' },
     ],
     stack: ['React.js', 'React Native', 'PostgreSQL', 'AWS EC2'],
   },
@@ -291,12 +302,17 @@ export const builds = [
     kind: 'build',
     title: 'How Blockchain Buster was built',
     label: 'Blockchain Buster',
+    stop: 'Blockchain',
     tag: 'UQ course project (COMS4507)',
     body: ['A machine learning workflow in Python, from a public dataset to a tested model.'],
+    // DRAFT: from the project's own code, and what the entry above already says
+    story: ['A machine learning workflow in Python, from a public dataset to a tested model.', 'Follow Bitcoin transactions from raw data to a verdict.'],
     steps: [
-      { name: 'Data', text: 'The Elliptic dataset from Kaggle: a graph of Bitcoin transactions with 200k+ nodes and edges, prepared with pandas.' },
-      { name: 'Three models', text: 'Logistic regression, random forest and XGBoost, tuned for recall, because a missed bad transaction costs more than a second look at a good one.' },
-      { name: 'Test', text: 'Scored on a fifth of the data that was held back. XGBoost caught 92% of the illicit transactions, and 96% of the ones it flagged were illicit.' },
+      { name: 'Data', text: 'The Elliptic dataset from Kaggle: a graph of Bitcoin transactions with 200k+ nodes and edges, prepared with pandas.', why: 'The dataset already says which transactions were illicit, so there is something to learn from.' },
+      { name: 'Split', text: 'Four fifths of the labelled transactions are for training. The other fifth is kept for the test.', why: 'A model scored on what it trained on would only show how well it remembers.' },
+      { name: 'Balance', text: 'Under one in ten is illicit, so SMOTE makes more examples like them, until there is one for every two licit ones.', why: 'With so few to learn from, a model can look accurate while missing the ones that matter.' },
+      { name: 'Train', text: 'Logistic regression, random forest and XGBoost. For XGBoost, a grid search tries different depths and numbers of trees.', why: 'Recall matters most here: a missed bad transaction costs more than a second look at a good one.' },
+      { name: 'Test', text: 'On the fifth that was kept back, XGBoost caught 92% of the illicit transactions, and 96% of the ones it flagged were illicit.', why: 'I quote those two and not accuracy, which is high for any model when so few are illicit.' },
     ],
     stack: ['Python', 'scikit-learn', 'XGBoost', 'pandas', 'Jupyter'],
   },
@@ -305,8 +321,7 @@ export const builds = [
 // The two ways between the lab and the room below it: labelled in the world like an
 // object, but with no panel. 'below' is also a route (#/below); 'up' just goes back.
 export const doors = [
-  { id: 'below', kind: 'door', title: 'Below the lab', tag: 'How the projects were built', body: [] },
-  { id: 'up', kind: 'door', title: 'Back to the lab', tag: 'Up the ramp', body: [] },
+  { id: 'below', kind: 'door', title: 'The basements', tag: 'How the projects were built', body: [] },
 ]
 
 export const education = [
