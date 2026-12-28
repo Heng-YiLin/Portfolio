@@ -1140,7 +1140,6 @@ export function createFactory({ ink }) {
       ...st,
       lifts,
       leg: via.length ? [via[via.length - 1][0] - dE[0] * 0.2, via[via.length - 1][1] - dE[1] * 0.2] : s0,
-      up: 0, // see lift
       from: Infinity, // when it went up, and came down
       to: -Infinity,
       i,
@@ -1354,7 +1353,6 @@ export function createFactory({ ink }) {
   const xA = DOCK.x - 0.18 // a carrier at the truck
   const xB = head.x + 0.24 // a carrier at the line head
   const mailer = createWorker({ role: 'haul', pos: [MAIL_ROUTE[0][0], 0, MAIL_ROUTE[0][1]] })
-  mailer.passes = true // walks on and off the office: doesn't ride up with it (world.js, standOn)
   workers.push(mailer)
   const mailPath = polyPath(MAIL_ROUTE, 0)
   // the mail is the last thing off the truck and rides to the end of the line
@@ -1748,7 +1746,6 @@ export function createFactory({ ink }) {
         z = lerp(st.drop[1], st.load[2], kLoad)
         y = lerp(0.1 + kOut * 0.25, st.load[1], kLoad) + Math.sin(kLoad * Math.PI) * 0.22
       }
-      y += st.up * kLoad
       const k = 1 - smooth(3.3, 3.6, tau)
       const b = p.kind === 'block' ? blocks : rounds
       b.put(st.i, place(x, y, z, lerp(by, toLoad, kLoad), p.s[0] * k, p.s[1] * k, p.s[2] * k))
@@ -2366,13 +2363,12 @@ export function createFactory({ ink }) {
     },
     // dev: when the boxes for the foundations of cycle cy get there: at the ramp's top, and at the lift
     unders: (cy) => ({ ramp: cy * CYCLE + T_OPEN - GAP + WALK + (RAMP_S - HEAD) / SPEED, lift: cy * CYCLE + T_OPEN - 2 * GAP + WALK + byStation[UNDER[cy % UNDER.length]].route / SPEED, to: UNDER[cy % UNDER.length] }),
-    // an item's machine has risen h off the floor, u of the way up (0 to 1), at time t
-    lift(id, h, u, t) {
+    // while a project's foundation is on show (from time t) its own boxes go down to it too
+    below(id, on, t) {
       const st = byStation[id]
       if (!st) return
-      if (u > 0 && st.to !== Infinity) [st.from, st.to] = [t, Infinity]
-      if (u === 0 && st.to === Infinity) st.to = t
-      st.up = h
+      if (on && st.to !== Infinity) [st.from, st.to] = [t, Infinity]
+      if (!on && st.to === Infinity) st.to = t
     },
     setFocus(id) {
       focus = id

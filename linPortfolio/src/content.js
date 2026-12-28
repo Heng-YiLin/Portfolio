@@ -200,7 +200,7 @@ export const items = [
 ]
 
 // How things were built: each is the foundation under its project in the lab, and the
-// project rises to show it (src/world/below/foundation.js). `on` is the object it is under
+// camera goes down through the floor to it (src/world/below/foundation.js). `on` is the object it is under
 // when that isn't `of`: this website has none of its own, so it is under Henry's desk. `of` is the project's own entry: each links to the other.
 // `stop` is its name on the levels rail. `steps` go with its machines (below/machines.js,
 // by id), in the same order. DRAFT: written by Claude from this repo, the CausalGUI and Buddy repos and the

@@ -38,5 +38,5 @@ export function rideAt(s) {
   return d ? { x: RAMP.hinge - d * Math.cos(PITCH_DOWN), y: BELT_H - d * Math.sin(PITCH_DOWN), tilt: PITCH_DOWN } : { x: RAMP.x - s, y: BELT_H, tilt: 0 }
 }
 
-// what is cut out of the lab's floor: x0, x1, z0, z1 (fade.js); the ramp's first
+// what is cut out of the lab's floor: x0, x1, z0, z1 (sight.js); the ramp's first
 export const HOLES = [[2.05, 2.84, RAMP.z - 0.22, RAMP.z + 0.22], ...Object.values(LIFTS).map(([x, z]) => [x - LIFT_R, x + LIFT_R, z - LIFT_R, z + LIFT_R])]

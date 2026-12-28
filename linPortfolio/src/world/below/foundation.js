@@ -1,14 +1,15 @@
 // A project's foundation: how it was built, straight under it (Henry's request: joined to
-// the project in the lab, and the same size). The project rises on its plinth (world.js,
-// `raise`) and this stands in the gap: a slab the plinth's own size, posts up to it, and
-// one machine for each step (machines.js) round a small belt. The lab's boxes come in to an
-// intake (down the lift or the ramp at the end of their belt, descent.js), which
-// sends smaller ones round. Each stops at every machine in turn, and what they made goes
-// up into the project.
+// the project in the lab, and the same size). The camera sinks through the lab's floor to
+// it (world.js, `raise`): a room dug out of the ground, as big as the project's plinth, with
+// one machine for each step (machines.js) round a small belt. The lab's boxes come down to
+// an intake (by the lift or the ramp at the end of their belt, descent.js), which sends
+// smaller ones round. Each stops at every machine in turn, and what they made goes up to
+// the project.
 //
-// It is seen as a block cut out of the ground: the lab's floor comes up with the project,
-// with the hole its boxes go down and the earth under it, and there is earth behind the
-// foundation.
+// It has no roof and no posts, so nothing is in the way of looking in (Henry): just white
+// walls behind it up to the lab's floor, and the bit of floor its boxes come down through.
+//
+// Its own floor is at y 0 and the lab's is at `height`; world.js draws it that much lower.
 //
 // Belts, boxes and people are the lab's, and so is the clock: it is all a function of T.
 import { Box3, Group, LineBasicMaterial, Mesh, PlaneGeometry, Vector3 } from 'three'
@@ -27,7 +28,7 @@ const K = LANE / BELT.w // so everything that rides it is the lab's, this much s
 const R = 0.35
 const SLAB = 0.1
 const FRONT = 0.17 // a strip along the front edge for people
-const CRUST = 0.26 // the ground between the lab's floor and the foundation
+const CRUST = 0.12 // the ground under the bit of the lab's floor round the way down
 const REACH = 0.44 // from the middle of the lift to the middle of the intake
 const TAB = 0.26 // half the width of the floor round the way down
 const FALL_S = 1.5 // the lift's trip down, with a box
@@ -100,9 +101,8 @@ export function createFoundation(entry, { x, z, w, d }, way) {
   const next = placeAt(N + 1)
   const endX = next.r !== endRow ? side * alongX(endRow) : xOf(placeAt(N).c) + alongX(endRow) * pitch * (N + 1 === ring.length ? 0.45 : 0.9)
   pts.push([endX, laneZ(endRow)])
-  // how far the project rises: enough to see the back row in under it from the house angle
-  const height = way.ramp ? RAMP_H : Math.min(2.8, Math.max(1.5, 0.92 * (d / 2 - zOf(0)) + 1.7 * s) + CRUST)
-  const roof = height - CRUST // the underside of the ground over it
+  // how far down it is: enough to see the back row in under the project from the house angle
+  const height = way.ramp ? RAMP_H : Math.min(2.8, Math.max(1.5, 0.92 * (d / 2 - zOf(0)) + 1.7 * s) + 0.26)
 
   const root = new Group() // stays at the origin: the batches below work in world space
   const ink = (o) => new LineBasicMaterial({ color: INK, transparent: true, opacity: o })
@@ -114,59 +114,50 @@ export function createFoundation(entry, { x, z, w, d }, way) {
   }
   const frame = stage()
   frame.add(rbox(w, SLAB, d, 0.05, clay(0xe3e7ec), { pos: [0, SLAB / 2, 0] }))
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) frame.add(box(0.05, roof - SLAB, 0.05, metal, { pos: [sx * (w / 2 - 0.05), (roof + SLAB) / 2, sz * (d / 2 - 0.05)] }))
-  // the lift's rails, and the cable that joins the project to what it stands on
-  for (const k of [-1, 1]) frame.add(cyl(0.011, 0.011, roof - SLAB, metal, { pos: [endX + alongX(endRow) * 0.05, (roof + SLAB) / 2, laneZ(endRow) + k * 0.06], ...small }, 6))
-  for (const [k, m] of [[0, paint(ACCENT)], [1, paint(0x7f8892)]]) frame.add(bare(cyl(0.014, 0.014, roof - SLAB, m, { pos: [w / 2 - 0.12 - k * 0.05, (roof + SLAB) / 2, -d / 2 + 0.05], ...small }, 6)))
+  // the cables up to the project, on the wall
+  for (const [k, m] of [[0, paint(ACCENT)], [1, paint(0x7f8892)]]) frame.add(bare(cyl(0.014, 0.014, height - SLAB, m, { pos: [(way.dz > 0 ? -1 : 1) * (w / 2 - 0.12 - k * 0.05), (height + SLAB) / 2, -d / 2 + 0.05], ...small }, 6)))
 
-  // the earth: behind it, on the two sides away from the house angle, seen from inside
+  // the walls: behind it, on the two sides away from the house angle, seen from inside
   // only, with a gap where the way down comes in
-  const soil = paint(0xb8a88b)
-  const seam = paint(0xa39274)
+  const wallMat = clay(0xe3e7ec) // white, like the floor (Henry)
   const [tx0, tz0, tx1, tz1] = [tab[0] - x, tab[1] - z, tab[2] - x, tab[3] - z]
   const bank = (a, b, at, side) => {
     // from a to b along x (side 'z') or z (side 'x')
     if (b - a < 0.02) return
-    const strip = (y0, y1, m, out) => {
-      const p = new Mesh(new PlaneGeometry(b - a, y1 - y0), m)
-      if (side === 'z') p.position.set((a + b) / 2, (y0 + y1) / 2, at + out)
-      else {
-        p.position.set(at + out, (y0 + y1) / 2, (a + b) / 2)
-        p.rotation.y = Math.PI / 2
-      }
-      p.receiveShadow = true
-      frame.add(p)
-      return p
+    const p = new Mesh(new PlaneGeometry(b - a, height), wallMat)
+    if (side === 'z') p.position.set((a + b) / 2, height / 2, at)
+    else {
+      p.position.set(at, height / 2, (a + b) / 2)
+      p.rotation.y = Math.PI / 2
     }
-    strip(0, roof, soil, 0)
-    bare(strip(roof * 0.3, roof * 0.36, seam, 0.004))
-    bare(strip(roof * 0.68, roof * 0.78, seam, 0.004))
+    // lit nearly as the floor is, or the shading turns them grey
+    const n = p.geometry.attributes.normal
+    const tip = side === 'z' ? 0.25 : 0.5
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, Math.sqrt(1 - tip * tip), tip)
+    frame.add(p)
   }
   if (way.dz > 0) bank(-w / 2, tx0, -d / 2, 'z'), bank(tx1, w / 2, -d / 2, 'z'), bank(tx0, tx1, tz0, 'z'), bank(tz0, -d / 2, tx0, 'x')
   else bank(-w / 2, w / 2, -d / 2, 'z')
   if (way.dx > 0) bank(-d / 2, tz0, -w / 2, 'x'), bank(tz1, d / 2, -w / 2, 'x'), bank(tz0, tz1, tx0, 'x'), bank(tx0, -w / 2, tz0, 'z')
   else bank(-d / 2, d / 2, -w / 2, 'x')
-  // under the way down: the floor goes on, with the shaft's posts at its corners
+  // under the lift: the floor goes on
   const slab = (x0, x1, z0, z1, y0, y1, m, g) => x1 - x0 > 0.005 && z1 - z0 > 0.005 && g.add(box(x1 - x0, y1 - y0, z1 - z0, m, { pos: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2] }))
-  slab(tx0, tx1, tz0, tz1, 0, SLAB, clay(0xe3e7ec), frame)
+  if (!way.ramp) slab(tx0, tx1, tz0, tz1, 0, SLAB, clay(0xe3e7ec), frame)
   const lx = way.x - x
   const lz = way.z - z
   if (way.ramp) {
     const chute = ramp(RAMP_LEN)
     chute.position.set(lx, height + 0.24, lz)
     frame.add(chute)
-    for (const pz of [tz0 + 0.04, tz1 - 0.04]) frame.add(box(0.05, roof - SLAB, 0.05, metal, { pos: [tx1 - 0.04, (roof + SLAB) / 2, pz], ...small }))
-  } else {
-    for (const a of [-1, 1]) for (const b of [-1, 1]) frame.add(box(0.03, roof - SLAB, 0.03, metal, { pos: [lx + a * (LIFT_R + 0.03), (roof + SLAB) / 2, lz + b * (LIFT_R + 0.03)], ...small }))
   }
 
-  // the ground that comes up with the project: the lab's floor, the hole in it, the last of
-  // the belt, and the earth under it all
+  // the bit of the lab's floor its boxes come down through: the hole, the last of the belt,
+  // and the ground under it
   const top = stage()
+  top.position.y = height
   const hole = way.ramp ? [2.05 - x, 2.84 - x, lz - 0.22, lz + 0.22] : [lx - LIFT_R, lx + LIFT_R, lz - LIFT_R, lz + LIFT_R]
-  const layers = [[-CRUST, -0.04, soil], [-0.04, 0, paint(PAPER)]]
+  const layers = [[-CRUST, -0.04, wallMat], [-0.04, 0, paint(PAPER)]]
   for (const [y0, y1, m] of layers) {
-    slab(-w / 2, w / 2, -d / 2, d / 2, y0, y1, m, top)
     slab(tx0, hole[0], tz0, tz1, y0, y1, m, top)
     slab(hole[1], tx1, tz0, tz1, y0, y1, m, top)
     slab(hole[0], hole[1], tz0, hole[2], y0, y1, m, top)
@@ -188,11 +179,14 @@ export function createFoundation(entry, { x, z, w, d }, way) {
   const car = stage()
   const table = live(box(0.31, 0.04, 0.31, metal, { pos: [0, -0.02, 0] }), box(0.31, 0.05, 0.03, metal, { pos: [0, -0.065, -0.14], ...small }), box(0.31, 0.05, 0.03, metal, { pos: [0, -0.065, 0.14], ...small }))
   table.visible = !way.ramp
+  // two thin lines it hangs from
+  const lines = [-1, 1].map((k) => live(bare(cyl(0.006, 0.006, 1, metal, { pos: [k * 0.15, 0.5, 0], ...small }, 5))))
   const big = [0, 1].map(parcel)
-  car.add(table, ...big)
+  car.add(table, ...lines, ...big)
   mergeStatic(car, ink(0.7))
   const LOW = SLAB + 0.05 // the lift's floor at the bottom
-  function arrive(taus, h, up) {
+  function arrive(taus) {
+    const h = height
     for (const p of big) p.visible = false
     let low = 0
     taus.slice(0, 2).forEach((tau, i) => {
@@ -208,8 +202,8 @@ export function createFoundation(entry, { x, z, w, d }, way) {
       } else if (way.ramp) {
         const along = Math.min(RAMP_LEN, tau * SPEED * 1.6)
         const into = clamp((tau * SPEED * 1.6 - RAMP_LEN) / 0.22)
-        p.position.set(lx - along * Math.cos(PITCH_DOWN) - into * 0.22, h + BELT.h - along * Math.sin(PITCH_DOWN) * up, lz)
-        p.rotation.z = PITCH_DOWN * up * (1 - into)
+        p.position.set(lx - along * Math.cos(PITCH_DOWN) - into * 0.22, h + BELT.h - along * Math.sin(PITCH_DOWN), lz)
+        p.rotation.z = PITCH_DOWN * (1 - into)
         p.visible = into < 1
       } else {
         const fall = ease(tau / FALL_S)
@@ -221,6 +215,11 @@ export function createFoundation(entry, { x, z, w, d }, way) {
       p.scale.setScalar(Math.max(0.001, k))
     })
     table.position.set(lx, lerp(h + BELT.h, LOW, low), lz)
+    for (const l of lines) {
+      l.visible = !way.ramp && table.position.y < h - 0.02
+      l.position.copy(table.position)
+      l.scale.y = Math.max(0.001, h - table.position.y)
+    }
   }
 
   const belts = new Group()
@@ -275,7 +274,7 @@ export function createFoundation(entry, { x, z, w, d }, way) {
     at = to
     return st
   })
-  // and the last leg: along to the lift, and up into the project
+  // and the last leg: along to the belt's end, and up to the project
   steps.push({ from: at, to: path.total, lead: HOP, trip: HOP + (path.total - at) / SPEED, start, up: true })
   for (const st of steps) {
     st.parcels = Array.from({ length: Math.ceil((st.trip + DROP_S) / PERIOD) + 1 }, parcel)
@@ -301,7 +300,6 @@ export function createFoundation(entry, { x, z, w, d }, way) {
   root.updateMatrixWorld(true)
   const inked = createInk(root)
   const batch = createBatches(root)
-  const parts = root.children.filter((o) => o.isGroup && o !== top && o !== car)
 
   const y0 = SLAB + BELT.h * K
   function put(p, st, i, a) {
@@ -329,8 +327,11 @@ export function createFoundation(entry, { x, z, w, d }, way) {
     } else if (a < st.trip) on(st.from + (a - st.lead) * SPEED)
     else {
       on(st.to)
-      if (st.up) py = lerp(y0, height, ease((a - st.trip) / DROP_S))
-      else {
+      if (st.up) {
+        const k = (a - st.trip) / DROP_S
+        py = lerp(y0, height, k * k)
+        size = 1 - ease((k - 0.5) / 0.5)
+      } else {
         const k = ease((a - st.trip) / HOP)
         px = lerp(px, st.mx + st.load[0] * s, k)
         pz = lerp(pz, st.mz + st.load[2] * s, k)
@@ -350,14 +351,10 @@ export function createFoundation(entry, { x, z, w, d }, way) {
     tab,
     stepBox: (i) => tight[i] ?? null,
     focusBox: (i) => boxes[i] ?? null,
-    // up: 0 to 1, how far it has come up out of the floor; incoming: factory.incoming
-    update(T, t, still, up, incoming) {
+    // incoming: factory.incoming, for this project
+    update(T, t, still, incoming) {
       if (still) T = STILL
-      root.visible = up > 0
-      if (!root.visible) return
-      for (const g of parts) g.scale.y = Math.max(0.001, up)
-      top.position.y = height * up
-      arrive(still ? [way.ramp ? 1.2 : 0.75] : incoming((back - 0.1) / SPEED, way.ramp ? 5 : 3), height * up, up)
+      arrive(still ? [way.ramp ? 1.2 : 0.75] : incoming((back - 0.1) / SPEED, way.ramp ? 5 : 3))
       steps.forEach((st, i) => {
         for (const p of st.parcels) p.visible = false
         let slot = 0

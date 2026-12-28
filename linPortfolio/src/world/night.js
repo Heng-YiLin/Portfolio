@@ -11,7 +11,7 @@
 //  - `glow` is one additive instanced mesh (night only): a faint glare on each
 //    lamp head, and a beam on the floor in front of every vehicle.
 import { CustomBlending, OneFactor, SrcAlphaFactor, ZeroFactor, Color, DataTexture, DataUtils, DoubleSide, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, PlaneGeometry, RGBAFormat, ShaderMaterial, UnsignedByteType, Vector3 } from 'three'
-import { FADE_GLSL, fade } from './fade.js'
+import { SIGHT_GLSL, sight } from './sight.js'
 import { ACCENT, CSS, LAMP, TAIL } from './kit.js'
 
 export const NIGHT_S = 1.4 // seconds from day to night
@@ -264,7 +264,7 @@ export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles,
   const glow = new Mesh(
     geo,
     new ShaderMaterial({
-      uniforms: { uLamps: uniforms.uLamps, ...fade },
+      uniforms: { uLamps: uniforms.uLamps, ...sight },
       vertexShader: /* glsl */ `
         attribute vec4 at;
         attribute vec4 way;
@@ -295,7 +295,7 @@ export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles,
         varying vec2 vUv;
         varying vec4 vWay;
         varying float vBeam;
-        ${FADE_GLSL}
+        ${SIGHT_GLSL}
         void main() {
           clearSight();
           float a;
@@ -309,7 +309,7 @@ export function createNight({ scene, hemi, sun, catcher, lamps, spots, vehicles,
             float d = clamp(1.0 - length(vUv), 0.0, 1.0);
             a = d * d * d * d;
           }
-          gl_FragColor = vec4(c * a * vWay.w * uLamps * (1.0 - faded()), 1.0);
+          gl_FragColor = vec4(c * a * vWay.w * uLamps, 1.0);
           #include <colorspace_fragment>
         }`,
       transparent: true,
