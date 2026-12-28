@@ -50,8 +50,7 @@ import { createArrivals } from './arrivals.js'
 import { layout } from './items.js'
 import { LAUNCH_EVERY } from './airfield.js'
 import { SIZE, createWorker, prop } from './workers.js'
-import { ZONE } from './lift.js'
-import { LINE_Z, RAMP, RIDE_LEN, rideAt } from './descent.js'
+import { FLAT, LIFTS, RAMP, SHOWN, UNDER_S, ZONE, rideAt, sinkAt } from './descent.js'
 
 export const BELT = { w: 0.36, h: 0.24 } // tread width; tread top height
 export const SPEED = 0.6 // belt speed, world units a second
@@ -62,12 +61,15 @@ const R = 0.3 // corner radius on the main line
 export const CYCLE = 32
 // The truck drives in nose-first up the road at the right, braking to a stop past
 // the bay (T_DRIVE), waits a moment, then backs round into the bay (T_BACK).
-// The line's head is on the lab zone's edge (lift.js), 2.2 further out than the
+// The line's head is on the lab zone's edge (descent.js), 2.2 further out than the
 // timetable was worked out for, so the truck comes and goes earlier by that ride and
 // every box still reaches its station when it did.
 const EARLY = (ZONE.x1 - 5.3) / SPEED
-// Two more boxes a cycle go down the ramp to the room below (descent.js). They come
-// off the truck first, so it is here earlier again by their two turns.
+// Two more boxes a cycle go down to the projects' foundations (descent.js). They come
+// off the truck first, so it is here earlier again by their two turns. The first goes to a
+// project's lift, each in turn (well ahead of the project's own box), the second down the
+// office's ramp.
+const UNDER = ['blockchain', 'buddy', 'thesis', 'fitquest']
 const DOWN = 2 // three, and it meets the last truck on its way out
 const GAP = 1.04 // between boxes put on the line: fourteen a cycle for the lab (thirteen stations and the mail) all off before the door shuts
 const T_DRIVE = 6.7 - EARLY - DOWN * GAP // in cycle time, as the rest
@@ -435,8 +437,8 @@ const Q = new Quaternion()
 const E = new Euler()
 const P = new Vector3()
 const S = new Vector3(1, 1, 1)
-const place = (x, y, z, yaw = 0, sx = 1, sy = 1, sz = 1, pitch = 0) =>
-  M.compose(P.set(x, y, z), Q.setFromEuler(E.set(pitch, yaw, 0, 'YXZ')), S.set(sx, sy, sz))
+const place = (x, y, z, yaw = 0, sx = 1, sy = 1, sz = 1, pitch = 0, roll = 0) =>
+  M.compose(P.set(x, y, z), Q.setFromEuler(E.set(pitch, yaw, roll, 'YXZ')), S.set(sx, sy, sz))
 
 /* ------------------------------------------------------------ the goods */
 
@@ -529,6 +531,11 @@ export function pusherHousing() {
 // (`rodTo`) that runs from the housing's middle to the plate's back at any reach, so
 // it never shows behind the housing
 const paddleGeo = coloured(new BoxGeometry(0.26, 0.12, 0.03), darkMat)
+// a lift's table: its top at y 0, on a post that goes down with it
+const tableGeo = mergeGeometries([
+  coloured(new BoxGeometry(0.31, 0.04, 0.31).translate(0, -0.02, 0), clay(0x9aa2ab)),
+  coloured(new BoxGeometry(0.1, 0.5, 0.1).translate(0, -0.29, 0), darkMat),
+])
 const rodTo = (x, z, dx, dz, r) => place(x, BELT.h + 0.08, z, yawOf(dx, dz), 0.015, r - 0.015, 0.015, Math.PI / 2)
 
 export function bumper() {
@@ -922,7 +929,7 @@ const T_ARRIVE = T_DRIVE - ARRIVE.total // in cycle time: before 0, in the last 
 // worker stands, where the box is set down and opened, where the part goes (with
 // its height), which part, and where the returns cage stands.
 const STATIONS = [
-  { id: 'blockchain', branch: [0.0, 1.6], end: [0.0, 0.95], worker: [-0.42, 1.0], drop: [-0.5, 1.22], load: [-0.25, 0.45, 0.75], part: 'coin', cage: [0.55, 1.13] },
+  { id: 'blockchain', branch: [0.0, 1.8], end: [0.0, 1.13], worker: [-0.42, 1.0], drop: [-0.5, 1.22], load: [-0.25, 0.45, 0.75], part: 'coin', cage: [0.55, 1.13] },
   { id: 'work', branch: [-1.8, 0], end: [-1.15, 0], worker: [-1.0, 0.58], drop: [-0.6, 0.71], load: [-0.25, 0.7, 0.04], part: 'card', cage: [-1.3, -0.55] },
   { id: 'printer', branch: [-1.55, 0], end: [-1.15, 0], worker: [-0.95, 0.6], drop: [-0.95, 1.16], load: [-0.62, 0.9, 0.25], part: 'spool', cage: [-1.0, -1.18] },
   // the console's unpacker works on the spur's west side, leaving the east for Buddy's spur
@@ -930,15 +937,15 @@ const STATIONS = [
   // Buddy's and Fit-Quest's spurs turn a corner (via) to reach their plinths: Buddy's
   // south off the front run and east to the kiosk's foot, Fit-Quest's west off the
   // left run, past the commons' corner, and south to the plinth's north edge
-  { id: 'buddy', branch: [-2.2, -1.1], via: [[-2.2, -0.585]], end: [-1.05, -0.585], worker: [-1.35, -0.1], drop: [-1.35, 0.25], load: [-0.62, 0.75, -0.38], part: 'card', cage: [-1.35, 0.65] },
+  { id: 'buddy', branch: [-2.2, -1.1], via: [[-2.2, -0.585]], end: [-1.34, -0.585], worker: [-1.45, -0.1], drop: [-1.45, 0.25], load: [-0.62, 0.75, -0.38], part: 'card', cage: [-1.42, 0.65] },
   // Fit-Quest's stops on the floor short of the plinth, clear of the squat rack; its
   // unpacker and cage sit off the spur's west side, between the commons and the plinth
-  { id: 'fitquest', branch: [1.82, -2.1], via: [[0.94, -2.1]], end: [0.94, -1.05], worker: [0.55, -1.05], drop: [0.52, -1.33], load: [0.5, 0.55, -0.46], part: 'card', cage: [0.27, -1.67] },
+  { id: 'fitquest', branch: [1.82, -2.1], via: [[0.94, -2.1]], end: [0.94, -1.23], worker: [0.55, -1.2], drop: [0.52, -1.33], load: [0.5, 0.55, -0.46], part: 'card', cage: [0.27, -1.67] },
   { id: 'lifting', branch: [0.0, -2.1], end: [0.0, -0.7], worker: [0.45, -0.7], drop: [0.85, -0.81], load: [1.12, 0.48, 0.0], part: 'plate', cage: [-0.55, -0.85] },
   { id: 'digicam', branch: [0.3, -2.0], end: [0.3, -0.8], worker: [0.75, -0.75], drop: [1.37, -0.45], load: [0.55, 1.18, -0.05], part: 'battery', cage: [-0.3, -0.95] },
   // the blade is carried up to the rack's front and slid into its tray
   { id: 'homelab', branch: [0.0, 1.85], end: [0.0, 0.85], worker: [0.45, 0.95], drop: [0.6, 1.25], load: [0.0, 0.62, 0.42], carry: [0.38, 0.6], part: 'blade', cage: [1.05, 1.45] },
-  { id: 'thesis', branch: [1.0, 1.8], end: [1.0, 0.75], worker: [1.45, 0.73], drop: [1.75, 0.95], load: [0.6, 1.05, 0.06], part: 'card', cage: [0.45, 0.95] },
+  { id: 'thesis', branch: [1.0, 1.8], end: [1.0, 1.08], worker: [1.45, 1.0], drop: [1.8, 1.15], load: [0.6, 1.05, 0.06], part: 'card', cage: [0.45, 1.15] },
   { id: 'fortus', branch: [-0.4, 1.9], end: [-0.4, 0.75], worker: [0.15, 0.6], drop: [0.5, 0.95], load: [0.0, 1.05, 0.1], part: 'panel', cage: [-0.95, 0.93] },
   // the hangar's part is carried in: the unpacker walks it to the hatch by the nose
   // (carry: where they stand to put it in), then walks back
@@ -1043,7 +1050,7 @@ export function createFactory({ ink }) {
       return { x: p.x, z: p.z, d: [dx / l, dz / l], half: BELT.w / 2 }
     }),
     ...PADS.map((pd) => ({ x: LINE_X, z: pd.z, d: [-pd.push[0], -pd.push[1]], half: 0.15 })),
-    { x: RAMP.x, z: LINE_Z, d: [0, 1], half: BELT.w / 2 }, // the belt down the ramp
+    { x: RAMP.x, z: RAMP.z, d: [-1, 0], half: BELT.w / 2 }, // the office's belt
   ]
   const gapsOn = (sg) => {
     const ux = (sg.b[0] - sg.a[0]) / sg.len
@@ -1071,8 +1078,8 @@ export function createFactory({ ink }) {
     const P = [sg.A[0] + (sg.B[0] - sg.C[0]), sg.A[1] + (sg.B[1] - sg.C[1])]
     add(bend(R, a0, a0 + turn, [P[0] - sg.C[0], P[1] - sg.C[1]]), sg.C[0], sg.C[1])
   })
-  const RAMP_HOUSING = LINE_Z - 0.34
-  add(along(pusherHousing(), RAMP.x, RAMP_HOUSING, 1, 0))
+  const RAMP_HOUSING = RAMP.x + 0.3
+  add(along(pusherHousing(), RAMP_HOUSING, RAMP.z, 0, 1)) // pushes along -x
   const last = MAIN[MAIN.length - 1]
   add(along(bumper(), last[0] + 0.03, last[1], 1, 0))
 
@@ -1102,7 +1109,10 @@ export function createFactory({ ink }) {
     const s0 = [b0[0] + d[0] * (BELT.w / 2), b0[1] + d[1] * (BELT.w / 2)]
     const path = via.length ? polyPath([b0, ...via, e], R) : null // the box's way along it
     const len = path ? path.total : Math.hypot(e[0] - b0[0], e[1] - b0[1])
-    const spur = polyPath([s0, ...via, e], R)
+    // a lift at the end of it, or a stop
+    const lifts = !!LIFTS[st.id]
+    if (lifts && Math.hypot(LIFTS[st.id][0] - e[0], LIFTS[st.id][1] - e[1]) > 0.001) throw new Error(`${st.id}'s lift isn't at the end of its belt (descent.js): ${e}`)
+    const spur = polyPath([s0, ...via, lifts ? [e[0] - dE[0] * 0.17, e[1] - dE[1] * 0.17] : e], R)
     spur.segs.forEach((sg, j) => {
       if (sg.kind === 'line') {
         const inset = j === 0 ? [-1, 1].map((side) => ({ side, from: -sg.len, to: -sg.len / 2 + RAIL_T })) : []
@@ -1114,7 +1124,7 @@ export function createFactory({ ink }) {
       const P = [sg.A[0] + (sg.B[0] - sg.C[0]), sg.A[1] + (sg.B[1] - sg.C[1])]
       add(bend(R, a0, a0 + turn, [P[0] - sg.C[0], P[1] - sg.C[1]]), sg.C[0], sg.C[1])
     })
-    add(along(bumper(), e[0] + dE[0] * (BOX.d / 2 + 0.03), e[1] + dE[1] * (BOX.d / 2 + 0.03), dE[0], dE[1]))
+    if (!lifts) add(along(bumper(), e[0] + dE[0] * (BOX.d / 2 + 0.03), e[1] + dE[1] * (BOX.d / 2 + 0.03), dE[0], dE[1]))
     // the pusher housing stands across the main line from the spur
     const hx = b0[0] - d[0] * (BELT.w / 2 + 0.12)
     const hz = b0[1] - d[1] * (BELT.w / 2 + 0.12)
@@ -1128,6 +1138,11 @@ export function createFactory({ ink }) {
     workers.push(wk)
     return {
       ...st,
+      lifts,
+      leg: via.length ? [via[via.length - 1][0] - dE[0] * 0.2, via[via.length - 1][1] - dE[1] * 0.2] : s0,
+      up: 0, // see lift
+      from: Infinity, // when it went up, and came down
+      to: -Infinity,
       i,
       sB,
       b0,
@@ -1149,6 +1164,7 @@ export function createFactory({ ink }) {
     }
   })
   const N = stations.length
+  const byStation = Object.fromEntries(stations.map((st) => [st.id, st]))
   // deliveries go out in route order, nearest station first
   const order = [...stations].sort((a, b) => a.sB - b.sB)
   order.forEach((st, k) => (st.k = k))
@@ -1334,10 +1350,11 @@ export function createFactory({ ink }) {
     return { wk, oz }
   })
   const head = main.at(HEAD)
-  const RAMP_S = main.sAt(RAMP.x, LINE_Z) // where the ramp's belt leaves the line
+  const RAMP_S = main.sAt(RAMP.x, RAMP.z) // where the office's belt leaves the line
   const xA = DOCK.x - 0.18 // a carrier at the truck
   const xB = head.x + 0.24 // a carrier at the line head
   const mailer = createWorker({ role: 'haul', pos: [MAIL_ROUTE[0][0], 0, MAIL_ROUTE[0][1]] })
+  mailer.passes = true // walks on and off the office: doesn't ride up with it (world.js, standOn)
   workers.push(mailer)
   const mailPath = polyPath(MAIL_ROUTE, 0)
   // the mail is the last thing off the truck and rides to the end of the line
@@ -1345,7 +1362,7 @@ export function createFactory({ ink }) {
   const carried = [...Array.from({ length: DOWN }, (_, i) => ({ k: i - DOWN })), ...order, mail] // by the two hands at the truck
 
   /* what is drawn each frame */
-  const boxes = batch(parcelGeo(clay(0x6f6250)), vcMat, N * 3 + 2 + DOWN * 2, ink) // and two for the drone's, and the ones for below
+  const boxes = batch(parcelGeo(clay(0x6f6250)), vcMat, N * 3 + 2 + DOWN * 3, ink) // and two for the drone's, and the ones for the foundations
   const hot = batch(parcelGeo(paint(ACCENT)), vcMat, N * 3 + 2, ink) // bound for the open panel's item
   const flaps = batch(flapGeo, parcelMat, N * 2, ink)
   const opened = batch(openBoxGeo(), vcMat, N, ink) // one box being unpacked per station
@@ -1358,7 +1375,9 @@ export function createFactory({ ink }) {
   const blocks = batch(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), clay(0xe3e7ec), N + 1 + PADS.length, ink) // parts, the letter
   const rounds = batch(new CylinderGeometry(1, 1, 1, 14).translate(0, 0.5, 0), clay(0x7f8a98), N + N + PADS.length + 1, ink) // parts, the pushers' rods
   const paddles = batch(paddleGeo, vcMat, N + PADS.length + 1, ink) // and the pads', and the ramp's
-  const batches = [boxes, hot, opened, flaps, flats, blocks, rounds, paddles, wheels]
+  const tables = batch(tableGeo, vcMat, Object.keys(LIFTS).length, ink)
+  const liftSts = stations.filter((st) => st.lifts)
+  const batches = [tables, boxes, hot, opened, flaps, flats, blocks, rounds, paddles, wheels]
   batches.forEach((b) => add(b.group))
 
   let focus = null
@@ -1631,6 +1650,15 @@ export function createFactory({ ink }) {
      it off and set it down, open the flaps, take the part out, turn and load it into
      the station, turn back, flatten the box, drop it in the cage. */
   const LOAD_AT = 3.3 // the end of kLoad below
+  // a box for the foundation: down with the lift
+  function goUnder(st, tau, slot, target) {
+    const p = sinkAt(tau)
+    st.table = Math.max(st.table, p.table)
+    if (tau < UNDER_S) target.put(slot, place(st.e[0], BELT.h - p.down, st.e[1], st.yawIn))
+  }
+  for (const st of liftSts) st.yawIn = onRoute(st, st.route + HEAD).yaw // how a box lies on its lift
+  // while a project is up, its own boxes go in below too: its deck is out of reach
+  const isUp = (st, at) => at >= st.from && at < st.to
   function unpack(st, tau, slot, target, t) {
     const wk = st.wk
     // a carry station's worker walks the part to the machine and back (2.0-4.15 s),
@@ -1720,6 +1748,7 @@ export function createFactory({ ink }) {
         z = lerp(st.drop[1], st.load[2], kLoad)
         y = lerp(0.1 + kOut * 0.25, st.load[1], kLoad) + Math.sin(kLoad * Math.PI) * 0.22
       }
+      y += st.up * kLoad
       const k = 1 - smooth(3.3, 3.6, tau)
       const b = p.kind === 'block' ? blocks : rounds
       b.put(st.i, place(x, y, z, lerp(by, toLoad, kLoad), p.s[0] * k, p.s[1] * k, p.s[2] * k))
@@ -1894,6 +1923,7 @@ export function createFactory({ ink }) {
     for (const st of stations) {
       st.since = Infinity
       st.n = 0
+      st.table = 0
     }
     let scanK = 0
     const kicks = new Float32Array(N)
@@ -1936,41 +1966,56 @@ export function createFactory({ ink }) {
           st.n = st === droneSt ? cy + dronesBy(load) : cy
         }
         // the reduced-motion still holds the gardener at the lemon tree, can out
-        if (t >= arrive && t - arrive < UNPACK && !(still && st === gst)) {
+        if (isUp(st, arrive)) {
+          if (t >= arrive) goUnder(st, t - arrive, slot, target)
+        } else if (t >= arrive && t - arrive < UNPACK && !(still && st === gst)) {
           busy[st.i] = 1
           unpack(st, t - arrive, slot, target, t)
         }
       }
     }
 
-    /* the boxes for the room below: first off the truck, a short ride, then shoved onto
-       the belt down the ramp; gone from here once they're under the floor */
+    /* the boxes for the foundations: first off the truck. One goes to a project's lift,
+       each in turn, and one down the office's ramp */
     let shove = 0
-    for (let back = 1; back >= 0; back--) {
+    for (let back = 2; back >= 0; back--) {
       const cy = cyc - back
       if (cy < 0) continue
+      const st = byStation[UNDER[cy % UNDER.length]]
       for (let i = 0; i < DOWN; i++) {
         const pick = cy * CYCLE + T_OPEN - (i + 1) * GAP
-        const slot = N * 3 + 2 + mod(cy, 2) * DOWN + i
+        const slot = N * 3 + 2 + mod(cy, 3) * DOWN + i
         if (t < pick) continue
         if (t < pick + WALK) {
           boxes.put(slot, place(lerp(xA, xB, ease((t - pick) / WALK)) - 0.12, 0.12, DOCK.z + carriers[mod(-1 - i, 2)].oz, Math.PI / 2))
           continue
         }
-        const d = HEAD + (t - pick - WALK) * SPEED - RAMP_S
-        if (d <= 0) boxes.put(slot, place(RAMP.x - d, BELT.h, LINE_Z, -Math.PI / 2))
-        else {
+        const dist = HEAD + (t - pick - WALK) * SPEED
+        scanK = Math.max(scanK, 1 - smooth(0.04, 0.22, Math.abs(dist - sScan)))
+        if (i) {
+          if (dist < st.route + HEAD) {
+            const p = onRoute(st, dist)
+            boxes.put(slot, place(p.x, BELT.h, p.z, p.yaw))
+            kicks[st.i] = Math.max(kicks[st.i], p.kick)
+          } else goUnder(st, (dist - st.route - HEAD) / SPEED, slot, boxes)
+          continue
+        }
+        const d = dist - RAMP_S
+        if (d <= 0) {
+          main.at(dist, at)
+          boxes.put(slot, place(at.x, BELT.h, at.z, yawOf(at.dx, at.dz)))
+        } else if (d < FLAT + SHOWN) {
           const p = rideAt(d)
           if (d < 0.8) shove = d
-          if (p.y > -0.7) boxes.put(slot, place(RAMP.x, p.y, p.z, 0, 1, 1, 1, p.pitch))
+          boxes.put(slot, place(p.x, p.y, RAMP.z, 0, 1, 1, 1, 0, p.tilt))
         }
       }
     }
     {
       const out = shove > 0 ? Math.min(1, shove / (BELT.w * 0.8)) * (1 - smooth(BELT.w * 1.1, BELT.w * 1.1 + 0.25, shove)) : 0
       const reach = 0.02 + out * (BELT.w + 0.06)
-      paddles.put(N + PADS.length, place(RAMP.x, BELT.h + 0.08, RAMP_HOUSING + reach, 0))
-      rounds.put(N + N + PADS.length, rodTo(RAMP.x, RAMP_HOUSING, 0, 1, reach))
+      paddles.put(N + PADS.length, place(RAMP_HOUSING - reach, BELT.h + 0.08, RAMP.z, yawOf(-1, 0)))
+      rounds.put(N + N + PADS.length, rodTo(RAMP_HOUSING, RAMP.z, -1, 0, reach))
     }
 
     /* the drones: the courier's delivery (this cycle's, or the last one's box still
@@ -2045,7 +2090,9 @@ export function createFactory({ ink }) {
           st.since = t - load
           st.n = cy + dronesBy(load) // its own count, between the cycle's two coins
         }
-        if (t >= arrive && t - arrive < UNPACK) {
+        if (isUp(st, arrive)) {
+          if (t >= arrive) goUnder(st, t - arrive, slot, target)
+        } else if (t >= arrive && t - arrive < UNPACK) {
           busy[st.i] = 1
           unpack(st, t - arrive, slot, target, t)
         }
@@ -2070,6 +2117,8 @@ export function createFactory({ ink }) {
       flyer.spin(t * 26 + 1)
       flyer.reel(0)
     }
+
+    liftSts.forEach((st, k) => tables.put(k, place(st.e[0], BELT.h - st.table, st.e[1])))
 
     /* pushers sweep across as their box is shoved, then draw back */
     for (const st of stations) {
@@ -2297,6 +2346,34 @@ export function createFactory({ ink }) {
     carsAt: (T) => traffic.onRoad(T).map((car) => ({ kind: car.kind, ...traffic.at(car, T, {}) })), // dev: where the passing traffic is
     kerbPoints: import.meta.env.DEV ? kerbPoints(STOP_Z - (TRUCK.len / 2 - AXLE_R) - 0.5).filter((p) => Math.abs(p[0]) < 18) : [],
     gatePosts: [[GATE[0] - GATE_POST, GATE[1]], [GATE[0] + GATE_POST, GATE[1]]],
+    // where the boxes for each project's foundation go down, and which way they go
+    ways: { henry: { ramp: true, x: RAMP.hinge, z: RAMP.z, dx: -1, dz: 0, yaw: 0 }, ...Object.fromEntries(liftSts.map((st) => [st.id, { x: st.e[0], z: st.e[1], dx: st.dE[0], dz: st.dE[1], yaw: st.yawIn }])) },
+    // the boxes on their way down to a project's foundation: seconds since each got to its
+    // lift, or to the top of the ramp (from `before` seconds short of it, for `after`). While
+    // a project is up its own boxes go down too; one the lift has no time for is left out
+    incoming(id, T, before, after) {
+      const st = byStation[id]
+      const at = []
+      for (let cy = Math.max(0, Math.floor(T / CYCLE) - 3); cy * CYCLE < T + 1; cy++) {
+        const first = cy * CYCLE + T_OPEN + WALK
+        if (!st) at.push(first - GAP + (RAMP_S - HEAD + FLAT) / SPEED)
+        else {
+          if (UNDER[cy % UNDER.length] === id && st.k > 1) at.push(first - 2 * GAP + st.route / SPEED)
+          at.push(first + st.k * GAP + st.route / SPEED)
+        }
+      }
+      return at.map((a) => T - a).filter((tau) => tau > -before && tau < after)
+    },
+    // dev: when the boxes for the foundations of cycle cy get there: at the ramp's top, and at the lift
+    unders: (cy) => ({ ramp: cy * CYCLE + T_OPEN - GAP + WALK + (RAMP_S - HEAD) / SPEED, lift: cy * CYCLE + T_OPEN - 2 * GAP + WALK + byStation[UNDER[cy % UNDER.length]].route / SPEED, to: UNDER[cy % UNDER.length] }),
+    // an item's machine has risen h off the floor, u of the way up (0 to 1), at time t
+    lift(id, h, u, t) {
+      const st = byStation[id]
+      if (!st) return
+      if (u > 0 && st.to !== Infinity) [st.from, st.to] = [t, Infinity]
+      if (u === 0 && st.to === Infinity) st.to = t
+      st.up = h
+    },
     setFocus(id) {
       focus = id
     },

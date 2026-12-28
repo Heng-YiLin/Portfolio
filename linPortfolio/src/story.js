@@ -1,4 +1,4 @@
-// How a project was built, in its basement: a card with one step at a time, and the ways
+// How a project was built, beside its foundation: a card with one step at a time, and the ways
 // through it. The machines are src/world/below/machines.js; the words are the entry's
 // `story` and `steps` in content.js, the same ones the text page shows.
 import { esc } from './entries.js'
@@ -102,7 +102,7 @@ export function createStory(el, builds, { onStep, announce, active }) {
     go(at + by)
   })
   return {
-    // a machine on the floor was clicked
+    // a machine was clicked
     go: (i) => go(i),
     load,
     get step() {

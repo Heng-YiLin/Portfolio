@@ -24,16 +24,16 @@ export const LAMPS = [
   // the floor: one for each project (Henry's own is the lamp on their desk). The
   // house view looks from +x +z, so each stands up and to the left of what it lights
   // and aims down and right, its lit face toward the camera
-  work(-5.05, -3.5, -3.6, -3.5), // the thesis
+  work(-5.0, -3.36, -3.6, -3.5), // the thesis
   work(-1.85, -4.6, -0.5, -3.6), // Fortus
   work(0.7, -3.52, 1.75, -3.6), // the homelab
   work(2.45, -3.05, 3.9, -3.2), // the coin
   work(4.35, -1.0, 5.7, -0.6), // the work station
-  work(4.1, 0.9, 5.4, 1.9), // the printer
+  work(4.2, 0.55, 5.4, 1.9), // the printer
   work(-4.45, 3.3, -3.3, 4.7), // digicam
   work(-1.9, 4.4, -0.4, 4.9), // the lifting rig
   work(1.2, 3.6, 2.4, 4.7), // the console
-  work(4.2, 3.4, 5.4, 4.2), // Buddy
+  work(4.28, 5.05, 5.9, 4.8), // Buddy
   work(-7.75, 2.7, -6.0, 4.3), // Fit-Quest
   work(-3.2, -0.2, -2.5, 1.2), // the garden
   work(-7.6, -4.2, -6.5, -2.9), // the Boeing bay

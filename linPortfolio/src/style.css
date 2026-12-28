@@ -460,8 +460,8 @@ button {
   border-color: var(--ink);
   color: var(--surface);
 }
-/* the levels rail, on the right edge: a stop for each level and a handle that
-   follows the lab as it lifts (--p: 0 the lab, 1 the lowest basement) */
+/* the rail, on the right edge: a stop for the lab and one for how each project was
+   built, with a handle on the one in view (--p: 0 the first, 1 the last) */
 .levels {
   --p: 0;
   position: fixed;
@@ -630,7 +630,7 @@ button {
   /* a quick load never flashes it: it fades in only after a beat */
   animation: loader-in var(--in) var(--ease-out) 150ms backwards;
 }
-/* in the room the intro card leaves: beside it, or above it on a phone */
+/* beside a foundation the intro card leaves: beside it, or above it on a phone */
 @media (min-width: 760px) {
   body:not([data-open]):not([data-floor]):not([data-intro='off']) .loader {
     padding-left: 26.5rem;
@@ -2112,7 +2112,7 @@ body:not([data-mode='list'])[data-open] .hud-role {
     pointer-events: auto;
     transition: opacity var(--in) var(--ease-out);
   }
-  /* in a basement the steps' names are always up (main.js placeTags) */
+  /* on a foundation the steps' names are up (main.js placeTags) */
   .tags .tag.tag-step:not(.tag-off) {
     opacity: 1;
     pointer-events: auto;
