@@ -199,6 +199,8 @@ const darkMat = clay(0x3b4148)
 // every belt shares one tread texture; the frame loop scrolls it
 const tread = treadTexture()
 const treadMat = textured(tread)
+// the slats, run units along: the lab's clock sets them, and a floor below that moves its own line (below/site.js)
+export const scrollTread = (run) => (tread.offset.x = -mod(run / TILE, 1))
 
 // no ink on a part whose outline another already draws (the dark trim on a rail's
 // top) or that sits hidden under the belt (its bed, the legs' crossbars): at the
@@ -1352,7 +1354,7 @@ export function createFactory({ ink }) {
   wheels.group.userData.noIntro = true // each wheel takes its truck's own scale in the intro (live)
   const truckM = new Matrix4()
   const wheelM = new Matrix4()
-  const flats = batch(flatGeo, clay(0xb9a48a), N * 5, ink)
+  const flats = batch(flatGeo, parcelMat, N * 5, ink)
   const blocks = batch(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), clay(0xe3e7ec), N + 1 + PADS.length, ink) // parts, the letter
   const rounds = batch(new CylinderGeometry(1, 1, 1, 14).translate(0, 0.5, 0), clay(0x7f8a98), N + N + PADS.length + 1, ink) // parts, the pushers' rods
   const paddles = batch(paddleGeo, vcMat, N + PADS.length + 1, ink) // and the pads', and the ramp's
@@ -1821,7 +1823,7 @@ export function createFactory({ ink }) {
 
   function live(t, still = false) {
     const run = t * SPEED
-    tread.offset.x = -mod(run / TILE, 1)
+    scrollTread(run)
     batches.forEach((b) => b.begin())
     const cyc = Math.floor(t / CYCLE)
     const c = t - cyc * CYCLE

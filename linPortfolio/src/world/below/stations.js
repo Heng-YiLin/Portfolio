@@ -18,25 +18,25 @@ const post = clay(0x7d858f)
 const dark = paint(0x4a525d)
 const blue = paint(ACCENT)
 
-const clamp = (x) => Math.min(1, Math.max(0, x))
-const ease = (x) => ((x = clamp(x)), x * x * (3 - 2 * x))
-const mod = (a, n) => ((a % n) + n) % n
+export const clamp = (x) => Math.min(1, Math.max(0, x))
+export const ease = (x) => ((x = clamp(x)), x * x * (3 - 2 * x))
+export const mod = (a, n) => ((a % n) + n) % n
 // up over `rise` seconds from 0, held, gone by `end`
-const pulse = (s, rise, end) => ease(s / rise) * (1 - ease((s - end + rise) / rise))
-const bare = (m) => ((m.userData.noEdges = true), m)
-const live = (...parts) => {
+export const pulse = (s, rise, end) => ease(s / rise) * (1 - ease((s - end + rise) / rise))
+export const bare = (m) => ((m.userData.noEdges = true), m)
+export const live = (...parts) => {
   const g = new Group()
   g.userData.live = true
   g.add(...parts)
   return g
 }
 // a part whose colour changes: its own copy of the paint, as paint() is shared
-const lamp = (m, from = DIM) => {
+export const lamp = (m, from = DIM) => {
   m.material = paint(from).clone()
   m.userData.keep = true
   return m
 }
-const glow = (m, k, to = LIT, from = DIM) => {
+export const glow = (m, k, to = LIT, from = DIM) => {
   m.material.color.setHex(from)
   m.material.color.lerp(lamp.c.setHex(to), k)
 }
@@ -249,7 +249,7 @@ function loops() {
 }
 
 // blocks that go to the store and come back: from a, along b, to c
-const lerp = (p, q, k) => p + (q - p) * k
+export const lerp = (p, q, k) => p + (q - p) * k
 function along(pts, k) {
   const L = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]))
   let d = clamp(k) * L.reduce((a, b) => a + b, 0)
