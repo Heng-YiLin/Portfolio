@@ -633,6 +633,19 @@ button {
   /* a quick load never flashes it: it fades in only after a beat */
   animation: loader-in var(--in) var(--ease-out) 150ms backwards;
 }
+/* in the room the intro card leaves: beside it, or above it on a phone */
+@media (min-width: 760px) {
+  body:not([data-open]):not([data-level='below']):not([data-intro='off']) .loader {
+    padding-left: 26.5rem;
+  }
+}
+@media (max-width: 759px) {
+  .loader {
+    align-content: start;
+    padding-top: max(4.5rem, 12svh);
+    gap: 0.8rem;
+  }
+}
 @keyframes loader-in {
   from {
     opacity: 0;
@@ -715,14 +728,25 @@ button {
     opacity: 0;
   }
 }
+.loader-joke {
+  margin: 0;
+  padding: 0 1rem;
+  text-align: center;
+  color: var(--ink);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
 .loader-step {
   margin: 0;
+  width: 17rem;
   display: flex;
   gap: 0.6rem;
   align-items: baseline;
   font-size: 0.85rem;
+  white-space: nowrap;
 }
 .loader-n {
+  width: 4ch; /* so the words beside it stay put */
   font-family: var(--mono);
   font-size: 0.72rem;
   letter-spacing: 0.04em;
@@ -739,34 +763,21 @@ button {
   transition: none;
 }
 .loader-bar {
-  width: 12rem;
-  height: 3px;
+  width: 17rem;
+  height: 6px;
   border-radius: 3px;
   overflow: hidden;
   background: var(--line);
 }
-/* real steps (main.js sets data-step): the type, the workshop's code, then building it.
-   Each step eases most of the way to the next mark and waits there; transform only,
-   so it keeps moving while the world is being built on the main thread. */
+/* how much is really done (src/loader.js sets it); transform only */
 .loader-bar i {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--blue);
   transform-origin: left;
-  transform: scaleX(0.04);
-  transition: transform 1.2s var(--ease-out);
-}
-[data-step='1'] .loader-bar i {
-  transform: scaleX(0.22);
-}
-[data-step='2'] .loader-bar i {
-  transform: scaleX(0.7);
-  transition-duration: 4s;
-}
-[data-step='3'] .loader-bar i {
-  transform: scaleX(0.94);
-  transition-duration: 2.5s;
+  transform: scaleX(0);
+  transition: transform 200ms linear;
 }
 
 .hint {
@@ -782,6 +793,40 @@ button {
 [data-open] .hint,
 [data-mode='loading'] .hint {
   opacity: 0;
+}
+
+/* what the room below is, in the hint's place */
+.room-note {
+  position: fixed;
+  left: clamp(0.75rem, 2.5vw, 1.5rem);
+  bottom: 1.1rem;
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.95rem;
+  color: var(--ink-2);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--out) var(--ease-in);
+}
+.room-note strong {
+  font-size: 1.22rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+[data-mode='world'][data-level='below']:not([data-open]) .room-note {
+  opacity: 1;
+  visibility: visible;
+}
+[data-level='below'] .hint {
+  opacity: 0;
+}
+/* a phone has the levels rail for this, and no room for one more label */
+@media (max-width: 759px) {
+  .tags .tag[data-id='up'] {
+    display: none;
+  }
 }
 
 /* first-visit intro: a quiet card over the overview, bottom-left. The page's h1. */
@@ -1924,6 +1969,11 @@ body:not([data-mode='list'])[data-open] .hud-role {
     opacity: 1;
     pointer-events: auto;
     transition: opacity var(--in) var(--ease-out);
+  }
+  /* the room below: its stations' names are always up (main.js placeTags) */
+  .tags .tag.tag-build:not(.tag-off) {
+    opacity: 1;
+    pointer-events: auto;
   }
   /* the open item's label stays shown (the layer itself fades while a panel is open) */
   .tags .tag.on {

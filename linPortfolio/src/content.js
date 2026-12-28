@@ -200,7 +200,8 @@ export const items = [
 ]
 
 // How things were built: a station each in the room below the lab
-// (src/world/below/stations.js, matched by id). `steps` name the station's machines, in
+// (src/world/below/stations.js, matched by id). `of` is the project's own entry: each
+// links to the other. `steps` name the station's machines, in
 // order. DRAFT: written by Claude from this repo, the CausalGUI and Buddy repos and the
 // entries above; Henry to check. Nothing here on Boeing or Fortus: that is their code.
 export const builds = [
@@ -210,15 +211,16 @@ export const builds = [
     title: 'How this website was built',
     label: 'This website',
     tag: 'From a drawing to a live site',
+    short: 'How it is built and deployed',
     body: ['This lab is a static website that builds and publishes itself: every change merged to the main branch is live a minute or so later.'],
     steps: [
       { name: 'Design', text: 'One workshop instead of a page of cards, with a small palette and one drawing style for everything in it.' },
       { name: 'Model', text: 'The machines and people are code: simple shapes put together in three.js, not downloaded models. The office cat is the one exception.' },
       { name: 'Build', text: 'Vite bundles the code and writes all the text into the page, so it can be read before the 3D loads, or without it.' },
-      { name: 'Deploy', text: 'A merge to main starts a GitHub Actions workflow that installs the packages, builds the site and publishes it to GitHub Pages.' },
-      { name: 'Live', text: 'There is no server to look after. Each frame works to a budget of 80 draw calls, so it can run on a phone.' },
+      { name: 'Deploy', text: 'Merging a pull request to main starts a GitHub Actions workflow: a clean install from the lockfile, a Vite build, then a publish to GitHub Pages. If the build fails, the live site stays as it was.' },
+      { name: 'Live', text: 'It is static on purpose: nothing here needs a database or a login, so there is no server to run or patch. Each frame works to a budget of 80 draw calls, to keep it light enough for phones.' },
     ],
-    points: ['Built with Claude Code as a coding assistant, on feature branches merged through pull requests.'],
+    points: ['In development the page checks itself: it warns when a frame goes over that budget, and when trucks, cars or drones would hit something.', 'Built with Claude Code as a coding assistant, on feature branches merged through pull requests.'],
     stack: ['JavaScript', 'three.js', 'GLSL', 'Vite', 'GitHub Actions', 'GitHub Pages'],
     links: [
       { label: 'Code on GitHub', href: 'https://github.com/Heng-YiLin/Portfolio' },
@@ -227,6 +229,7 @@ export const builds = [
   },
   {
     id: 'how-thesis',
+    of: 'thesis',
     kind: 'build',
     title: 'How the loop diagram editor was built',
     label: 'Causal loop editor',
@@ -234,18 +237,20 @@ export const builds = [
     body: ['The whole tool runs in the browser. Each page works from the same diagram, so a change to a link carries through to the loops, the matrix and the charts.'],
     steps: [
       { name: 'Draw', text: 'React Flow gives the canvas; the variables and the plus and minus links on it are custom components.' },
-      { name: 'Find loops', text: 'A cycle search goes through the links, lists the feedback loops and marks each one reinforcing or balancing.' },
+      { name: 'Find loops', text: 'A depth-first search lists every loop once, up to 8 variables long and 1,000 loops, so a dense diagram can’t run away. An even number of minus links makes a loop reinforcing, an odd number balancing.' },
       { name: 'Score', text: 'Impact and control values fill a dependency matrix in AG Grid, and Recharts plots how each factor is classed.' },
       { name: 'Export', text: 'Work is saved in the browser as you go, and exports to JSON, Excel and PNG.' },
     ],
     stack: ['JavaScript', 'React', 'React Flow', 'AG Grid', 'Recharts', 'Tailwind', 'Vite'],
     links: [
       { label: 'Try the live demo', href: './demo/causal-gui/index.html' },
+      { label: 'The loop search', href: 'https://github.com/Heng-YiLin/CausalGUI/blob/main/src/components/CLD/findSimpleCycles.js' },
       { label: 'Code on GitHub', href: 'https://github.com/Heng-YiLin/CausalGUI' },
     ],
   },
   {
     id: 'how-buddy',
+    of: 'buddy',
     kind: 'build',
     title: 'How Buddy was built',
     label: 'Buddy',
@@ -263,6 +268,7 @@ export const builds = [
   },
   {
     id: 'how-fitquest',
+    of: 'fitquest',
     kind: 'build',
     title: 'How Fit-Quest was built',
     label: 'Fit-Quest',
@@ -278,6 +284,7 @@ export const builds = [
   },
   {
     id: 'how-blockchain',
+    of: 'blockchain',
     kind: 'build',
     title: 'How Blockchain Buster was built',
     label: 'Blockchain Buster',

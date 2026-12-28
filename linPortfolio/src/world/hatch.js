@@ -3,7 +3,7 @@
 import { Group } from 'three'
 import { belt } from './factory.js'
 import { box, clay, cyl, paint } from './kit.js'
-import { HOLES, LIFT, LINE_Z, PITCH_DOWN, RAMP, liftAt, slopeY } from './descent.js'
+import { HOLES, LIFT, LINE_Z, PITCH_DOWN, RAMP, liftAt, liftSlot, slopeY } from './descent.js'
 
 const PIT = 0.5 // as deep as the lifted floor is thick (lift.js, THICK)
 export function lapsRamp(len, from) {
@@ -21,21 +21,29 @@ export function lapsRamp(len, from) {
   turn.position.set(RAMP.x, slopeY(from) + 0.24, from)
   return turn
 }
-// two boxes on the lift's floor
+// the lift's floor, and its three boxes
 export function liftCar() {
   const car = new Group()
   car.userData.live = true
   car.add(box(LIFT.w - 0.06, 0.04, LIFT.d - 0.06, clay(0x9aa2ab), { pos: [0, 0, 0] }))
-  const load = new Group()
-  load.userData.live = true
-  for (const x of [-0.19, 0.19]) {
-    load.add(box(0.26, 0.2, 0.24, paint(0xc9b48f), { pos: [x, 0.12, 0] }))
-    const tape = box(0.06, 0.006, 0.244, clay(0x6f6250), { pos: [x, 0.222, 0], shadow: false })
+  const load = [0, 1, 2].map((i) => {
+    const b = new Group()
+    b.userData.live = true
+    b.position.set(liftSlot(i) - LIFT.x, 0.02, 0)
+    b.rotation.y = -Math.PI / 2 // as it rides off, along -x
+    b.add(box(0.26, 0.2, 0.24, paint(0xc9b48f), { pos: [0, 0.1, 0] }))
+    const tape = box(0.06, 0.006, 0.244, clay(0x6f6250), { pos: [0, 0.202, 0], shadow: false })
     tape.userData.noEdges = true
-    load.add(tape)
-  }
-  car.add(load)
-  return { car, load }
+    b.add(tape)
+    car.add(b)
+    return b
+  })
+  const setLoad = (k) =>
+    load.forEach((b, i) => {
+      b.visible = k(i) > 0
+      b.scale.setScalar(Math.max(0.001, k(i)))
+    })
+  return { car, setLoad }
 }
 
 export function hatch() {
@@ -77,16 +85,16 @@ export function hatch() {
   flat.rotation.y = -Math.PI / 2
   flat.position.set(RAMP.x, 0, (RAMP.z0 + LINE_Z + 0.18) / 2)
   g.add(flat, lapsRamp(run - 0.04, RAMP.z0))
-  const { car, load } = liftCar()
+  const { car, setLoad } = liftCar()
   car.position.set(LIFT.x, 0, LIFT.z)
   g.add(car)
   return {
     group: g,
     live(T) {
-      const { y, loaded } = liftAt(T)
+      const { y, load } = liftAt(T)
       car.position.y = y
       car.visible = y > -0.8 // under the pit's bottom by then
-      load.visible = loaded
+      setLoad(load)
     },
   }
 }

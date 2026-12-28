@@ -54,19 +54,23 @@ if (matchMedia('(pointer: coarse)').matches) {
 /* ---- previous / next at the foot of each entry ---- */
 
 const all = [...items, ...builds]
-const order = all.map((i) => i.id)
+// the stations below the lab go round among themselves, so Next never leaves the room
+const ring = (id) => (builds.some((b) => b.id === id) ? builds : items).map((i) => i.id)
+const beside = (id, by) => {
+  const r = ring(id)
+  return r[(r.indexOf(id) + by + r.length) % r.length]
+}
 const titles = Object.fromEntries(all.map((i) => [i.id, i.title]))
 
 for (const art of document.querySelectorAll('#entries .entry')) {
-  const i = order.indexOf(art.dataset.id)
-  if (i < 0) continue
-  const prev = order[(i - 1 + order.length) % order.length]
-  const next = order[(i + 1) % order.length]
+  const item = all.find((i) => i.id === art.dataset.id)
+  if (!item) continue
+  const prev = beside(item.id, -1)
+  const next = beside(item.id, 1)
   const foot = document.createElement('div')
   foot.className = 'entry-foot'
   // an interest (and Boeing, title and dates only) is a line or two: its foot leads on to
   // the projects, in the same list as the intro card's
-  const item = all[i]
   if (item.kind === 'hobby' || item.id === 'boeing') {
     const more = document.createElement('nav')
     more.className = 'more'
@@ -98,10 +102,8 @@ document.addEventListener('keydown', (e) => {
   if (!body.dataset.open || body.dataset.mode !== 'world') return
   if (e.target.closest?.('input, textarea, [contenteditable]')) return
   if (e.key !== '[' && e.key !== ']') return
-  const i = order.indexOf(body.dataset.open)
-  if (i < 0) return
-  const id = order[(i + (e.key === ']' ? 1 : -1) + order.length) % order.length]
-  location.replace(`#/${id}`)
+  if (!titles[body.dataset.open]) return
+  location.replace(`#/${beside(body.dataset.open, e.key === ']' ? 1 : -1)}`)
 })
 
 /* ---- phones: drag the bottom sheet down by its bar to close it ---- */

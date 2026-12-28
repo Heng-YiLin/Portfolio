@@ -54,7 +54,7 @@ import { ZONE } from './lift.js'
 import { LINE_Z, RAMP, RIDE_LEN, rideAt } from './descent.js'
 
 export const BELT = { w: 0.36, h: 0.24 } // tread width; tread top height
-const SPEED = 0.6 // belt speed, world units a second
+export const SPEED = 0.6 // belt speed, world units a second
 const TILE = 0.12 // tread slat pitch
 const R = 0.3 // corner radius on the main line
 
@@ -102,7 +102,7 @@ const turnTo = (a, b, k) => a + (mod(b - a + Math.PI, Math.PI * 2) - Math.PI) * 
 
 // A polyline in the floor plane with its right-angle corners rounded to radius r.
 // at(s) gives the point and heading at distance s; total is its length.
-function polyPath(pts, r = 0) {
+export function polyPath(pts, r = 0) {
   const segs = []
   const dir = (a, b) => {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -257,13 +257,13 @@ function railRuns(len, gaps) {
 }
 
 // a group built along +x, placed at (x, z) running along (dx, dz)
-const along = (o, x, z, dx, dz) => {
+export const along = (o, x, z, dx, dz) => {
   o.position.set(x, 0, z)
   o.rotation.y = Math.atan2(-dz, dx)
   return o
 }
 
-function beltBetween(a, b, opts) {
+export function beltBetween(a, b, opts) {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1])
   return along(belt(len, opts), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (b[0] - a[0]) / len, (b[1] - a[1]) / len)
 }
@@ -322,7 +322,7 @@ function bendTread(r, a0, a1, y) {
   top.userData.noEdges = true
   return top
 }
-function bend(r, a0, a1, P) {
+export function bend(r, a0, a1, P) {
   const g = new Group()
   const { w, h } = BELT
   const ri = r - w / 2
@@ -516,7 +516,7 @@ function scanner() {
 }
 
 // the pusher at a branch: a housing beside the main line, opposite the spur
-function pusherHousing() {
+export function pusherHousing() {
   const g = new Group()
   g.add(rbox(0.3, 0.16, 0.14, 0.02, bodyMat, { pos: [0, BELT.h + 0.04, -0.02] }))
   g.add(box(0.05, BELT.h - 0.04, 0.05, leg, { pos: [0, (BELT.h - 0.04) / 2, -0.02] }))
@@ -2288,17 +2288,9 @@ export function createFactory({ ink }) {
     loadPhase(id) {
       return mod(loadAt(id), CYCLE)
     },
-    // how far along the belt down (descent.js) each box is at T, for the room below
-    downAt(T) {
-      const out = []
-      const cyc = Math.floor(T / CYCLE)
-      for (const cy of [cyc - 1, cyc])
-        for (let i = 0; i < DOWN; i++) {
-          const d = HEAD + (T - cy * CYCLE - T_OPEN + (i + 1) * GAP - WALK) * SPEED - RAMP_S
-          if (d > 0 && d < RIDE_LEN) out.push(d)
-        }
-      return out
-    },
+    // when, in a cycle's time, each box for the room below turns onto the belt down
+    // (below/lines.js takes it from there)
+    rampFrom: Array.from({ length: DOWN }, (_, i) => T_OPEN - (i + 1) * GAP + WALK + (RAMP_S - HEAD) / SPEED),
     stationWorker: (id) => stations.find((x) => x.id === id).wk,
     decks: [[DOCK.x - 0.27, DOCK.z, 0.5, 1.3, 0.05]], // raised floors people step onto: the dock plate
     truckNow: () => ({ ...tposes[1], delta: +((tposes[1].delta * 180) / Math.PI).toFixed(1) }), // dev
