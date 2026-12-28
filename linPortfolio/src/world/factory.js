@@ -199,6 +199,8 @@ const darkMat = clay(0x3b4148)
 // every belt shares one tread texture; the frame loop scrolls it
 const tread = treadTexture()
 const treadMat = textured(tread)
+// the slats, run units along: the lab's clock sets them, and a floor below that moves its own line (below/site.js)
+export const scrollTread = (run) => (tread.offset.x = -mod(run / TILE, 1))
 
 // no ink on a part whose outline another already draws (the dark trim on a rail's
 // top) or that sits hidden under the belt (its bed, the legs' crossbars): at the
@@ -1821,7 +1823,7 @@ export function createFactory({ ink }) {
 
   function live(t, still = false) {
     const run = t * SPEED
-    tread.offset.x = -mod(run / TILE, 1)
+    scrollTread(run)
     batches.forEach((b) => b.begin())
     const cyc = Math.floor(t / CYCLE)
     const c = t - cyc * CYCLE

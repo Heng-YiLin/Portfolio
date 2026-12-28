@@ -55,7 +55,8 @@ if (matchMedia('(pointer: coarse)').matches) {
 
 const all = [...items, ...builds]
 // the stations below the lab go round among themselves, so Next never leaves the room
-const ring = (id) => (builds.some((b) => b.id === id) ? builds : items).map((i) => i.id)
+// (this website's has a floor of its own, and no panel: story.js)
+const ring = (id) => (builds.some((b) => b.id === id) ? builds.filter((b) => !b.story) : items).map((i) => i.id)
 const beside = (id, by) => {
   const r = ring(id)
   return r[(r.indexOf(id) + by + r.length) % r.length]

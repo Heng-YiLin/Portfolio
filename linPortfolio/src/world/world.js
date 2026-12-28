@@ -856,7 +856,9 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   let content = worldBox // what this level's overview fits
   const origin = new Vector3() // where this level stands (the room is off to one side)
   const ride = { to: 'lab', p: 0, hand: null, rest: null } // hand: where the levels rail holds it; rest: the room's view to ride to or from
-  let below = null
+  let below = null // the floor in view down there: one of `rooms`
+  let want = 'below' // and the one asked for: 'below' (every project) or 'site' (this website)
+  const rooms = {}
   let belowT = 0
   let beat = 0
   const lastCam = camera.matrixWorld.clone()
@@ -1031,6 +1033,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, local(e))
     tween = null
+    follow = null
     if (e.pointerType === 'mouse' && e.button === 1) {
       e.preventDefault()
       // turn about the floor point at the centre; never below 15 degrees, unless a
@@ -1109,6 +1112,8 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     (e) => {
       if (focused) return
       e.preventDefault()
+      if (level === 'below' && below.solo && !e.ctrlKey) return // the wheel steps through the story (story.js); a pinch still zooms
+      follow = null
       endIntro()
       markMoved()
       tween = null
@@ -1316,12 +1321,10 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   let loading = null
   // fetch and build the room; the lab stays as it is until it's ready
   function loadBelow() {
-    loading ??= import('./below/below.js')
-      .then((m) => {
-        below = m.createBelow(factory.rampFrom)
-        below.origin = m.ORIGIN
-        below.setNight(nightK, scene.background)
-        belowLabels = below.entries.map((e) => ({ id: e.id, x: 0, y: 0 }))
+    loading ??= Promise.all([import('./below/below.js'), import('./below/site.js'), import('./below/room.js')])
+      .then(([a, b, { ORIGIN }]) => {
+        makeFloor = { below: () => a.createBelow(factory.rampFrom), site: () => b.createSite(), origin: ORIGIN }
+        if (level === 'lab') enterFloor()
         dirty = true
       })
       .catch((err) => {
@@ -1335,6 +1338,96 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
         onLift?.(null, true)
       })
     return loading
+  }
+  let makeFloor = null
+  // the floor asked for is the one in view, built the first time it's needed
+  function enterFloor() {
+    if (!rooms[want]) {
+      rooms[want] = makeFloor[want]()
+      rooms[want].origin = makeFloor.origin
+      rooms[want].setNight(nightK, scene.background)
+    }
+    below = rooms[want]
+    below.go?.(storyStep, still())
+    belowLabels = below.entries.filter((e) => e.anchor).map((e) => ({ id: e.id, anchor: e.anchor, x: 0, y: 0 }))
+    shadeAll = 3
+  }
+  // from one floor down there to the other: this one goes up out of view, and the next
+  // comes up after it (or down, going back up a floor)
+  let switching = 0
+  function switchFloor() {
+    if (!makeFloor) return // still loading: it opens on the floor asked for
+    clearTimeout(switching)
+    follow = null
+    const way = want === 'site' ? -1 : 1
+    const slide = (k) => {
+      const st = stateOf({ target: view.target.clone().addScaledVector(up, way * k * view.half), half: view.half })
+      return st
+    }
+    const swap = () => {
+      switching = 0
+      enterFloor()
+      content = below.box
+      setHovered(null)
+      if (ride.p === 1 && ride.to === 'below') {
+        setAngles(YAW, PITCH)
+        resizeLimits()
+        const to = belowFit() ?? overview
+        view.half = to.half
+        view.target.copy(to.target).addScaledVector(up, -way * 0.35 * to.half)
+        apply()
+        goTo(to, 0.7, easeOut)
+      } else {
+        resizeLimits()
+        ride.rest = { ...stateOf(overview), yaw: YAW, pitch: PITCH }
+      }
+      canvas.style.opacity = ''
+      canvas.style.transition = still() ? '' : 'opacity 260ms'
+      if (level === 'below' && ride.p === 1) canvas.style.pointerEvents = ''
+      dirty = true
+    }
+    if (still()) return swap()
+    canvas.style.pointerEvents = 'none'
+    canvas.style.transition = 'opacity 200ms'
+    canvas.style.opacity = '0'
+    if (ride.p === 1) goTo(slide(0.35), 0.25, (k) => k * k)
+    switching = setTimeout(swap, 210)
+  }
+  // The step of a floor's story on show (below/site.js): the camera goes along with what
+  // moves, easing from where it stands to where the step is best seen
+  let storyStep = -1
+  let follow = null
+  function setStep(i) {
+    storyStep = i
+    if (want !== 'site' || below !== rooms.site || !below || switching) return
+    const off = below.go(i, still())
+    dirty = true
+    follow = null
+    if (level !== 'below' || ride.p < 1) return
+    const to = stateOf(belowFit() ?? overview)
+    if (!off) return goTo(to, 1.1, easeInOut)
+    tween = null
+    const from = stateOf(view)
+    const a = below.follow().at.clone()
+    follow = { from, to, a, b: null }
+  }
+  function stepFollow() {
+    if (!follow) return
+    const { at, k } = below.follow()
+    const { from, to, a } = follow
+    // the view moves by what the thing has moved, and by what is left over between the
+    // two views, so it ends framed on the step
+    follow.b ??= below.stop()
+    const left = (axis) => to.pivot[axis] - from.pivot[axis] - (follow.b[axis] - a[axis])
+    pv.copy(from.pivot)
+    pv.x += at.x - a.x + left('x') * k
+    pv.z += at.z - a.z + left('z') * k
+    const out = 1 + 0.12 * Math.sin(Math.PI * k) // a little further off on the way
+    setAngles(from.yaw, from.pitch)
+    onPlane(pv, view.target)
+    view.half = (from.half + (to.half - from.half) * k) * out
+    apply()
+    if (k >= 1) follow = null
   }
   function swapLevel(to) {
     setHovered(null)
@@ -1361,6 +1454,8 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   // the station down there whose panel is open: the camera goes to it once it's down
   let belowFocus = null
   const belowFit = () => {
+    const at = below?.focusBox?.()
+    if (at) return fit(at, viewArea('step'), 1.12)
     const e = belowFocus && below?.entries.find((x) => x.id === belowFocus)
     return e ? fit(e.bounds, viewArea('focus'), 1.65) : null
   }
@@ -1376,7 +1471,8 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   }
   function stepRide(dt, still) {
     if (level === 'lab') {
-      if (ride.to !== 'below' || !below || tween || !builds.done) return
+      if (ride.to !== 'below' || !makeFloor || tween || !builds.done) return
+      enterFloor()
       ride.p = still ? 1 : 0
       swapLevel('below')
       if (still) {
@@ -1408,7 +1504,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     // looking down on it, the lab would hide the room it hangs over: it fades out
     const over = 1 - smooth(0.75, 1.05, view.pitch)
     const round = Math.max(0, 1 - p / 0.4)
-    const zone = (1 - 0.3 * smooth(0.5, 1, p)) * (1 - e + e * over)
+    const zone = (1 - 0.3 * smooth(0.5, 1, p)) * (1 - e + e * over) * (below.solo ? 1 - smooth(0.55, 1, p) : 1)
     overlay.set('round', round, 0, size)
     overlay.set('zone', zone, 3.2 * smooth(0.2, 1, p), size)
     // up, out of focus and seen from the same place: drawn every other frame, the last
@@ -1459,7 +1555,13 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     scene.background = bg
     renderer.setClearColor(0x000000, 1)
   }
-  function setLevel(to) {
+  // to: 'lab', or the floor to be on
+  function setLevel(name) {
+    const to = name === 'lab' ? 'lab' : 'below'
+    if (to === 'below' && want !== name) {
+      want = name
+      if (level === 'below') switchFloor()
+    }
     if (ride.to === to) return
     ride.to = to
     endIntro()
@@ -1471,6 +1573,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
         goTo(zoneState(), 0.8)
       }
     } else if (level === 'lab' && !focused) goTo(labView, 0.6)
+    follow = null
     canvas.style.pointerEvents = level === 'lab' && to === 'lab' ? '' : 'none' // nothing to grab until it has arrived
     pointers.clear()
     drag = null
@@ -1490,9 +1593,10 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       e.ink.opacity = 0.7 + e.hover * 0.3
     }
     below.update(belowT, still, factory.clock(t))
+    stepFollow()
     beat = (beat + 1) % 4
-    belowLabels.forEach((l, i) => {
-      proj.copy(below.entries[i].anchor).project(camera)
+    belowLabels.forEach((l) => {
+      proj.copy(l.anchor).project(camera)
       l.x = (proj.x * 0.5 + 0.5) * size.w
       l.y = (-proj.y * 0.5 + 0.5) * size.h
     })
@@ -1549,6 +1653,11 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     if (builds.done && visitorCount !== undefined && !factory.arrivals.started()) {
       factory.arrivals.start(visitorCount, t, still)
       dirty = true
+    }
+    // the lab is out of sight from a floor of its own: nothing up there needs moving or drawing
+    if (level === 'below' && below.solo && ride.p === 1 && ride.hand === null) {
+      if (!still || dirty) frameBelow(dt, still)
+      return
     }
     if (still) {
       for (const e of entries) {
@@ -1635,7 +1744,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
 
   return {
     // a drag, pinch or fly-to in progress (main.js keeps the labels up meanwhile)
-    busy: () => !!tween || pointers.size > 0 || (level === 'below' ? ride.p < 1 : ride.to === 'below'),
+    busy: () => !!tween || !!follow || !!switching || pointers.size > 0 || (level === 'below' ? ride.p < 1 : ride.to === 'below'),
     focus(id) {
       if (!byId[id]) {
         // a station in the room below
@@ -1643,7 +1752,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
         factory.setFocus(null)
         belowFocus = id
         endIntro()
-        if (level === 'below' && ride.p === 1 && ride.to === 'below') goTo(belowFit() ?? overview, 1.2, easeInOutQuint)
+        if (want === 'below' && level === 'below' && ride.p === 1 && ride.to === 'below') goTo(belowFit() ?? overview, 1.2, easeInOutQuint)
         else setLevel('below')
         dirty = true
         return
@@ -1664,8 +1773,9 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       if (level === 'lab' || (was && ride.p === 1 && ride.to === 'below')) goTo(overview, 1.2, easeInOutQuint)
     },
     setHovered,
-    // go to the room 'below', or back up to the 'lab'
+    // go to the room 'below', to this website's own floor ('site'), or back up to the 'lab'
     level: setLevel,
+    step: setStep,
     // the levels rail has hold of the lift: 0 to 1, or null to let it settle
     scrub(p) {
       ride.hand = p

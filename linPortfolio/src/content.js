@@ -212,15 +212,18 @@ export const builds = [
     label: 'This website',
     tag: 'From a drawing to a live site',
     short: 'How it is built and deployed',
-    body: ['This lab is a static website that builds and publishes itself: every change merged to the main branch is live a minute or so later.'],
+    body: ['This lab is a static website that builds and publishes itself: every change merged to the main branch is live about a minute later.'],
+    // DRAFT: the first card on its floor below the lab (src/story.js)
+    story: ['Every change I make to this site takes the same trip, and is live about a minute after I merge it.', 'Follow one from my editor to your screen.'],
+    // DRAFT: one machine each on that floor (src/world/below/site.js), in this order
     steps: [
-      { name: 'Design', text: 'One workshop instead of a page of cards, with a small palette and one drawing style for everything in it.' },
-      { name: 'Model', text: 'The machines and people are code: simple shapes put together in three.js, not downloaded models. The office cat is the one exception.' },
-      { name: 'Build', text: 'Vite bundles the code and writes all the text into the page, so it can be read before the 3D loads, or without it.' },
-      { name: 'Deploy', text: 'Merging a pull request to main starts a GitHub Actions workflow: a clean install from the lockfile, a Vite build, then a publish to GitHub Pages. If the build fails, the live site stays as it was.' },
-      { name: 'Live', text: 'It is static on purpose: nothing here needs a database or a login, so there is no server to run or patch. Each frame works to a budget of 80 draw calls, to keep it light enough for phones.' },
+      { name: 'Change', text: 'It starts as code on a branch of its own. The machines and people in this lab are code too: plain shapes put together in three.js, with Claude Code as a coding assistant.', why: 'The live site is never edited directly, so a half-finished idea stays out of sight.' },
+      { name: 'Check', text: 'While I work on it, the page checks itself: it warns when a truck, a drone or a person would hit something, and when a frame gets too heavy to draw.', why: 'A mistake is cheaper to find here than on the live site.' },
+      { name: 'Merge', text: 'A pull request shows the whole change in one place. Merging it into the main branch is what publishes it.', why: 'There are no files to upload by hand, and no steps to remember.' },
+      { name: 'Build', text: 'GitHub Actions starts a clean machine, installs the exact package versions in the lockfile, and runs Vite, which bundles the code and writes all the text into the page.', why: 'If this step fails, nothing is published and the live site stays as it was.' },
+      { name: 'Publish', text: 'The finished files are handed to GitHub Pages, which serves them to everyone.', why: 'It is static on purpose: nothing here needs a database or a login, so there is no server to run or patch.' },
+      { name: 'Live', text: 'Your browser shows the words first, then builds the lab behind them. Without 3D, the same words are laid out as a plain page.', why: 'Each frame works to a budget of 80 draw calls, to keep it light enough for phones.' },
     ],
-    points: ['In development the page checks itself: it warns when a frame goes over that budget, and when trucks, cars or drones would hit something.', 'Built with Claude Code as a coding assistant, on feature branches merged through pull requests.'],
     stack: ['JavaScript', 'three.js', 'GLSL', 'Vite', 'GitHub Actions', 'GitHub Pages'],
     links: [
       { label: 'Code on GitHub', href: 'https://github.com/Heng-YiLin/Portfolio' },

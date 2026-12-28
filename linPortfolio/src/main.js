@@ -6,6 +6,7 @@ import { esc } from './entries.js'
 import { createLoop } from './loop.js'
 import { countEntry, loadAnalytics } from './analytics.js'
 import { createLoader } from './loader.js'
+import { createStory } from './story.js'
 
 const body = document.body
 const entriesEl = document.getElementById('entries')
@@ -63,7 +64,7 @@ const indexRows = [...indexMenu.querySelectorAll('.index-items li')].map((li, k)
   const tools = [...(i.stack ?? []), ...(i.id === 'work' ? skills.flatMap((s) => s.text.split(', ')) : [])]
   const more = [
     ...jobs.flatMap((e) => [e.role, e.org, e.title, e.issuer, ...(e.points ?? [])]),
-    ...(i.steps ?? []).flatMap((r) => [r.name, r.text]),
+    ...(i.steps ?? []).flatMap((r) => [r.name, r.text, r.why]),
     ...(i.list ?? []).flatMap((r) => [r.brand, r.name]),
     ...(i.id === 'work' ? ['volunteering'] : []),
     ...(i.id === 'henry' ? ['contact email linkedin github books', ...books.flatMap((b) => [b.title, b.author])] : []),
@@ -243,31 +244,54 @@ function close() {
   back?.focus({ preventScroll: true })
 }
 
-/* ---- the two levels: the lab, and the room below it (#/below) ---- */
+/* ---- the levels: the lab, the room below it (#/below), and this website's floor ---- */
 
 const levelsEl = document.getElementById('levels')
 const levelBtns = [...levelsEl.querySelectorAll('button')]
 const THUMB = 28 // the handle's height, as in style.css
+const LEVELS = ['lab', 'below', 'site'] // top to bottom, evenly spaced on the rail
+const ROUTES = { lab: null, below: 'below', site: 'how-site' }
+const railAt = (to) => LEVELS.indexOf(to) / (LEVELS.length - 1)
+// below: anywhere under the lab. `data-floor` says which floor, when it isn't the room
 const isBelow = () => body.dataset.level === 'below'
+const levelNow = () => body.dataset.floor ?? body.dataset.level ?? 'lab'
+let stepping = 0
 // quiet: something else is about to be announced
 function setLevel(to, quiet) {
-  if (isBelow() === (to === 'below')) return
-  if (to === 'below') body.dataset.level = 'below'
-  else delete body.dataset.level
+  const from = levelNow()
+  if (from === to) return
+  if (to === 'lab') delete body.dataset.level
+  else body.dataset.level = 'below'
+  if (to === 'site') {
+    body.dataset.floor = 'site'
+    story.reset()
+  } else delete body.dataset.floor
   for (const b of levelBtns) {
     if (b.dataset.to === to) b.setAttribute('aria-current', 'true')
     else b.removeAttribute('aria-current')
   }
   cardB = undefined
   if (idle) setIdle(false) // the room's labels stay up
+  // between two floors nothing lifts, so the handle glides there by itself
+  if (from !== 'lab' && to !== 'lab') {
+    clearTimeout(stepping)
+    levelsEl.classList.add('gliding')
+    stepping = setTimeout(() => levelsEl.classList.remove('gliding'), 450)
+    setThumb(railAt(to))
+  }
   world?.level(to)
   if (!quiet) announce(to === 'below' ? 'Below the lab' : 'Showing the whole workshop')
 }
 const goLevel = (to) => {
-  if ((to === 'below') !== isBelow()) go(to === 'below' ? 'below' : null)
+  if (to !== levelNow()) go(ROUTES[to])
 }
+const story = createStory(document.getElementById('story'), byId['how-site'], {
+  onStep: (i) => world?.step(i),
+  announce,
+  active: () => levelNow() === 'site' && body.dataset.mode === 'world' && !current,
+})
 // The levels rail: click a stop, scroll over it, or drag the handle, which carries
-// the lab up and down with it; let go and it settles on the nearer level.
+// the lab up and down with it; let go and it settles on the nearest level.
 const setThumb = (p) => levelsEl.style.setProperty('--p', p.toFixed(4))
 let scrub = null
 let scrubbed = false // a drag just ended: the click that follows it isn't one
@@ -286,11 +310,11 @@ addEventListener('pointermove', (e) => {
     scrub.on = true
     levelsEl.setPointerCapture(e.pointerId)
     levelsEl.classList.add('dragging')
-    goLevel('below') // from the lab: the room has to be there to lift off
+    if (!isBelow()) goLevel('below') // from the lab: the room has to be there to lift off
   }
   scrub.p = Math.min(1, Math.max(0, scrub.from + dy / scrub.travel))
   setThumb(scrub.p)
-  world.scrub(scrub.p)
+  world.scrub(Math.min(1, scrub.p / railAt('below')))
 })
 for (const type of ['pointerup', 'pointercancel'])
   addEventListener(type, (e) => {
@@ -302,29 +326,41 @@ for (const type of ['pointerup', 'pointercancel'])
     setTimeout(() => (scrubbed = false))
     levelsEl.classList.remove('dragging')
     world.scrub(null)
-    goLevel(p > 0.5 ? 'below' : 'lab')
+    const to = LEVELS[Math.round(p * (LEVELS.length - 1))]
+    if (to === levelNow()) setThumb(railAt(to))
+    goLevel(to)
   })
 levelsEl.addEventListener('click', (e) => {
   const b = e.target.closest('button')
   if (b && !scrubbed) goLevel(b.dataset.to)
 })
+// one level for each push of the wheel, not for each of its events
+let railWheel = 0
 levelsEl.addEventListener('wheel', (e) => {
   e.preventDefault()
-  if (Math.abs(e.deltaY) > 4) goLevel(e.deltaY > 0 ? 'below' : 'lab')
+  const now = performance.now()
+  if (Math.abs(e.deltaY) < 4 || now - railWheel < 700) return
+  const to = LEVELS[LEVELS.indexOf(levelNow()) + Math.sign(e.deltaY)]
+  if (!to) return
+  railWheel = now
+  goLevel(to)
 }, { passive: false })
 levelsEl.addEventListener('keydown', (e) => {
-  const to = { ArrowDown: 'below', ArrowUp: 'lab' }[e.key]
+  const by = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+  const to = by && LEVELS[LEVELS.indexOf(levelNow()) + by]
+  if (by) e.preventDefault()
   if (!to) return
-  e.preventDefault()
   levelBtns.find((b) => b.dataset.to === to).focus()
   goLevel(to)
 })
 // fetch the room a moment before it's asked for
 for (const type of ['pointerenter', 'focusin']) levelsEl.addEventListener(type, () => world?.preload())
 // p: how far the lab has lifted off the room, 0 to 1; null once it's back down
+let lastFloor = 'below' // the one being left, on the way back up
 function placeLift(p, failed) {
   const riding = p !== null && p < 1
-  if (!scrub?.on) setThumb(p ?? 0)
+  if (!scrub?.on) setThumb((p ?? 0) * railAt(isBelow() ? levelNow() : lastFloor))
+  if (isBelow()) lastFloor = levelNow()
   if (body.hasAttribute('data-riding') !== riding) body.toggleAttribute('data-riding', riding)
   if (failed) {
     go(null)
@@ -349,6 +385,12 @@ function route() {
     close()
     setTitle(id)
     setLevel('below')
+  } else if (id === 'how-site') {
+    // its own floor, not a panel
+    close()
+    setTitle(id)
+    setLevel('site', true)
+    announce(`${byId[id].title}. ${byId[id].story.join(' ')}`)
   } else if (id && byId[id] && id !== 'up') open(id)
   else {
     if (isBelow()) setTitle(null)
@@ -372,6 +414,8 @@ function go(id) {
     return
   }
   if (id === 'up') return go(null)
+  // from one floor to the other: in place, so closing it still goes back to the lab
+  if (!current && isBelow() && (id === 'below' || id === 'how-site')) return location.replace(`#/${id}`)
   if (!current) {
     pushedFromOverview = true
     pushedLevel = id === 'below' || byId[id]?.kind === 'build' ? 'below' : undefined
@@ -556,6 +600,13 @@ function viewArea(kind) {
   const H = innerHeight
   const carded = body.dataset.intro !== 'off' && !isBelow() // the intro card is up
   // the room sits under the lifted lab
+  if (levelNow() === 'site') {
+    // beside the story's card, or above it on a phone
+    const r = document.getElementById('story').getBoundingClientRect()
+    if (W < 760 && H > W) return { x: 8, y: HUD, w: W - (kind === 'step' ? 84 : 16), h: Math.max(120, r.top - HUD - 8) } // a step keeps clear of most of the rail
+    const x = kind === 'step' ? r.right + 24 : r.right * 0.72 // the whole floor: its left corner clears the card's top
+    return { x, y: HUD, w: Math.max(160, W - x - (W < 760 ? 16 : 104)), h: H - HUD - 24 }
+  }
   if (isBelow() && kind === 'overview') return { x: W < 760 ? 12 : 72, y: H * 0.4, w: W - (W < 760 ? 24 : 144), h: H * 0.55 }
   if (kind === 'overview') {
     // room for the labels' chips round the edges (they hang above and beside objects)
@@ -805,7 +856,7 @@ async function start() {
     night: isNight(),
     cubeEl: document.getElementById('view-cube'),
     // a tap that only woke the faded labels opens nothing
-    onSelect: (id) => !takeSwallowed() && go(id),
+    onSelect: (id) => !takeSwallowed() && (id.startsWith('step:') ? story.go(+id.slice(5) + 1) : go(id)),
     onBackground: () => !takeSwallowed() && current && go(null),
     onHover: hoverTag,
     onFrame: placeTags,
@@ -826,9 +877,12 @@ async function start() {
   }).observe(body, { attributes: true, attributeFilter: ['data-intro'] })
   if (import.meta.env.DEV) window.__world = world // for screenshots and checks in dev
   // an entry opened while the world was loading stays as it is: only the camera catches up
-  if (isBelow()) world.level('below')
+  if (isBelow()) {
+    world.step(story.step)
+    world.level(levelNow())
+  }
   if (current) world.focus(current)
-  else route()
+  else if (!isBelow()) route()
 }
 
 if (!new URLSearchParams(location.search).has('list') && webgl()) {

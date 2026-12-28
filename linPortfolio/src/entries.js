@@ -58,7 +58,7 @@ function extras(item, base) {
   const pair = pairHTML(item)
   if (item.links || pair) html += linksHTML(item.links ?? [], base, pair)
   if (item.shots) html += item.shots.map((s) => shotHTML(s, base)).join('')
-  if (item.steps) html += `<ul class="steps">${item.steps.map((x) => `<li><strong>${esc(x.name)}</strong><span>${esc(x.text)}</span></li>`).join('')}</ul>`
+  if (item.steps) html += `<ul class="steps">${item.steps.map((x) => `<li><strong>${esc(x.name)}</strong><span>${esc(x.text)}${x.why ? ` ${esc(x.why)}` : ''}</span></li>`).join('')}</ul>`
   if (item.points) html += `<ul class="job-points">${item.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
   if (item.experienceId) {
     const job = experience.find((e) => e.id === item.experienceId)

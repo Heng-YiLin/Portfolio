@@ -99,6 +99,7 @@
       <span class="levels-rail" aria-hidden="true"><i class="levels-thumb"></i></span>
       <button type="button" data-to="lab" aria-current="true">Lab</button>
       <button type="button" data-to="below" aria-label="Below the lab">Below</button>
+      <button type="button" data-to="site" aria-label="How this website was built">Website</button>
     </nav>
 
     <main>
@@ -137,7 +138,8 @@
       <p class="hint">Drag to look around. Click anything to zoom in.</p>
       <!-- DRAFT copy: what the room below the lab is, while no station is open -->
       <div class="room-note"><strong>How the projects were built</strong><span>Pick one to see its steps.</span></div>
-
+      <!-- this website's own floor, a step at a time (src/story.js) -->
+      <section id="story" class="story" aria-label="How this website was built, step by step"></section>
 
       <!-- every entry is in the page; in the world only the open one shows, in the panel -->
       <section id="entries" class="entries" aria-label="Projects and interests" tabindex="-1">
