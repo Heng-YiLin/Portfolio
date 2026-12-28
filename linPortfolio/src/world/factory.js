@@ -1352,7 +1352,7 @@ export function createFactory({ ink }) {
   wheels.group.userData.noIntro = true // each wheel takes its truck's own scale in the intro (live)
   const truckM = new Matrix4()
   const wheelM = new Matrix4()
-  const flats = batch(flatGeo, clay(0xb9a48a), N * 5, ink)
+  const flats = batch(flatGeo, parcelMat, N * 5, ink)
   const blocks = batch(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), clay(0xe3e7ec), N + 1 + PADS.length, ink) // parts, the letter
   const rounds = batch(new CylinderGeometry(1, 1, 1, 14).translate(0, 0.5, 0), clay(0x7f8a98), N + N + PADS.length + 1, ink) // parts, the pushers' rods
   const paddles = batch(paddleGeo, vcMat, N + PADS.length + 1, ink) // and the pads', and the ramp's
