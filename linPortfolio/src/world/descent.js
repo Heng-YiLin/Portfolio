@@ -1,6 +1,7 @@
 // The way between the lab and the room below it: a ramp with one of the belts running
 // down it, and a goods lift. Both levels draw their own part from the measures and the
-// timing here, on the factory's clock (T), so a box that leaves the lab arrives below.
+// timing here, on the factory's clock (T). Each basement has its own of both, straight
+// under the lab's (below/floor.js).
 // Everything is in the lab's coordinates; y 0 is the lab's floor.
 
 export const DROP = 2.3 // the room's ground, under the lab's floor
@@ -26,10 +27,8 @@ export function rideAt(s) {
   return { y: BELT_H + slopeY(z), z, pitch: PITCH_DOWN }
 }
 
-// The goods lift, in front of the office: down with three boxes, up with none. It stops
-// with its floor level with the room's belts, and the boxes ride straight off it
-// (below/lines.js), one every LIFT_GAP from LIFT_OUT. One trip a truck cycle, so each
-// station below gets one package a cycle: two by the ramp, three by the lift.
+// The goods lift, in front of the office: down with three boxes, up with none, one trip
+// a truck cycle. The boxes ride off it one every LIFT_GAP from LIFT_OUT.
 export const LIFT = { x: 0.9, z: 1.72, w: 0.9, d: 0.5 }
 const LIFT_CYCLE = 32 // the factory's CYCLE
 export const LIFT_OUT = 8.6

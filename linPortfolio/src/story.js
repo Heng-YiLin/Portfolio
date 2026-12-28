@@ -1,32 +1,51 @@
-// A project's story on its own floor below the lab: a card with one step at a time, and
-// the ways through it. The floor itself is src/world/below/site.js; the words are the
-// entry's `story` and `steps` in content.js, the same ones the text page shows.
+// How a project was built, in its basement: a card with one step at a time, and the ways
+// through it. The machines are src/world/below/machines.js; the words are the entry's
+// `story` and `steps` in content.js, the same ones the text page shows.
 import { esc } from './entries.js'
 
-export function createStory(el, item, { onStep, announce, active }) {
-  const { story, steps, links } = item
+export function createStory(el, builds, { onStep, announce, active }) {
   const link = (l) => `<a class="btn" href="${esc(l.href)}" target="_blank" rel="noreferrer">${esc(l.label)}</a>`
-  // every step is laid out in the same place, so the card keeps one size
-  el.innerHTML = `
+  // each card is one size: its steps are all laid out in the same place
+  const html = (item) => {
+    const { story, steps, links = [] } = item
+    const after = builds[(builds.indexOf(item) + 1) % builds.length]
+    const about = item.of ? `<a class="btn" href="#/${item.of}">About the project</a>` : ''
+    return `
     <div class="story-steps">
-      <div class="story-step"><h2 class="story-title">${esc(item.title)}</h2>${story.map((p) => `<p>${esc(p)}</p>`).join('')}</div>
+      <div class="story-step"><h2 class="story-title">${esc(item.title)}</h2>${story.map((p) => `<p>${esc(p)}</p>`).join('')}${about && `<p class="story-links">${about}</p>`}</div>
       ${steps
-        .map((s, i) => `<div class="story-step"><h2 class="story-title">${esc(s.name)}</h2><p>${esc(s.text)}</p><p class="story-why">${esc(s.why)}</p>${i === steps.length - 1 ? `<p class="story-links">${links.map(link).join('')}</p>` : ''}</div>`)
+        .map((s, i) => `<div class="story-step"><h2 class="story-title">${esc(s.name)}</h2><p>${esc(s.text)}</p><p class="story-why">${esc(s.why)}</p>${i === steps.length - 1 && links.length ? `<p class="story-links">${links.map(link).join('')}</p>` : ''}</div>`)
         .join('')}
     </div>
-    <ol class="story-bar" aria-label="Steps">${steps.map((s, i) => `<li><button type="button" data-step-to="${i + 1}">${esc(s.name)}</button></li>`).join('')}</ol>
+    <ol class="story-bar" aria-label="Steps" style="--n: ${steps.length}">${steps.map((s, i) => `<li><button type="button" data-step-to="${i + 1}">${esc(s.name)}</button></li>`).join('')}</ol>
     <div class="story-nav">
       <button type="button" class="btn story-back">Back</button>
       <button type="button" class="btn btn-primary story-next">Start</button>
-      <a class="story-all" href="#/below" data-step>All projects</a>
+      <a class="story-all" href="#/${after.id}" aria-label="Next project: ${esc(after.label)}">Next project</a>
     </div>`
-  const panes = [...el.querySelectorAll('.story-step')]
-  const dots = [...el.querySelectorAll('.story-bar button')]
-  const back = el.querySelector('.story-back')
-  const next = el.querySelector('.story-next')
-  const last = steps.length
-  let at = 0 // 0: the whole floor; then the steps
-
+  }
+  let item = null
+  let steps = []
+  let panes = []
+  let dots = []
+  let back = null
+  let next = null
+  let last = 0
+  let at = 0
+  // the card for one project, at its start
+  function load(id) {
+    item = builds.find((b) => b.id === id)
+    steps = item.steps
+    last = steps.length
+    el.innerHTML = html(item)
+    el.setAttribute('aria-label', `${item.title}, step by step`)
+    el.scrollTop = 0
+    panes = [...el.querySelectorAll('.story-step')]
+    dots = [...el.querySelectorAll('.story-bar button')]
+    back = el.querySelector('.story-back')
+    next = el.querySelector('.story-next')
+    show(0, true)
+  }
   function show(i, quiet) {
     at = Math.max(0, Math.min(last, i))
     panes.forEach((p, k) => p.classList.toggle('on', k === at))
@@ -45,12 +64,15 @@ export function createStory(el, item, { onStep, announce, active }) {
   const go = (i) => {
     if (i >= 0 && i <= last && i !== at) show(i)
   }
-  next.addEventListener('click', () => (at === last ? show(0) : go(at + 1)))
-  back.addEventListener('click', () => {
-    go(at - 1)
-    if (back.disabled) next.focus() // a disabled button would drop the focus
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('button')
+    if (!b) return
+    if (b === next) at === last ? show(0) : go(at + 1)
+    else if (b === back) {
+      go(at - 1)
+      if (back.disabled) next.focus() // a disabled button would drop the focus
+    } else go(+b.dataset.stepTo)
   })
-  dots.forEach((d) => d.addEventListener('click', () => go(+d.dataset.stepTo)))
 
   // The wheel moves one step for each push, however long a trackpad coasts on after it
   let sum = 0
@@ -79,12 +101,10 @@ export function createStory(el, item, { onStep, announce, active }) {
     e.preventDefault()
     go(at + by)
   })
-  show(0, true)
   return {
     // a machine on the floor was clicked
     go: (i) => go(i),
-    // back to the start, as someone comes in
-    reset: () => show(0, true),
+    load,
     get step() {
       return at - 1
     },

@@ -3,7 +3,7 @@
 // - previous / next links at the foot of every entry, and the projects by name on the
 //   entries with little to say
 // It reads state only from the DOM (body[data-mode], body[data-open]) and the hash.
-import { builds, items } from './content.js'
+import { items } from './content.js'
 import { projectsHTML } from './entries.js'
 
 const body = document.body
@@ -53,18 +53,14 @@ if (matchMedia('(pointer: coarse)').matches) {
 
 /* ---- previous / next at the foot of each entry ---- */
 
-const all = [...items, ...builds]
-// the stations below the lab go round among themselves, so Next never leaves the room
-// (this website's has a floor of its own, and no panel: story.js)
-const ring = (id) => (builds.some((b) => b.id === id) ? builds.filter((b) => !b.story) : items).map((i) => i.id)
+const ring = items.map((i) => i.id)
 const beside = (id, by) => {
-  const r = ring(id)
-  return r[(r.indexOf(id) + by + r.length) % r.length]
+  return ring[(ring.indexOf(id) + by + ring.length) % ring.length]
 }
-const titles = Object.fromEntries(all.map((i) => [i.id, i.title]))
+const titles = Object.fromEntries(items.map((i) => [i.id, i.title]))
 
 for (const art of document.querySelectorAll('#entries .entry')) {
-  const item = all.find((i) => i.id === art.dataset.id)
+  const item = items.find((i) => i.id === art.dataset.id)
   if (!item) continue
   const prev = beside(item.id, -1)
   const next = beside(item.id, 1)

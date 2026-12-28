@@ -14,7 +14,10 @@ const tagsEl = document.querySelector('.tags')
 const indexBtn = document.getElementById('index-toggle')
 const indexMenu = document.getElementById('index-menu')
 const statusEl = document.getElementById('status')
+// a call-out over each machine in the basements, named after its step
+const stepTags = builds.flatMap((b) => b.steps.map((s, k) => ({ id: `${b.id}:${k}`, kind: 'step', title: s.name, tag: `Step ${k + 1} of ${b.steps.length}`, floor: b.id })))
 const byId = Object.fromEntries([...items, ...builds, ...doors].map((i) => [i.id, i]))
+const kindOf = (id) => byId[id]?.kind ?? 'step'
 
 /* ---- index menu and call-out labels ---- */
 
@@ -22,14 +25,15 @@ indexMenu.querySelector('.index-items').innerHTML = [...items, ...builds]
   .map((i) => `<li><a href="#/${i.id}" data-id="${i.id}"><strong>${esc(i.title)}</strong><span>${esc(i.tag)}</span></a></li>`)
   .join('')
 
-const tags = [...items, ...builds, ...doors].map((item) => {
+const tags = [...items, ...doors, ...stepTags].map((item) => {
   const b = document.createElement('button')
   b.type = 'button'
   // projects (and Henry) are the primary call-outs; interests are quieter
   const major = item.kind !== 'hobby'
   b.className = `tag tag-${item.kind} ${major ? 'tag-major' : 'tag-minor'}`
   b.dataset.id = item.id
-  b.dataset.level = item.id === 'up' || item.kind === 'build' ? 'below' : 'lab' // shown only on its own level (CSS)
+  b.dataset.level = item.floor ?? 'lab'
+  b.hidden = !!item.floor // each level shows only its own (setLevel)
   b.innerHTML = `<span class="tag-text">${esc(item.label ?? item.title)}</span><span class="tag-line" aria-hidden="true"></span>`
   b.setAttribute('aria-label', `${item.title}: ${item.tag}`)
   tagsEl.append(b)
@@ -203,13 +207,11 @@ function announce(text) {
   requestAnimationFrame(() => (statusEl.textContent = text))
 }
 
-const backEl = entriesEl.querySelector('.panel-close .back-to')
 const loops = new Set()
 function open(id) {
   const item = byId[id]
   if (!item) return close()
-  setLevel(item.kind === 'build' ? 'below' : 'lab', true)
-  backEl.textContent = item.kind === 'build' ? 'Back to the room' : 'Back to the workshop'
+  setLevel('lab', true)
   const wasOpen = !!current
   current = id
   body.dataset.open = id
@@ -238,40 +240,42 @@ function close() {
   tags.forEach((t) => t.classList.remove('on'))
   world?.overview()
   setTitle(null)
-  announce(isBelow() ? 'Below the lab' : 'Showing the whole workshop')
+  announce('Showing the whole workshop')
   const back = opener && document.contains(opener) ? opener : null
   opener = null
   back?.focus({ preventScroll: true })
 }
 
-/* ---- the levels: the lab, the room below it (#/below), and this website's floor ---- */
+/* ---- the levels: the lab, and a basement for each project (#/how-…) ---- */
 
 const levelsEl = document.getElementById('levels')
+levelsEl.insertAdjacentHTML('beforeend', builds.map((b) => `<button type="button" data-to="${b.id}" aria-label="${esc(b.title)}">${esc(b.stop)}</button>`).join(''))
 const levelBtns = [...levelsEl.querySelectorAll('button')]
 const THUMB = 28 // the handle's height, as in style.css
-const LEVELS = ['lab', 'below', 'site'] // top to bottom, evenly spaced on the rail
-const ROUTES = { lab: null, below: 'below', site: 'how-site' }
+const FLOORS = builds.map((b) => b.id)
+const LEVELS = ['lab', ...FLOORS] // top to bottom, evenly spaced on the rail
 const railAt = (to) => LEVELS.indexOf(to) / (LEVELS.length - 1)
-// below: anywhere under the lab. `data-floor` says which floor, when it isn't the room
-const isBelow = () => body.dataset.level === 'below'
-const levelNow = () => body.dataset.floor ?? body.dataset.level ?? 'lab'
+// data-floor on the body: which basement this is, if any
+const isBelow = () => !!body.dataset.floor
+const levelNow = () => body.dataset.floor ?? 'lab'
 let stepping = 0
 // quiet: something else is about to be announced
 function setLevel(to, quiet) {
   const from = levelNow()
   if (from === to) return
-  if (to === 'lab') delete body.dataset.level
-  else body.dataset.level = 'below'
-  if (to === 'site') {
-    body.dataset.floor = 'site'
-    story.reset()
-  } else delete body.dataset.floor
+  if (to === 'lab') delete body.dataset.floor
+  else {
+    body.dataset.floor = to
+    story.load(to)
+  }
+  for (const t of tags) t.hidden = t.dataset.level !== to
+  sizes.clear() // a hidden chip measures nothing
   for (const b of levelBtns) {
     if (b.dataset.to === to) b.setAttribute('aria-current', 'true')
     else b.removeAttribute('aria-current')
   }
   cardB = undefined
-  if (idle) setIdle(false) // the room's labels stay up
+  if (idle) setIdle(false) // the steps' names stay up
   // between two floors nothing lifts, so the handle glides there by itself
   if (from !== 'lab' && to !== 'lab') {
     clearTimeout(stepping)
@@ -280,15 +284,22 @@ function setLevel(to, quiet) {
     setThumb(railAt(to))
   }
   world?.level(to)
-  if (!quiet) announce(to === 'below' ? 'Below the lab' : 'Showing the whole workshop')
+  if (!quiet) announce('Showing the whole workshop')
 }
 const goLevel = (to) => {
-  if (to !== levelNow()) go(ROUTES[to])
+  if (to !== levelNow()) go(to === 'lab' ? null : to)
 }
-const story = createStory(document.getElementById('story'), byId['how-site'], {
+const story = createStory(document.getElementById('story'), builds, {
   onStep: (i) => world?.step(i),
   announce,
-  active: () => levelNow() === 'site' && body.dataset.mode === 'world' && !current,
+  active: () => isBelow() && body.dataset.mode === 'world' && !current,
+})
+// the card's own links go through go(), so one Escape still leads back to the lab
+document.getElementById('story').addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="#/"]')
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return
+  e.preventDefault()
+  go(a.hash.slice(2))
 })
 // The levels rail: click a stop, scroll over it, or drag the handle, which carries
 // the lab up and down with it; let go and it settles on the nearest level.
@@ -310,11 +321,11 @@ addEventListener('pointermove', (e) => {
     scrub.on = true
     levelsEl.setPointerCapture(e.pointerId)
     levelsEl.classList.add('dragging')
-    if (!isBelow()) goLevel('below') // from the lab: the room has to be there to lift off
+    if (!isBelow()) goLevel(FLOORS[0]) // from the lab: a basement has to be there to lift off
   }
   scrub.p = Math.min(1, Math.max(0, scrub.from + dy / scrub.travel))
   setThumb(scrub.p)
-  world.scrub(Math.min(1, scrub.p / railAt('below')))
+  world.scrub(Math.min(1, scrub.p / railAt(FLOORS[0])))
 })
 for (const type of ['pointerup', 'pointercancel'])
   addEventListener(type, (e) => {
@@ -356,7 +367,7 @@ levelsEl.addEventListener('keydown', (e) => {
 // fetch the room a moment before it's asked for
 for (const type of ['pointerenter', 'focusin']) levelsEl.addEventListener(type, () => world?.preload())
 // p: how far the lab has lifted off the room, 0 to 1; null once it's back down
-let lastFloor = 'below' // the one being left, on the way back up
+let lastFloor = FLOORS[0] // the one being left, on the way back up
 function placeLift(p, failed) {
   const riding = p !== null && p < 1
   if (!scrub?.on) setThumb((p ?? 0) * railAt(isBelow() ? levelNow() : lastFloor))
@@ -364,7 +375,7 @@ function placeLift(p, failed) {
   if (body.hasAttribute('data-riding') !== riding) body.toggleAttribute('data-riding', riding)
   if (failed) {
     go(null)
-    announce('The room below could not be loaded. Try again in a moment.')
+    announce('The basement could not be loaded. Try again in a moment.')
   }
 }
 
@@ -381,17 +392,15 @@ function route() {
     }
     return
   }
-  if (id === 'below') {
+  // 'below', the way down in the lab's floor: the first basement
+  const floor = id === 'below' ? FLOORS[0] : id
+  if (FLOORS.includes(floor)) {
+    // a basement, not a panel
     close()
-    setTitle(id)
-    setLevel('below')
-  } else if (id === 'how-site') {
-    // its own floor, not a panel
-    close()
-    setTitle(id)
-    setLevel('site', true)
-    announce(`${byId[id].title}. ${byId[id].story.join(' ')}`)
-  } else if (id && byId[id] && id !== 'up') open(id)
+    setTitle(floor)
+    setLevel(floor, true)
+    announce(`${byId[floor].title}. ${byId[floor].story.join(' ')}`)
+  } else if (byId[id]) open(id)
   else {
     if (isBelow()) setTitle(null)
     close()
@@ -404,8 +413,7 @@ function go(id) {
   if (!id) {
     // back to the overview: undo our own history entry if we made one
     // (unless a link inside the panel has since crossed to the other level)
-    if (pushedFromOverview && pushedLevel === body.dataset.level) history.back()
-    else if (byId[current]?.kind === 'build') location.replace('#/below') // a link straight to a station: out to its room
+    if (pushedFromOverview && pushedLevel === isBelow()) history.back()
     else {
       history.replaceState(null, '', location.pathname + location.search)
       route()
@@ -413,12 +421,11 @@ function go(id) {
     pushedFromOverview = false
     return
   }
-  if (id === 'up') return go(null)
-  // from one floor to the other: in place, so closing it still goes back to the lab
-  if (!current && isBelow() && (id === 'below' || id === 'how-site')) return location.replace(`#/${id}`)
+  // from one basement to another: in place, so closing it still goes back to the lab
+  if (isBelow() && FLOORS.includes(id)) return location.replace(`#/${id}`)
   if (!current) {
-    pushedFromOverview = true
-    pushedLevel = id === 'below' || byId[id]?.kind === 'build' ? 'below' : undefined
+    pushedFromOverview = !isBelow() // from a basement to a panel: closing it shows the lab
+    pushedLevel = id === 'below' || FLOORS.includes(id)
   }
   location.hash = `/${id}`
 }
@@ -510,9 +517,11 @@ themeBtn.addEventListener('click', () => {
   announce(on ? 'Night' : 'Day')
 })
 
+// an object, a door, or a machine in a basement (its entry's id and its step)
+const pickId = (id) => (kindOf(id) === 'step' ? story.go(+id.split(':')[1] + 1) : go(id))
 tagsEl.addEventListener('click', (e) => {
   const t = e.target.closest('.tag')
-  if (t) go(t.dataset.id)
+  if (t) pickId(t.dataset.id)
 })
 // the labels cover a good part of a phone's screen, so a finger that lands on one can
 // still drag or pinch the world: past a tap's worth of movement the canvas takes the
@@ -599,15 +608,14 @@ function viewArea(kind) {
   const W = innerWidth
   const H = innerHeight
   const carded = body.dataset.intro !== 'off' && !isBelow() // the intro card is up
-  // the room sits under the lifted lab
-  if (levelNow() === 'site') {
-    // beside the story's card, or above it on a phone
+  if (isBelow()) {
+    // beside the story's card, or above it on a phone, and clear of the rail
     const r = document.getElementById('story').getBoundingClientRect()
-    if (W < 760 && H > W) return { x: 8, y: HUD, w: W - (kind === 'step' ? 84 : 16), h: Math.max(120, r.top - HUD - 8) } // a step keeps clear of most of the rail
-    const x = kind === 'step' ? r.right + 24 : r.right * 0.72 // the whole floor: its left corner clears the card's top
-    return { x, y: HUD, w: Math.max(160, W - x - (W < 760 ? 16 : 104)), h: H - HUD - 24 }
+    const right = levelsEl.getBoundingClientRect().left
+    if (W < 760 && H > W) return { x: 8, y: HUD, w: right - 16, h: Math.max(120, r.top - HUD - 8) }
+    const x = kind === 'step' ? r.right + 24 : r.right - 40 // the whole floor: its left corner is above the card
+    return { x, y: HUD, w: Math.max(160, right - x - 12), h: H - HUD - 24 }
   }
-  if (isBelow() && kind === 'overview') return { x: W < 760 ? 12 : 72, y: H * 0.4, w: W - (W < 760 ? 24 : 144), h: H * 0.55 }
   if (kind === 'overview') {
     // room for the labels' chips round the edges (they hang above and beside objects)
     const padX = W < 760 ? 16 : 72
@@ -666,7 +674,7 @@ function placeTally(l) {
   set(tally, shift, Math.min(c.lift, Math.max(0, hudBottom() + 8 - (l.y - c.lift - c.h))), 0)
 }
 
-const RANK = { project: 0, about: 1, door: 1, build: 0, hobby: 2 }
+const RANK = { project: 0, about: 1, door: 1, step: 0, hobby: 2 }
 let zoomed = null
 function placeTags(labels) {
   placeTally(labels.tally)
@@ -714,10 +722,10 @@ function placeTags(labels) {
     const covers = (r) => r && x0 < r.x1 && x0 + c.w > r.x0 && bottom - c.h < r.y1 && bottom > r.y0
     const under = covers(tb) || (touch && (bottom - c.h < top - 8 || covers(cardBox())))
     const off = l.x < 0 || l.x > W || l.y < 0 || l.y > innerHeight || under
-    // the stations' labels are always up in the room below: they are its signposts
-    const shown = !off && (touch || byId[l.id].kind === 'build') && (!t.classList.contains('tag-minor') || z || !quietMq.matches)
+    // the steps' names are always up in a basement: they are its signposts
+    const shown = !off && (touch || kindOf(l.id) === 'step') && (!t.classList.contains('tag-minor') || z || !quietMq.matches)
     if (shown) {
-      boxes.push({ t, rank: RANK[byId[l.id].kind], y: l.y, shift, drop, raise: 0, x0, x1: x0 + c.w, y0: bottom - c.h, y1: bottom })
+      boxes.push({ t, rank: RANK[kindOf(l.id)], y: l.y, shift, drop, raise: 0, x0, x1: x0 + c.w, y0: bottom - c.h, y1: bottom })
     } else {
       setOff(t, off)
       set(t, shift, drop, 0)
@@ -856,7 +864,7 @@ async function start() {
     night: isNight(),
     cubeEl: document.getElementById('view-cube'),
     // a tap that only woke the faded labels opens nothing
-    onSelect: (id) => !takeSwallowed() && (id.startsWith('step:') ? story.go(+id.slice(5) + 1) : go(id)),
+    onSelect: (id) => !takeSwallowed() && pickId(id),
     onBackground: () => !takeSwallowed() && current && go(null),
     onHover: hoverTag,
     onFrame: placeTags,
