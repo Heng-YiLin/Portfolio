@@ -36,7 +36,8 @@ import { createInk } from './ink.js'
 import { HIDDEN, createBatches } from './batch.js'
 import { hatch } from './hatch.js'
 import { HOLES } from './descent.js'
-import { fade, fadeable, ours } from './fade.js'
+import { createBlur } from './blur.js'
+import { sight, sighted } from './sight.js'
 import { createWorker, workerMeshes } from './workers.js'
 import { weekVisitors } from '../analytics.js'
 import { builds as BUILDS } from '../content.js'
@@ -186,7 +187,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     shadow: false,
   })
   floor.userData.noEdges = true
-  floor.material.userData.holes = true // the ramp's and the lift's openings (fade.js)
+  floor.material.userData.holes = true // the ramp's and the lift's openings (sight.js)
   floor.material.userData.night = true // unlit, but it still goes dark (night.js)
   scene.add(floor)
   // the grid is unlit, so shadows land on a shadow-only layer just above it
@@ -229,11 +230,9 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   }
   const standOn = (wk) => {
     const o = wk.group
-    const up = o.parent?.position.y ?? 0 // a raised project's plinth
     const px = o.parent?.position.x ?? 0
     const pz = o.parent?.position.z ?? 0
-    o.position.y = groundAt(px + o.position.x, pz + o.position.z) - up
-    if (wk.passes && o.position.y > 0.2) o.position.y -= fade.uLift.value // stays on the lab's floor, under it
+    o.position.y = groundAt(px + o.position.x, pz + o.position.z)
   }
   const watchers = [] // [worker, item id]: figures that act on an item's deliveries
   const itemWorkers = {} // item id: the figures at it
@@ -250,9 +249,8 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     root.position.set(x, 0, z)
     const [w, d] = built.size
     root.add(rbox(w, 0.1, d, 0.05, clay(0xe3e7ec), { pos: [0, 0.05, 0] }))
-    const ground = [[x, z, w, d, PLINTH_H]] // its floors, which rise with it (raise)
-    if (built.deck) ground.push([x, z, built.deck[0], built.deck[1], PLINTH_H + built.deck[2]])
-    floors.push(...ground)
+    floors.push([x, z, w, d, PLINTH_H])
+    if (built.deck) floors.push([x, z, built.deck[0], built.deck[1], PLINTH_H + built.deck[2]])
     built.group.position.y = 0.1
     root.add(built.group)
     const scale = built.scale ?? 1
@@ -285,7 +283,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     const bounds = new Box3().setFromObject(root)
     // the label hangs over the object's top, or over a point the builder names to keep it off the belts
     const [lx, ly, lz] = built.label ?? [0, 0, 0]
-    entries.push({ id: item.id, root, ink, bounds, anchor: new Vector3(x + lx, bounds.max.y + 0.25 + ly, z + lz), hover: 0, rest: 0, plinth: { x, z, w, d }, ground: ground.map((f) => [f, f[4]]) })
+    entries.push({ id: item.id, root, ink, bounds, anchor: new Vector3(x + lx, bounds.max.y + 0.25 + ly, z + lz), hover: 0, rest: 0, plinth: { x, z, w, d } })
   }
   // the office's way down to its foundation (hatch.js): picked and labelled like an object,
   // but no station, so no plinth, panel or belt
@@ -598,7 +596,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       cat = c
       cat.object.visible = false
       night.adopt(cat.object)
-      fadeable(cat.object)
+      sighted(cat.object)
       scene.add(cat.object)
       dirty = true
     })
@@ -629,7 +627,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       return { ...light, x: head[0], y, z: head[2], aim: [cx * Math.cos(tip), -Math.sin(tip), cz * Math.cos(tip)], halo, head }
     }),
   })
-  fadeable(scene) // so the lab can fade back round a raised project (fade.js)
+  sighted(scene) // the openings in the floor, and seeing past what's in front (sight.js)
   await step(0.95, 'Warming up the graphics card') // the first frame compiles the shaders
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]))
   // dev: sweep the truck's footprint along its whole route against every object,
@@ -1123,7 +1121,8 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   function pick([x, y]) {
     ndc.set((x / size.w) * 2 - 1, -(y / size.h) * 2 + 1)
     raycaster.setFromCamera(ndc, camera)
-    const hit = raycaster.intersectObjects(raised ? [raised.e.root, ...raised.f.entries.map((e) => e.root)] : roots, true)[0]
+    if (raised) raycaster.ray.origin.y += raised.f.height // as it is drawn (`draw`)
+    const hit = raycaster.intersectObjects(raised ? raised.f.entries.map((e) => e.root) : roots, true)[0]
     return hit?.object.userData.itemId ?? null
   }
   // a bug turret near the pointer: a small target, so near counts, in screen space
@@ -1281,11 +1280,12 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   let nightTo = nightK
   let lit = 0 // the lamps come on once the intro has grown them, not before
   const paper = {}
+  const paperNow = new Vector3() // the background, as shown
   function applyNight() {
     night.set(nightK, lit)
     cube?.night(nightK)
     scene.background.getRGB(paper, SRGBColorSpace)
-    fade.uPaper.value.set(paper.r, paper.g, paper.b)
+    paperNow.set(paper.r, paper.g, paper.b)
     accentColor.lerpColors(DAY_ACCENT, NIGHT_ACCENT, nightK)
     dirty = true
   }
@@ -1294,12 +1294,19 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   let t = 0
   const labels = entries.map((e) => ({ id: e.id, x: 0, y: 0 }))
 
-  /* ---- a project up on its foundation (below/foundation.js) ---- */
-  const RAISE_S = 1.3
+  /* ---- under the lab: a project's foundation (below/foundation.js) ---- */
+  // Nothing in the lab moves for it: the camera flies to the project, then sinks through the
+  // floor (Henry's request), and the lab above goes out of focus.
+  const SINK_S = 1.25
+  const FLY_S = 0.75
   const NONE = []
   const foundations = {} // by build
   let want = null // the build asked for
-  let raised = null // the one that is up, or on its way: { id, f, e, k }; e is the project's entry
+  // the one on show, or on its way: { id, f, e, k, wait, fly }; e is the project's entry, k how
+  // far it has come into view, and fly: the camera is still up in the lab, on its way over
+  let raised = null
+  let deep = 0 // how far under the floor the camera is, 0 to 1
+  const blur = createBlur(renderer)
   let storyStep = -1 // the step on show; -1: all of it
   let createFoundation = null
   let loading = null
@@ -1323,85 +1330,123 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       const e = byId[build.on ?? build.of]
       const f = createFoundation(build, e.plinth, factory.ways[e.id])
       night.adopt(f.root)
-      fadeable(f.root)
-      ours(f.root)
+      sighted(f.root)
+      f.root.visible = false // drawn on its own (`draw`)
       scene.add(f.root)
       const labels = f.entries.map((x) => ({ id: x.id, x: 0, y: 0, anchor: x.anchor }))
-      const box = new Box3(new Vector3(e.bounds.min.x, 0, e.bounds.min.z), new Vector3(e.bounds.max.x, f.height + e.bounds.max.y, e.bounds.max.z))
-      box.union(new Box3(new Vector3(f.tab[0], 0, f.tab[1]), new Vector3(f.tab[2], f.height + 0.4, f.tab[3])))
+      // all of it, up to a little over the lab's floor
+      const { x, z, w, d } = e.plinth
+      const box = new Box3(new Vector3(x - w / 2, 0, z - d / 2), new Vector3(x + w / 2, f.height + 0.5, z + d / 2))
+      box.union(new Box3(new Vector3(f.tab[0], f.height, f.tab[1]), new Vector3(f.tab[2], f.height + 0.4, f.tab[3])))
       const made = (foundations[id] = { ...f, e, labels, box, ready: false })
       // its shaders compile off to the side, and it waits for them: no stall on the first one
       const ready = () => {
         made.ready = true
         dirty = true
       }
+      f.root.visible = true
       renderer.compileAsync(f.root, camera, scene).then(ready, ready)
+      f.root.visible = false
     }
     return foundations[id]
   }
-  // what the camera frames while one is up: all of it, or the step on show
-  function raisedFit() {
+  // what the camera frames down there: all of it, or the step on show. (up: the same view
+  // from before it sinks, at the lab's level)
+  const lowered = new Box3()
+  function raisedFit(up = false) {
     if (!want || !createFoundation) return null
     const f = foundation(want)
     const at = f.focusBox(storyStep)
-    return at ? fit(at, viewArea('step'), 1.25) : fit(f.box, viewArea('step'), 1.06)
+    lowered.copy(at ?? f.box)
+    const y = up ? 0 : -f.height
+    lowered.min.y += y
+    lowered.max.y += y
+    return fit(lowered, viewArea('step'), at ? 1.25 : 1.06)
   }
   // from the house angle, which is the one they are laid out for
-  function raisedView() {
+  function raisedView(up) {
     const keep = [view.yaw, view.pitch]
     setAngles(YAW, PITCH)
-    const st = stateOf(raisedFit(), nearYaw(keep[0], YAW), PITCH)
+    const st = stateOf(raisedFit(up), nearYaw(keep[0], YAW), PITCH)
     setAngles(...keep)
     return st
   }
-  // stand it k of the way up (0 to 1)
-  function stand({ f, e }, k) {
-    const h = f.height * k
-    e.root.position.y = h
-    for (const [floor, top] of e.ground) floor[4] = top + h
-    factory.lift(e.id, h, k, factory.clock(t))
-    fade.uFade.value = k
-    fade.uLift.value = h
-    const { x, z, w, d } = e.plinth
-    const m = 0.03
-    fade.uTab.value.set(...f.tab)
-    fade.uBoxMin.value.set(x - w / 2 - m, 0.02, z - d / 2 - m)
-    fade.uBoxMax.value.set(x + w / 2 + m, f.height + e.bounds.max.y, z + d / 2 + m)
-  }
   function stepRaise(dt, still) {
     if (raised && raised.id !== want) {
-      raised.k = still ? 0 : Math.max(0, raised.k - (dt / RAISE_S) * 1.6)
-      stand(raised, easeInOut(raised.k))
+      raised.k = still ? 0 : Math.max(0, raised.k - (dt / SINK_S) * 2.2)
       dirty = true
-      if (raised.k > 0) return
-      raised.f.update(0, 0, still, 0)
-      raised = null
-      onRaise?.(false)
+      if (raised.k === 0) {
+        factory.below(raised.e.id, false, factory.clock(t))
+        raised = null
+        onRaise?.(false)
+      }
+    }
+    // the way back up; from one to the next it stays under the floor
+    if (!want && deep > 0) {
+      deep = still ? 0 : Math.max(0, deep - (dt / SINK_S) * 1.4)
+      dirty = true
     }
     if (!want || !createFoundation || !builds.done) return
     if (!raised) {
       const f = foundation(want)
-      raised = { id: want, f, e: f.e, k: 0, wait: still ? 0 : 0.6 }
+      const fly = !still && deep === 0
+      raised = { id: want, f, e: f.e, k: 0, fly, wait: still ? 0 : fly ? FLY_S : 0.3 }
       setHovered(null)
       setTurret(null)
       onRaise?.(true)
-      goTo(raisedView(), 1.3, easeInOutQuint)
+      goTo(raisedView(fly), fly ? FLY_S : 1.1, easeInOut)
     }
-    if (raised.k === 1) return
-    if (!raised.f.ready) return
-    // the camera sets off first: the rise is seen from close up (and with less of the lab to draw)
-    if ((raised.wait -= dt) > 0) return
-    raised.k = still ? 1 : Math.min(1, raised.k + dt / RAISE_S)
-    stand(raised, easeInOut(raised.k))
+    if (raised.id !== want || (raised.k === 1 && deep === 1)) return
+    if ((raised.wait -= dt) > 0 || !raised.f.ready) return
+    if (raised.fly) {
+      raised.fly = false
+      goTo(raisedView(), SINK_S, easeInOutSine)
+    }
+    if (raised.k === 0) factory.below(raised.e.id, true, factory.clock(t))
+    deep = still ? 1 : Math.min(1, deep + dt / SINK_S)
+    raised.k = still ? 1 : Math.min(1, raised.k + dt / SINK_S)
     dirty = true
-    if (raised.k === 1) onRaise?.(false)
+    if (raised.k === 1 && deep === 1) onRaise?.(false)
+  }
+  // The lab, then, when the camera is under its floor, the lab blurred and the foundation
+  // over it. That is modelled with its floor at y 0, so it is drawn from as much higher up.
+  const hid = []
+  function draw() {
+    sight.uStep.value = 0
+    renderer.render(scene, camera)
+    if (deep <= 0) return
+    blur.take(easeInOutSine(deep), paperNow)
+    renderer.autoClear = false
+    blur.lay(1)
+    if (raised && raised.k > 0) {
+      const { f, k } = raised
+      for (const o of scene.children) if (o.visible && !o.isLight) hid.push(o)
+      for (const o of hid) o.visible = false
+      f.root.visible = true
+      const sky = scene.background
+      scene.background = null
+      sight.uStep.value = stepK
+      camera.position.y += f.height
+      camera.updateMatrixWorld()
+      renderer.clearDepth()
+      renderer.render(scene, camera)
+      camera.position.y -= f.height
+      camera.updateMatrixWorld()
+      scene.background = sky
+      f.root.visible = false
+      for (const o of hid) o.visible = true
+      hid.length = 0
+      // it comes into view through the floor
+      if (k < 1) blur.lay(1 - easeInOutSine(k))
+    }
+    renderer.autoClear = true
   }
   function setStep(i) {
     storyStep = i
     dirty = true
-    if (raised?.id === want && raised) goTo(raisedFit(), 1, easeInOut)
+    if (raised?.id === want && raised && !raised.fly) goTo(raisedFit(), 1, easeInOut)
   }
-  // id: the build whose project should be up, or null for the lab as it is
+  // id: the build whose foundation to go down to, or null for the lab
   function raise(id) {
     if (id === want) return
     endIntro()
@@ -1424,6 +1469,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
   const BUDGET = 80 // draw calls a frame, shadow pass included (see CLAUDE.md)
   const TRI_BUDGET = 164000 // triangles a frame, both passes (see CLAUDE.md)
   let triPeak = 0
+  let stepK = 0 // how far what's in front of the step's machine has cleared
   let peak = 0
   // a foundation's machine is lit while it is pointed at, or is the step on show
   const stepOn = (e) => (e.id === hovered || e === raised.f.entries[storyStep] ? 1 : 0)
@@ -1497,21 +1543,23 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       e.ink.opacity = 0.7 + e.hover * 0.3
     }
     if (raised) {
-      fade.uEye.value.copy(dir)
+      sight.uEye.value.copy(dir)
       // the step's machine is cleared as the camera gets to it
       const box = raised.id === want ? raised.f.stepBox(storyStep) : null
       if (box) {
-        if (!fade.uStepMin.value.equals(box.min)) fade.uStep.value = 0
-        fade.uStepMin.value.copy(box.min)
-        fade.uStepMax.value.copy(box.max)
+        if (!sight.uStepMin.value.equals(box.min)) stepK = 0
+        sight.uStepMin.value.copy(box.min)
+        sight.uStepMax.value.copy(box.max)
       }
-      fade.uStep.value = still ? +!!box : Math.min(1, Math.max(0, fade.uStep.value + (box ? dt : -dt) / 0.6))
+      stepK = still ? +!!box : Math.min(1, Math.max(0, stepK + (box ? dt : -dt) / 0.6))
       for (const e of raised.f.entries) {
         const on = stepOn(e)
         e.hover = still ? on : e.hover + (on - e.hover) * Math.min(1, dt * 12)
         e.ink.color.copy(inkColor).lerp(accentColor, e.hover)
       }
-      raised.f.update(factory.clock(t), t, still, easeInOut(raised.k), (before, after) => factory.incoming(raised.e.id, factory.clock(t), before, after))
+      raised.f.root.visible = true // its batches skip what is hidden
+      raised.f.update(factory.clock(t), t, still, (before, after) => factory.incoming(raised.e.id, factory.clock(t), before, after))
+      raised.f.root.visible = false
     }
     scene.updateMatrixWorld()
     figures.sync()
@@ -1522,7 +1570,9 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
     // a raised project's machines have their names up; the lab's are put away (main.js)
     const shown = !want ? labels : raised?.id === want ? raised.f.labels : NONE
     shown.forEach((l, i) => {
-      proj.copy(l.anchor ?? entries[i].anchor).project(camera)
+      proj.copy(l.anchor ?? entries[i].anchor)
+      if (l.anchor) proj.y -= raised.f.height // as it is drawn (`draw`)
+      proj.project(camera)
       l.x = (proj.x * 0.5 + 0.5) * size.w
       l.y = (-proj.y * 0.5 + 0.5) * size.h
     })
@@ -1533,8 +1583,8 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       labels.tally = { x, y, n: turrets.fixed(turret, factory.clock(still ? 0 : t)) }
     }
     onFrame?.(shown)
-    renderer.info.reset() // the main pass and the cube's, counted together
-    renderer.render(scene, camera)
+    renderer.info.reset() // every pass and the cube's, counted together
+    draw()
     drawCube()
     dirty = false
     // dev: the draw-call budget (shadow pass included); warn on each new peak over it
@@ -1566,7 +1616,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
 
   return {
     // a drag, pinch or fly-to in progress (main.js keeps the labels up meanwhile)
-    busy: () => !!tween || pointers.size > 0 || (want ? raised?.id !== want || raised.k < 1 : !!raised),
+    busy: () => !!tween || pointers.size > 0 || (want ? raised?.id !== want || raised.k < 1 || deep < 1 : !!raised || deep > 0),
     focus(id) {
       endIntro()
       markMoved()
@@ -1581,7 +1631,7 @@ export async function createWorld(canvas, { items, onSelect, onHover, onBackgrou
       goTo(overview, 1.2, easeInOutQuint)
     },
     setHovered,
-    // stand a build's project up on its foundation, by the build's id; null: back down
+    // go down to a build's foundation, by the build's id; null: back up to the lab
     raise,
     step: setStep,
     preload: loadFoundations, // someone is about to: fetch them now

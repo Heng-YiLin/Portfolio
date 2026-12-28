@@ -9,7 +9,7 @@
 // Lines rebuilt every frame (the box batches') come too: their vertices are
 // copied in each frame, into one range at the end of the buffer.
 import { BufferAttribute, BufferGeometry, DataTexture, DynamicDrawUsage, FloatType, LineSegments, NearestFilter, RGBAFormat, ShaderMaterial } from 'three'
-import { FADE_GLSL, fade } from './fade.js'
+import { SIGHT_GLSL, sight } from './sight.js'
 
 const HIDDEN = 31 // a layer the camera never renders: the sources are kept, not drawn
 
@@ -65,7 +65,7 @@ export function createInk(scene) {
   tex.minFilter = tex.magFilter = NearestFilter // float texels, read whole
   tex.needsUpdate = true
   const mat = new ShaderMaterial({
-    uniforms: { inkData: { value: tex }, ...fade },
+    uniforms: { inkData: { value: tex }, ...sight },
     vertexShader: /* glsl */ `
       uniform highp sampler2D inkData;
       attribute float slot;
@@ -81,14 +81,13 @@ export function createInk(scene) {
       }`,
     fragmentShader: /* glsl */ `
       varying vec4 vInk;
-      ${FADE_GLSL}
+      ${SIGHT_GLSL}
       void main() {
         clearSight();
         if (vInk.a <= 0.0) discard;
         gl_FragColor = vInk;
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        gl_FragColor.a *= 1.0 - faded();
       }`,
     transparent: true,
   })
